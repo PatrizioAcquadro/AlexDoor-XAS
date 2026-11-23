@@ -117,6 +117,22 @@ from the four retired image preparations. `PHASE-STARTS.md` gives the rebuild
 instructions for the 18 saved states. Training and development inputs in the
 retained ACT index remain directly readable in the checkout.
 
+## Admitted October ACT snapshots
+
+The 112 admitted cases in `act-a1-diverse-20261019/` keep their prepared HDF5
+training inputs and raw recordings. Their 756 validated online observations
+can be reconstructed from the prepared files at the recorded decision times
+and generations. The original and corrected push containers for
+`train-3-D-dynamics-resistant` remain in the case directory as evidence of
+the ZIP checksum repair.
+
+On the workstation, run
+`python3 outputs/evidence/act-a1-diverse-20261019/audit_online_containers.py`
+to rebuild the selected containers in memory and verify their original hashes.
+Use `--case CASE --output NEW_DIRECTORY` to write a case for inspection.
+The campaign's `snapshot-retirement/REPORT.md` documents the cleanup and
+`snapshot-retirement/snapshots.csv` lists each source and its disposition.
+
 ## Rebuilding historical prepared data
 
 The workstation report `outputs/evidence/derived-storage-20261123/REPORT.md` covers
