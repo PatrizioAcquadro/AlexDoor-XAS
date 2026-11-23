@@ -97,8 +97,12 @@ for replay and evidence custody.
 All 59 `act-a1-diverse-20261019/cold-hdf5/<case>/` directories hold an
 `episode.measurements.hdf5.zst` archive with native measurements, calibration,
 capture timestamps and metadata. Continuous RGB-D has been retired from this
-cold collection. Saved `online-*.npz` snapshots remain in the workstation's
-campaign case directories.
+cold collection. Three cases retain 25 `online-*.npz` snapshots in their
+original workstation directories as evidence for the offline/online observation
+comparisons in their `data-verification.json` reports. The other 56 cold cases
+have no saved visual snapshots. On the workstation,
+`outputs/generated/cold-act-retention-20261123/visual-snapshots.csv` lists
+each retained or retired snapshot and the report that uses each retained file.
 
 To restore one file, run `zstd -d /path/to/ARCHIVE.zst -o RESTORED.hdf5` in a
 working directory. Compare `sha256sum RESTORED.hdf5` with `sha256` in the
