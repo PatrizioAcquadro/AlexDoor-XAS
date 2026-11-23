@@ -94,22 +94,23 @@ The original host and run names are preserved. On the workstation,
 `outputs/generated/storage-reclaim-20261123/REPORT.md` lists the files needed
 for replay and evidence custody.
 
-The `act-a1-diverse-20261019/cold-hdf5/<case>/` directories hold 18 complete
-recordings as `episode.hdf5.zst` and 41 recordings as `episode.measurements.hdf5.zst`.
-The latter cover 31 historical failures and ten auxiliary controls used to build
-18 phase starts. They retain native measurements, calibration, capture timestamps
-and metadata. Continuous color, depth and depth-validity arrays were removed.
-Saved `online-*.npz` snapshots remain in the workstation's campaign case directories.
+The `act-a1-diverse-20261019/cold-hdf5/<case>/` directories hold four complete
+recordings as `episode.hdf5.zst`. Each supplies continuous RGB-D to a historical
+ACT preparation rebuild, including the rejected preparation with zero eligible
+windows. The other 55 use `episode.measurements.hdf5.zst`. They retain native
+measurements, calibration, capture timestamps and metadata. Saved `online-*.npz`
+snapshots remain in the workstation's campaign case directories.
 
 To restore one file, run `zstd -d /path/to/ARCHIVE.zst -o RESTORED.hdf5` in a
 working directory. Compare `sha256sum RESTORED.hdf5` with `sha256` in the
 adjacent `ARCHIVE.zst.json`. For a measurements-only file, `original.sha256`
-identifies the retired full recording. On the workstation, see
-`outputs/generated/cold-act-retention-20261123/phase-start-parents.json` for the
-ten parent archives, digests and state checks. The adjacent `PHASE-STARTS.md`
-gives the rebuild instructions, and `applied.csv` lists the other 49 archives.
-Training and development inputs in the retained ACT index remain directly
-readable in the checkout.
+identifies the retired full recording. On the workstation,
+`outputs/generated/cold-act-retention-20261123/cold-current.csv` gives the
+current archive path and digests for all 59 cases. The adjacent
+`REMAINING-FULL.md` identifies the four consumers and records the reader
+checks. `PHASE-STARTS.md` gives the rebuild instructions for the 18 saved
+states. Training and development inputs in the retained ACT index remain
+directly readable in the checkout.
 
 ## Rebuilding historical prepared data
 
