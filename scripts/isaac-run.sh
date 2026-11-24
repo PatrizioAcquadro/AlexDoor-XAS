@@ -37,7 +37,7 @@ case "$profile" in
         ;;
     isaacsim_physx)
         selector="$root/outputs/generated/isaac-physx-release"
-        if [[ ! -v ISAAC_SHARED_RELEASE && -L "$selector" ]]; then
+        if [[ -L "$selector" && ! -v ISAAC_SHARED_RELEASE && ! -v ISAAC_SIM_DIR && ! -v ISAAC_LAB_DIR ]]; then
             export ISAAC_SHARED_RELEASE="$selector"
         fi
         if [[ -n "${ISAAC_SHARED_RELEASE:-}" ]]; then

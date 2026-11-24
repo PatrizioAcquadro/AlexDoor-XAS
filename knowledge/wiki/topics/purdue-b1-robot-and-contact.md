@@ -42,6 +42,8 @@ robot dynamics, loaded stops, synthetic commissioning and live perception
 diagnostics. Standard B1 collection and qualification can explicitly select
 `ISAAC_PHYSICS_PROFILE=isaacsim_physx` for comparison.
 
+Explicit `ISAAC_SIM_DIR` or `ISAAC_LAB_DIR` overrides select the supplied
+PhysX environment unless the caller also requests a shared release.
 Set `ISAAC_SHARED_RELEASE=/opt/isaac/current` to test the shared Sim 6.2
 release through the same PhysX entry points. On elab1 the validated
 `outputs/generated/isaac-physx-release` symlink selects that release. The
