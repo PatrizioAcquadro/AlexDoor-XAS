@@ -43,8 +43,11 @@ diagnostics. Standard B1 collection and qualification can explicitly select
 `ISAAC_PHYSICS_PROFILE=isaacsim_physx` for comparison.
 
 Set `ISAAC_SHARED_RELEASE=/opt/isaac/current` to test the shared Sim 6.2
-release through the same PhysX entry points. After a host passes, its local
-`outputs/generated/isaac-physx-release` symlink selects that release. An
+release through the same PhysX entry points. On elab1 the validated
+`outputs/generated/isaac-physx-release` symlink selects that release. The
+synthetic mechanical-stop check passed on 6.2, on rollback to 6.0.1, and
+after restoring 6.2. Both 4° diagnostic cycles reached release and the
+nominal and varied-light HDF5 recordings each contained 927 observations. An
 empty `ISAAC_SHARED_RELEASE` selects the legacy launcher for a rollback
 check. Use `scripts/isaac-run.sh scripts/check_env.py` for the selected
 interpreter. On a Git-free Lab installation, `ALEXDOOR_LAB_RECEIPT` can supply

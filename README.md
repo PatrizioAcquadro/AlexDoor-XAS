@@ -46,7 +46,7 @@ The command prints JSON with `"status": "pass"`, `"doors": 32` and `"scope": "tr
 
 ## Run a simulator diagnostic
 
-On the RTX workstation, standard collection and door qualification use native Newton Steel physics with the Warp renderer. The D4 observed collector uses Steel with OVRTX. Pilot physics, live perception and synthetic commissioning use Isaac Sim 6.0.1 with PhysX and Isaac Lab `release/3.0.0-beta2`. The launcher chooses the runtime by script. [Runtime and asset setup](knowledge/wiki/topics/purdue-b1-robot-and-contact.md#install-the-native-b1-runtime)
+On the RTX workstation, standard collection and door qualification use native Newton Steel physics with the Warp renderer. The D4 observed collector uses Steel with OVRTX. Pilot physics, live perception and synthetic commissioning select PhysX. On elab1 the PhysX launcher uses shared Isaac Sim 6.2 with Isaac Lab `67fe128`. The launcher chooses the runtime by script. [Runtime and asset setup](knowledge/wiki/topics/purdue-b1-robot-and-contact.md#install-the-native-b1-runtime)
 
 With the native runtime and converted assets installed, run the two-cycle check on the 4° fixture.
 

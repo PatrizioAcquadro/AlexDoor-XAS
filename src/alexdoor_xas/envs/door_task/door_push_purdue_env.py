@@ -275,9 +275,10 @@ class DoorPushPurdueEnv(DirectRLEnv):
             if self.cfg.urdf_cache_dir
             else None
         )
+        from isaaclab import cloner
+
         plan = None
-        if hasattr(self.scene, "cloner_cfg"):
-            from isaaclab import cloner
+        if hasattr(cloner, "clone_plan_from_env_0"):
             from isaaclab.assets import AssetBaseCfg
 
             paths = (PEDESTAL, ROBOT, "/World/Ground", "/World/Light")
