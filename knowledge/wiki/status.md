@@ -10,7 +10,7 @@ AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The
 
 ## Open work
 
-D3 needs a validated bound on moving-panel translation. Accounting for raised trim reduced landmark error on seven native RGB-D observations. Correcting the pose alone supported 9/28 saved hand placements. Three of four layouts supported all seven poses under a hypothetical 8 mm bound. Validate the bound on independent observations and occlusions before native collection. [[experiments/observed-cycle-collection#D3 moving material and raised trim]]
+D3 remains gated on moving-panel translation. The raised-trim correction gave at most 2.61 mm of midpoint error on measurable samples from a separate trajectory recorded under two lighting conditions. It refused both target crossings and all 30 held samples. A competing raised edge could also supply a confident wrong match. The measured uncertainty failed finite finger and stop coverage on the original three candidate layouts. Test material identity at first acquisition and localization under gripper occlusion before another nominal. [[experiments/observed-cycle-collection#Independent D3 views and material identity]]
 
 D4 needs continuous observed push through the previously failing windows, separation during full-angle release, stabilization and independent stopping. A bounded native OVRTX run preserved all 601 early motion admissions and reduced approach-through-early-push wall time from 16.86 to 14.87 minutes. Both stop intervals passed. The earlier operator-stopped nominal remains the longer OVRTX observation at 1.355°. [[experiments/observed-cycle-collection#D4 collection timing]]
 

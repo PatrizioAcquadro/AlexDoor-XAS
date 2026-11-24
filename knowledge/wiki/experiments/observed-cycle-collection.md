@@ -84,15 +84,93 @@ To measure the value of better translation evidence, two offline variants
 capped only the dynamic position uncertainty term. An assumed 8 mm cap gave
 **24/28**, including all seven observations for layouts 1, 3 and 19. An
 assumed 4 mm cap gave **28/28**. The cap values are sensitivity inputs.
-No operational tolerance changed. The next experiment should independently
-measure a view-dependent error bound, including false associations, occlusions
-and missing relief, and replay the resulting bound over the same full volumes
-before an ordinary-start D3 nominal.
+No operational tolerance changed. The independent validation below tested
+that remaining assumption against new views and complete stop volumes.
 
 The native-depth measurements, negative control, coverage comparisons and
 scripts are under `outputs/generated/d3-d4-collection-diagnosis-20261123/`.
 The original snapshots and ideal joints remain in the archived D3 sweep
 and height-backoff model on elab2.
+
+### Independent D3 views and material identity
+
+The September engineering recordings of the same training door supply a
+second camera view with a moving gripper. At the closed reference the head
+camera was 91.7 mm and 9.18° from the November 8 sweep view. The nominal
+and dimmer recordings share the same mechanical trajectory. The perturbed
+recording used 0.838 times nominal light intensity and a recorded color
+change. Their held phase began above 57°, after crossing the collection
+goal of 47.77° during push.
+
+A causal replay latched the selected SAM3 instance after inspection. Each
+RGB-D measurement required a mutually dominant pane component, two upright
+borders, a lower border with measured relief and, on the occluding side,
+a coherent raised face. The actor supplied camera calibration and native
+depth. The offline scorer used the synchronized train-door angle and hinge
+after measurement. The candidate uncertainty propagated the line-location
+bands, pane depths and front-face spread through ray/plane intersection.
+The displacement estimate carries the localization uncertainty of the seed
+and current measurement. This envelope is conditional on correct identity.
+
+Under nominal light the prototype measured 190/254 post-inspection samples.
+Under perturbed light it measured 188/254. On the 189 and 187 non-reference
+measurements, maximum midpoint errors were 2.47 and 2.61 mm. All measured
+pairs matched the central opening in a separate mesh-based identity check.
+The prototype refused the nearest target crossing and all 15 held samples
+in each recording. The latched semantic ID was present throughout. A
+scoring-only search on the local measured RGB-D recovered the corners in
+22/64 and 24/66 refusals. These are lower bounds on unnecessary refusal.
+
+The original volume replay compared layouts 1, 3 and 19 at seven poses.
+The existing estimator supported all three at start and arrival and none at
+10°, 20°, 30°, 40° or the held target (6/21). The landmark estimate anchored
+to the original 34 s map acquisition needed 14.65–16.21 mm of translation
+radius. Preserving the measured rotation uncertainty about that landmark
+gave 0/21. Carrying the new radius at the old registration pivot as in the
+November sensitivity calculation gave 1/21, layout 1 at hold. Both the first
+and last ideal hold joints were checked against the held observation. A
+zero-localization-error sensitivity at the landmark supported all 21 cases.
+This diagnoses the cost of localization independently of the finite fingers,
+stop volumes, pose age, calibration, motion and contact-normal requirements.
+
+An independent RTX 4090 Steel/OVRTX fixture supplied the missing held view
+at exactly 47.77°. Its parked camera differed by 42.8 mm and 4.84°.
+A sparse seven-capture test first latched an ID at 30°. Restoring the full
+34 s inspection selected SAM3 ID 1, an automatically conditioned interior
+reference pixel and a native Point2Pose patch. All seven checkpoints had
+valid native pose support. The midpoint error across the six changes was
+at most 1.32 mm. The ordinary collector uses the native patch and its
+uncertainties. The parked fixture sent zero task commands.
+
+On that independent sweep the existing finger and stop replay supported
+all three layouts at start and 10°, and none at 20°, 30°, 40°, arrival or
+hold. The landmark estimate with its measured radius and rotation lever
+supported 0/21. The zero-localization-error sensitivity supported 21/21.
+The 20° orientation certificate was one publication older than the image.
+Replay retained its 50 ms age and accounted for the pivot displacement
+during that interval. Acquisition, angle and hold of the fixture supply
+observational evidence only.
+
+Controls refused all 23 cases with missing junction depth, coplanar
+apparent edges, clipped rails, competing panes or mixed front depth where
+the raised face was required. Two controls with irrelevant exterior depth
+variation kept the correct estimate. A transverse foreground bar with real
+positive relief produced a wrong junction in all five paired component
+tests. Sending the altered videos through causal CUDA SAM3 reproduced the
+failure in 6/6 samples during push and 6/6 at closed reference acquisition.
+The wrong edge shifted the midpoint by 148–151 mm with a paired envelope of
+11–15.5 mm. On 13 synchronized snapshots a previously established clean
+Point2Pose reference contradicted all 13 inserted bars and admitted all 13
+clean midpoints in a separate consistency check. First acquisition still
+needs an independent witness to which rail was seen.
+
+The ordinary-start D3 nominal stayed gated. No observation correction or
+uncertainty cap entered the collector. D3 remains 0/9 and the matrix 17/36.
+The cheapest discriminator is a paired replay of the saved clean and
+bar-obscured seed frames using rail continuation into an adjacent aperture,
+followed by the gripper-occlusion cases and the same full-volume check.
+The evidence and pose-by-layout results are in
+`outputs/generated/d3-independent-trim-20261123/REPORT.md`.
 
 ## D4 release at full opening
 
