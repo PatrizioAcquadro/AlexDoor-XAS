@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import platform
 import subprocess
 import sys
@@ -15,8 +17,10 @@ SRC_ROOT = REPO_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-OFFICIAL_ISAAC_SIM_ROOT = Path("/home/pacquadr/isaacsim")
-OFFICIAL_ISAAC_LAB_ROOT = Path("/home/pacquadr/IsaacLab")
+SHARED_RELEASE = os.environ.get("ISAAC_SHARED_RELEASE")
+SHARED_LAB_REVISION = "67fe12806afbdb8bf8e125866661dd201088a54d"
+OFFICIAL_ISAAC_SIM_ROOT = Path(os.environ.get("ISAAC_SIM_DIR", Path.home() / "isaacsim"))
+OFFICIAL_ISAAC_LAB_ROOT = Path(os.environ.get("ISAAC_LAB_DIR", Path.home() / "IsaacLab"))
 EXPECTED_ISAAC_SIM_VERSION = "6.0.1"
 EXPECTED_ISAAC_SIM_BUILD = "6.0.1-rc.7+release.42383.32955d8d.gl"
 ISAAC_SIM_APP_FILE = OFFICIAL_ISAAC_SIM_ROOT / "apps" / "isaacsim.exp.full.kit"
@@ -28,7 +32,11 @@ OFFICIAL_ISAAC_LAB_REMOTES = {
 }
 PURDUE_PACKAGE_MODULE = "ihmc_alex_isaaclab.robots.alex_purdue"
 PURDUE_PACKAGE_MODULE_FILE = (
-    Path("/home/pacquadr/Desktop/Alex") / "src" / "ihmc_alex_isaaclab" / "robots" / "alex_purdue.py"
+    Path(os.environ.get("ALEXDOOR_ALEX_ROOT", REPO_ROOT.parent / "Alex"))
+    / "src"
+    / "ihmc_alex_isaaclab"
+    / "robots"
+    / "alex_purdue.py"
 )
 
 PYTHON_PACKAGES = {
@@ -53,7 +61,7 @@ def _pkg_version(name: str) -> str:
 def _git(repo: Path, *args: str) -> str | None:
     try:
         result = subprocess.run(
-            ["git", "-C", str(repo), *args],
+            ["git", "-c", f"safe.directory={repo.resolve()}", "-C", str(repo), *args],
             capture_output=True,
             text=True,
             timeout=10,
@@ -90,6 +98,35 @@ def _check_provenance() -> tuple[list[str], list[str]]:
     """Verify exact runtime provenance; returns (failures, warnings)."""
     failures: list[str] = []
     warnings: list[str] = []
+
+    if SHARED_RELEASE:
+        release = Path(SHARED_RELEASE).resolve()
+        lab = (release / "IsaacLab").resolve()
+        spec = util.find_spec("isaaclab")
+        expected = lab / "source/isaaclab/isaaclab/__init__.py"
+        if not spec or not spec.origin or Path(spec.origin).resolve() != expected:
+            failures.append(f"Expected the installed Isaac Lab module at {expected}")
+        revision = _git(lab, "rev-parse", "HEAD") if (lab / ".git").exists() else None
+        if revision is None and (receipt := os.environ.get("ALEXDOOR_LAB_RECEIPT")):
+            try:
+                deployment = json.loads(Path(receipt).read_text())
+                if Path(deployment["release"]).resolve() == release:
+                    revision = deployment["lab_revision"]
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                failures.append(f"Invalid deployment receipt: {error}")
+        if revision != SHARED_LAB_REVISION:
+            failures.append(f"Isaac Lab revision {revision!r}, expected {SHARED_LAB_REVISION}")
+        if _pkg_version("isaacsim") != "6.2.0.0":
+            failures.append("Expected Isaac Sim 6.2.0.0 in the active interpreter")
+        else:
+            installed = Path(metadata.distribution("isaacsim").locate_file("isaacsim")).resolve()
+            if installed != OFFICIAL_ISAAC_SIM_ROOT.resolve() or not installed.is_relative_to(
+                release
+            ):
+                failures.append(f"Unexpected installed Isaac Sim module at {installed}")
+        print(f"  shared release    : {release}")
+        print(f"  isaac lab revision: {revision}")
+        return failures, warnings
 
     version_file = OFFICIAL_ISAAC_SIM_ROOT / "VERSION"
     if version_file.is_file():
@@ -256,6 +293,15 @@ def main() -> int:
 
     print("-- assets --")
     missing_pkgs = [name for name in REQUIRED_PACKAGES if versions[name] == "MISSING"]
+    if SHARED_RELEASE:
+        # Shared releases supply the external Alex source and the no-FFmpeg OpenCV wheel.
+        if purdue_module_failure is None and "ihmc-alex-isaaclab" in missing_pkgs:
+            missing_pkgs.remove("ihmc-alex-isaaclab")
+        if (
+            "opencv-python-headless" in missing_pkgs
+            and _pkg_version("opencv-python-headless-noffmpeg") != "MISSING"
+        ):
+            missing_pkgs.remove("opencv-python-headless")
     asset_failures = []
     if purdue_module_failure is None:
         try:

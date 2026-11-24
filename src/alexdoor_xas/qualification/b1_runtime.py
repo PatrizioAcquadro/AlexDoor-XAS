@@ -87,7 +87,10 @@ def launch_b1(door, setup, args, *, stop=None, pitch=0.0, substeps=None, seed=No
             }
         )
         # Kit has to start before the legacy environment configuration is imported.
-        app = AppLauncher({**options, "enable_cameras": True}).app
+        options = {**options, "enable_cameras": True}
+        if (kit_root := os.environ.get("ISAAC_SHARED_KIT_ROOT")) and not options.get("kit_args"):
+            options["kit_args"] = f"--portable-root {kit_root}"
+        app = AppLauncher(options).app
         cfg = probe_config(door, setup, args.device)
         runtime = nullcontext(app)
 

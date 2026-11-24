@@ -118,6 +118,10 @@ class DoorPushPurdueEnv(DirectRLEnv):
         self._motion_impedance = []
         self._native_arm_impedance = None
         self._native_contacts = None
+        if not cfg.native_steel and cfg.sim.physics is None:
+            from isaaclab_physx.physics import PhysxCfg
+
+            cfg.sim.physics = PhysxCfg()
         super().__init__(cfg, **kwargs)
         if cfg.native_steel:
             from .steel_contacts import SteelPurdueViews
@@ -135,7 +139,7 @@ class DoorPushPurdueEnv(DirectRLEnv):
         self.observed_ids = self.arm_ids + self.neck_ids
         self.targets = tensor(self.robot.data.default_joint_pos).clone()
         # Preserve the task impedance across reset; only a latched stop changes it.
-        if cfg.native_steel:
+        if cfg.native_steel or not hasattr(self.robot.actuators["arms"], "joint_names"):
             from .native_steel import NativeArmImpedance
 
             self._native_arm_impedance = NativeArmImpedance(self.robot, ARM_JOINTS)
@@ -242,7 +246,7 @@ class DoorPushPurdueEnv(DirectRLEnv):
 
     def robot_motion_gains(self):
         """Yield the live PD gains in each actuator group's joint order."""
-        if self.cfg.native_steel:
+        if self._native_arm_impedance is not None:
             from isaaclab.actuators.newton import read_group_parameter
 
             for group, cfg in self.robot.cfg.actuators.items():
@@ -271,13 +275,16 @@ class DoorPushPurdueEnv(DirectRLEnv):
             if self.cfg.urdf_cache_dir
             else None
         )
-        if self.cfg.native_steel:
+        plan = None
+        if hasattr(self.scene, "cloner_cfg"):
             from isaaclab import cloner
             from isaaclab.assets import AssetBaseCfg
 
-            from .native_steel import PEDESTAL_ASSET, converted_usd, robot_config
-
-            paths = (PEDESTAL, ROBOT, ROOT + "/Door", "/World/Ground", "/World/Light")
+            paths = (PEDESTAL, ROBOT, "/World/Ground", "/World/Light")
+            if self.cfg.synthetic_door is not None or self.cfg.prepared_door is not None:
+                paths += (ROOT + "/Door",)
+            else:
+                paths += (PANEL, ROOT + "/Frame", ROOT + "/Handle")
             if self.cfg.cameras:
                 paths += (ROOT + "/Zed",)
             plan = cloner.clone_plan_from_env_0(
@@ -286,6 +293,9 @@ class DoorPushPurdueEnv(DirectRLEnv):
                 self.cfg.scene.num_envs,
                 self.cfg.scene.env_spacing,
             )
+        if self.cfg.native_steel:
+            from .native_steel import PEDESTAL_ASSET, converted_usd, robot_config
+
             pedestal_spawn = converted_usd(cache, "pedestal", PEDESTAL_ASSET)
             robot_cfg, self.robot_urdf_path = robot_config(cache)
         else:
@@ -295,6 +305,8 @@ class DoorPushPurdueEnv(DirectRLEnv):
             robot_cfg = make_alex_purdue_cfg(
                 fix_base=True, variant="full_convex", end_effector="wsg32_umi_v1"
             )
+            if hasattr(robot_cfg.spawn, "fix_root_link"):
+                robot_cfg.spawn.fix_root_link = True
             if cache is not None:
                 pedestal_spawn.usd_dir = str(cache / "pedestal")
                 robot_cfg.spawn.usd_dir = str(cache / "robot")
@@ -487,7 +499,7 @@ class DoorPushPurdueEnv(DirectRLEnv):
             )[None]
             self.camera = Camera(left)
             self.scene.sensors["head_rgbd"] = self.camera
-        if self.cfg.native_steel:
+        if plan is not None:
             cloner.replicate(plan)
         else:
             self.scene.clone_environments(copy_from_source=False)

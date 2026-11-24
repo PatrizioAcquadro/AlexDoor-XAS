@@ -36,6 +36,21 @@ case "$profile" in
         exec "$native_python" "$@"
         ;;
     isaacsim_physx)
+        selector="$root/outputs/generated/isaac-physx-release"
+        if [[ ! -v ISAAC_SHARED_RELEASE && -L "$selector" ]]; then
+            export ISAAC_SHARED_RELEASE="$selector"
+        fi
+        if [[ -n "${ISAAC_SHARED_RELEASE:-}" ]]; then
+            release="$(realpath -e "$ISAAC_SHARED_RELEASE")"
+            python="$release/.venv/bin/python"
+            [[ -x "$python" ]] || python="$release/IsaacLab/.venv/bin/python"
+            export ISAAC_LAB_DIR="$release/IsaacLab"
+            export ISAAC_SIM_DIR="${python%/bin/python}/lib/python3.12/site-packages/isaacsim"
+            export ISAAC_SHARED_KIT_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/isaac/$(basename "$release")/kit"
+            export PYTHONPATH="$root/src:${ALEXDOOR_ALEX_ROOT:-$root/../Alex}/src"
+            export PYTHONNOUSERSITE=1
+            exec "$python" "$@"
+        fi
         export PYTHONPATH="$root/src:$isaac_lab_dir/source/isaaclab:$isaac_lab_dir/source/isaaclab_physx:${PYTHONPATH:-}"
         exec "$isaac_sim_dir/python.sh" "$@"
         ;;

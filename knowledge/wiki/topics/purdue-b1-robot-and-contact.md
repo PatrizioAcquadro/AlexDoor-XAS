@@ -42,6 +42,14 @@ robot dynamics, loaded stops, synthetic commissioning and live perception
 diagnostics. Standard B1 collection and qualification can explicitly select
 `ISAAC_PHYSICS_PROFILE=isaacsim_physx` for comparison.
 
+Set `ISAAC_SHARED_RELEASE=/opt/isaac/current` to test the shared Sim 6.2
+release through the same PhysX entry points. After a host passes, its local
+`outputs/generated/isaac-physx-release` symlink selects that release. An
+empty `ISAAC_SHARED_RELEASE` selects the legacy launcher for a rollback
+check. Use `scripts/isaac-run.sh scripts/check_env.py` for the selected
+interpreter. On a Git-free Lab installation, `ALEXDOOR_LAB_RECEIPT` can supply
+the verified deployment JSON with `release` and `lab_revision` fields.
+
 The first native Steel step captures the graph. Each standard environment reset
 checks the latched solver status before restoring the scene. It clears solver
 warm-start state and contact counts in place and invalidates the host contact
