@@ -10,6 +10,8 @@ AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The
 
 ## Open work
 
-D3 needs finite material support over the moving door. D4 needs observed support through push, separation during release, ordinary stabilization and independently verified stopping in a complete cycle. The native OVRTX nominal was stopped by the operator during push at 1.355°. Its independent stop passed. [[experiments/observed-cycle-collection#Native OVRTX D4-N]]
+D3 needs a validated bound on moving-panel translation. Accounting for raised trim reduced landmark error on seven native RGB-D observations. Correcting the pose alone supported 9/28 saved hand placements. Three of four layouts supported all seven poses under a hypothetical 8 mm bound. Validate the bound on independent observations and occlusions before native collection. [[experiments/observed-cycle-collection#D3 moving material and raised trim]]
+
+D4 needs continuous observed push through the previously failing windows, separation during full-angle release, stabilization and independent stopping. A bounded native OVRTX run preserved all 601 early motion admissions and reduced approach-through-early-push wall time from 16.86 to 14.87 minutes. Both stop intervals passed. The earlier operator-stopped nominal remains the longer OVRTX observation at 1.355°. [[experiments/observed-cycle-collection#D4 collection timing]]
 
 General A3/A4 perception and contact admission, a matched Phase 6.2 dataset and the Phase 7 comparison remain open. Teacher and learned campaigns are paused. The sealed test set remains closed. Physical robot execution has not been qualified. [[implementation_phases/phase-6-perception-actions-and-demonstrations|Phase 6]] · [[implementation_phases/phase-7-training-and-generalization-evaluation|Phase 7]]
