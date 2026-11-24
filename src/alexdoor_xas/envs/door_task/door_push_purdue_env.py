@@ -307,6 +307,9 @@ class DoorPushPurdueEnv(DirectRLEnv):
             robot_cfg = make_alex_purdue_cfg(
                 fix_base=True, variant="full_convex", end_effector="wsg32_umi_v1"
             )
+            if hasattr(robot_cfg.spawn, "physics_variant"):
+                robot_cfg.spawn.physics_variant = "physx"
+                pedestal_spawn.physics_variant = "physx"
             if hasattr(robot_cfg.spawn, "fix_root_link"):
                 robot_cfg.spawn.fix_root_link = True
             if cache is not None:
