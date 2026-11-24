@@ -225,6 +225,17 @@ The launcher uses Steel and records one 60 Hz controller target across four
 native interval. The teacher proposes poses, then observed RGB-D, joint state,
 load, and full-robot sweep and stop evidence determine admission.
 
+When a proposed swept ball extends into unknown historical space, the static
+workspace may subdivide it into boxes to seek complete coverage. A failed
+depth-limit leaf supplies a search hint for the next ball with the same
+identity. The observer checks that branch from its root at the **current**
+center and radius against the immutable calibration rays. If any ancestor
+has become covered, normal whole-ball traversal resumes. Exhausting the
+search budget supplies no hint. Only a complete positive cover can establish
+clearance, and moving-material exclusion, robot response and stopping remain
+per-command checks. Different positive witnesses can yield different
+conservative margins. See [[../experiments/observed-cycle-collection#D4 collection timing]].
+
 With `--record-tracker-stream`, the D4 collector writes
 `operational/tracker-stream.hdf5` for the frames consumed by the perception
 worker. It stores lossless RGB-D, the filtered depth validity map, calibrated

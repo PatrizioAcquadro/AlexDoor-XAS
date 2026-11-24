@@ -35,6 +35,7 @@ class CommonWorkspace:
         self.spaces = tuple(deepcopy(space) for space in spaces)
         self._free_covers = OrderedDict()
         self._subcovers = OrderedDict()
+        self._unresolved_leaves = OrderedDict()
         self._nearby_free = []
         self.cache_hits = 0
         self.calibration_bound = np.asarray(calibration_bound, dtype=float)
@@ -210,9 +211,27 @@ class CommonWorkspace:
         leaves are refined as before; exhausted/failed trees are never adopted.
         Static capture clocks and the original physical envelope are unchanged.
         """
+        max_depth = 6
         previous = self._subcovers.get(key) if key is not None else None
         if previous:
             self._subcovers.move_to_end(key)
+        elif key in self._unresolved_leaves:
+            # A nearby sweep often encounters the same hole. A leaf alone cannot
+            # veto the ball: an ancestor might now certify the whole region.
+            # Recheck the full root-to-leaf path at the NEW center and radius.
+            leaf = self._unresolved_leaves[key]
+            lower, upper = np.full(3, -1.0), np.full(3, 1.0)
+            for _ in range(max_depth + 1):
+                midpoint = center + radius * (lower + upper) / 2
+                leaf_radius = radius * np.linalg.norm(upper - lower) / 2
+                support = self._query_uncached(midpoint[None], np.array([leaf_radius]))
+                if support.collision_clearance_m is not None:
+                    break
+                middle = (lower + upper) / 2
+                high = leaf >= middle
+                lower, upper = np.where(high, middle, lower), np.where(high, upper, middle)
+            else:
+                return None
         pending = list(previous) if previous else [(np.full(3, -1.0), np.full(3, 1.0), 0, None)]
         margins, leaves = [], []
         queries = 0
@@ -245,7 +264,12 @@ class CommonWorkspace:
                     (lower, upper, level, (midpoint.copy(), float(leaf_radius), float(margin)))
                 )
                 continue
-            if level >= 6:
+            if level >= max_depth:
+                if key is not None and not previous:
+                    self._unresolved_leaves[key] = (lower + upper) / 2
+                    self._unresolved_leaves.move_to_end(key)
+                    if len(self._unresolved_leaves) > 64:
+                        self._unresolved_leaves.popitem(last=False)
                 return None
             middle = (lower + upper) / 2
             for octant in product((False, True), repeat=3):
@@ -258,6 +282,7 @@ class CommonWorkspace:
                     )
                 )
         if margins and key is not None:
+            self._unresolved_leaves.pop(key, None)
             self._subcovers[key] = tuple(leaves)
             self._subcovers.move_to_end(key)
             if len(self._subcovers) > 64:

@@ -227,6 +227,42 @@ def test_moving_scaled_subcover_reuses_complete_partition_and_rejects_new_unknow
     assert unknown.unknown_in_envelope and unknown.collision_clearance_m is None
 
 
+@pytest.mark.parametrize("occupied", [False, True])
+def test_failed_subcover_rechecks_moved_and_scaled_volume(monkeypatch, occupied):
+    observed = space(2.0, 1.0)
+    view = next(iter(observed.views.values()))
+    if occupied:
+        view["depth_m"][40, 40] = 0.9
+    else:
+        view["valid_depth"][40, 40] = False
+    workspace = CommonWorkspace([observed], (0.0, 0.0))
+    fresh = CommonWorkspace([observed], (0.0, 0.0))
+    center = np.array([0.0, 0.0, 1.0])
+    assert workspace._subcover_margin(center, 0.03, key="finger") is None
+    assert "finger" in workspace._unresolved_leaves
+
+    original = workspace._query_uncached
+    probes = []
+
+    def counted(centers, radii):
+        probes.append(centers.copy())
+        return original(centers, radii)
+
+    monkeypatch.setattr(workspace, "_query_uncached", counted)
+    assert workspace._subcover_margin(center, 0.03, key="finger") is None
+    assert len(probes) == 7
+    probes.clear()
+    moved = center + [0.0001, 0, 0]
+    assert workspace._subcover_margin(moved, 0.031, key="finger") is None
+    assert fresh._subcover_margin(moved, 0.031, key="finger") is None
+    np.testing.assert_array_equal(probes[0][0], moved)
+    # Once the whole region clears the ray, the old hole cannot veto motion.
+    clear = center + [0.09, 0, 0]
+    margin = workspace._subcover_margin(clear, 0.02, key="finger")
+    assert margin == fresh._subcover_margin(clear, 0.02, key="finger")
+    assert margin > 0 and "finger" not in workspace._unresolved_leaves
+
+
 def test_static_point_index_preserves_direct_occupancy_free_and_unknown_queries():
     from copy import deepcopy
 
