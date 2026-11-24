@@ -10,6 +10,60 @@ import torch
 from alexdoor_xas.recording.guarded_teacher import GuardedTeacherRecorder
 
 
+def test_tracker_stream_round_trips_native_pairs_and_empty_publication(tmp_path):
+    import base64
+    import json
+
+    import h5py
+
+    from alexdoor_xas.perception.ipc import pack_array
+    from alexdoor_xas.recording.b1 import OBS_KEYS
+    from alexdoor_xas.recording.tracker_stream import TrackerStream
+
+    source = np.array([[1, 2, 3], [np.nan, 5, 6]], dtype=">f4")
+    native = dict(object_id=7, lost=True, registration_evaluated=True)
+    arrays = dict(
+        camera_from_map=np.eye(4),
+        source_points=source,
+        current_points=source[::-1],
+        measured_correspondences=np.array([True, False]),
+        inliers=np.array([False, True]),
+    )
+    native.update({key: pack_array(value) for key, value in arrays.items()})
+    result = dict(
+        objects=[],
+        semantic_absent=True,
+        cue=dict(available_s=1.0, ids=[], shape=(1, 1), masks=[]),
+    )
+    capture = dict.fromkeys(OBS_KEYS, 0)
+    provider = SimpleNamespace(
+        tracking=SimpleNamespace(diagnostics={}), last_publication=(capture, result)
+    )
+    path = tmp_path / "stream.hdf5"
+    stream = TrackerStream(path)
+    try:
+        estimate = SimpleNamespace(local=None)
+        stream.append(provider, estimate, generation=1, phase="inspect")
+        capture.update(frame=1, time_s=1.0)
+        result.update(objects=[native], semantic_absent=False)
+        stream.append(provider, estimate, generation=1, phase="push")
+        stream.append(provider, estimate, generation=1, phase="push")
+    finally:
+        stream.close()
+    with h5py.File(path) as recording:
+        assert recording.attrs["rows"] == 2
+        empty, tracked = map(json.loads, recording["publication"][:])
+    assert empty["semantic_absent"] and empty["native_registration"] == []
+    (obj,) = tracked["native_registration"]
+    assert not tracked["semantic_absent"] and obj["object_id"] == 7
+    assert obj["lost"] and obj["registration_evaluated"]
+    for key, expected in arrays.items():
+        packet = obj[key]
+        assert packet["dtype"] == expected.dtype.str
+        assert packet["shape"] == list(expected.shape)
+        assert base64.b64decode(packet["data_b64"], validate=True) == expected.tobytes()
+
+
 def recorder(monkeypatch, *, admitted=True, safety=None):
     import alexdoor_xas.policies.observations as observations
 

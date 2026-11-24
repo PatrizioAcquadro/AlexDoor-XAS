@@ -1,5 +1,6 @@
 """Lossless capture of the observations actually consumed by the tracker."""
 
+import base64
 import json
 from dataclasses import asdict
 
@@ -8,6 +9,25 @@ import numpy as np
 
 from alexdoor_xas.perception.evaluation import json_safe
 from alexdoor_xas.recording.b1 import OBS_KEYS
+
+
+def _native_registration(obj):
+    """Retain the worker's exact numeric packets, including rejected matches."""
+    record = {key: obj[key] for key in ("object_id", "lost", "registration_evaluated")}
+    for key in (
+        "camera_from_map",
+        "source_points",
+        "current_points",
+        "measured_correspondences",
+        "inliers",
+    ):
+        packet = obj[key]
+        record[key] = dict(
+            dtype=packet["dtype"],
+            shape=packet["shape"],
+            data_b64=base64.b64encode(packet["data"]).decode("ascii"),
+        )
+    return record
 
 
 class TrackerStream:
@@ -62,6 +82,8 @@ class TrackerStream:
                 available_s=float(cue["available_s"]),
                 mask_ids=cue["ids"],
                 mask_shape=cue["shape"],
+                semantic_absent=result["semantic_absent"],
+                native_registration=[_native_registration(obj) for obj in result["objects"]],
                 patches=patches,
                 local_fit=tracking.get("local_surface_constraint"),
                 local_certificate=tracking.get("local_certificate"),

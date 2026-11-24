@@ -229,7 +229,14 @@ With `--record-tracker-stream`, the D4 collector writes
 `operational/tracker-stream.hdf5` for the frames consumed by the perception
 worker. It stores lossless RGB-D, the filtered depth validity map, calibrated
 intrinsics, proprioception, packed SAM3 masks, and normal evidence with the
-acquisition and publication clocks. Use this stream to replay the configured
+acquisition and publication clocks. New publication rows also store
+`semantic_absent` and `native_registration`. Each native object retains its
+ID, loss and registration flags, camera-from-map transform, source and current
+points, measured-depth flags and inlier array. Each numerical packet stores
+the worker's dtype, shape and base64-encoded contiguous bytes. Decode these
+before applying measured-depth or inlier filters. An empty object list records
+a publication without native objects. Older rows that omit the field have
+unknown native matches. Use this stream to replay the configured
 perception cadence. The separate teacher recording serves the 10 Hz image
 stream used by the policy.
 
