@@ -30,6 +30,7 @@ from pxr import Usd, UsdGeom, UsdPhysics
 
 from alexdoor_xas.action.frames import frame_delta_to_world, validate_object_frame
 from alexdoor_xas.assets.purdue import ARM_JOINTS, NECK_JOINTS, derive_push_geometry
+from alexdoor_xas.envs.door_task import spawn_door_ground
 from alexdoor_xas.kinematics.point_jacobian import link_jacobian_to_point
 from alexdoor_xas.kinematics.pose_control import (
     bounded_joint_step,
@@ -386,7 +387,7 @@ class DoorPushPurdueEnv(DirectRLEnv):
             if prim.HasAPI(UsdPhysics.RigidBodyAPI):
                 schemas.activate_contact_sensors(str(prim.GetPath()))
         self.scene.articulations["robot"] = self.robot
-        sim_utils.GroundPlaneCfg().func("/World/Ground", sim_utils.GroundPlaneCfg())
+        spawn_door_ground(native_steel=self.cfg.native_steel)
         light = sim_utils.DomeLightCfg(intensity=1800)
         light.func("/World/Light", light)
         self.door = None
@@ -875,6 +876,9 @@ class DoorPushPurdueEnv(DirectRLEnv):
         self._physics_actions = 0
 
     def _apply_action(self):
+        if not self.cfg.native_steel:
+            # The captured PhysX actuator graph reads these buffers on each substep.
+            _ = self.robot.data.joint_pos, self.robot.data.joint_vel
         if self.cfg.observed_load_feedback and self._physics_actions > 0:
             from alexdoor_xas.perception.load import simulated_load_sample
 

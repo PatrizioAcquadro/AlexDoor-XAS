@@ -14,3 +14,15 @@ gym.register(
         )
     },
 )
+
+
+def spawn_door_ground(*, native_steel=False):
+    """Spawn the floor used by the inspection and robot scenes."""
+    from isaaclab.sim import GroundPlaneCfg
+    from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR
+
+    ground = GroundPlaneCfg()
+    if not native_steel:
+        ground.usd_path = f"{ISAAC_NUCLEUS_DIR}/Environments/Grid/default_environment.usd"
+        ground.color = (0.0, 0.0, 0.0)
+    ground.func("/World/Ground", ground)
