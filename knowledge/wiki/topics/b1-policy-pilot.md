@@ -30,7 +30,7 @@ For the functional hold the physically measured opening must remain above 80% of
 
 ## Sensor-only A1 demonstrations
 
-The `demonstrate` mode starts with the ordinary RGB-D inspection. A teacher selects joint increments from the observed material patch, encoder FK and load evidence. It approaches at a bounded speed and uses redundant joints within the calibrated load range. The same admission and stopping checks run for the teacher and learned A1 actor. Teacher stage labels are available for offline sampling. The rollout records the seven applied arm setpoints within the full robot command and the measured pre-dispatch joint state.
+The `demonstrate` mode starts with the ordinary RGB-D inspection. A teacher selects joint increments from the observed material patch, encoder FK and load evidence. It approaches at a bounded speed and uses redundant joints within the calibrated load range. The same admission and stopping checks run for the teacher and learned A1 actor. An A1 release uses encoder FK of the raw joint request and the independently bounded target. Both fingertip faces must retreat, and the acknowledged target must match the preview. Teacher stage labels are available for offline sampling. The rollout records the seven applied arm setpoints within the full robot command and the measured pre-dispatch joint state.
 
 For reachable contact selection, the geometry recipe can set `material_zone_preference` to `nearest_to_parked_tool`. Selection uses encoder FK and ranks measured surface points with clearance for both fingertip faces. Existing independent-view requirements still apply. The teacher uses the configured contact ramp and push load.
 

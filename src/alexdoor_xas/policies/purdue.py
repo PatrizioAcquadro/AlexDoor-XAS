@@ -375,6 +375,12 @@ class PurdueIO:
         monitor = getattr(checks, "contact_monitor", None)
         unloading = None
         if profile == OPERATIONAL_V1 and monitor is not None:
+            if command.kind == "joints":
+                from alexdoor_xas.recording.b1_runtime import array
+
+                q = array(env.capture.sample.joint_position)[0].copy()
+                q[:7] += command.value
+                goal = self.tool_fk(q, self.calibration)
             estimate = self.safety.provider.last_estimate
             measured, previous = self.tool_pose(), self.delivered_target_pose()
             unloading = monitor.preview_unloading(

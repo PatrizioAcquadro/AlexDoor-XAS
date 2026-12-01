@@ -18,6 +18,7 @@ from alexdoor_xas.perception.contracts import OPERATIONAL_V1
 from alexdoor_xas.perception.control import ObservedControlChecks
 from alexdoor_xas.perception.local_admission import admit_local_action
 from alexdoor_xas.policies.purdue import PurdueIO
+from alexdoor_xas.policies.rollout import Command
 from alexdoor_xas.recording.guarded_teacher import GuardedTeacherRecorder
 
 
@@ -156,6 +157,46 @@ def test_guarded_preview_admission_dispatch_and_reference_memory(monkeypatch, de
         json.dumps(asdict(delivered[0]), allow_nan=False)
 
 
+@pytest.mark.parametrize(
+    "raw,delivered,allowed", [(-0.001, -0.001, True), (-0.001, 0, False), (0.001, -0.001, False)]
+)
+def test_a1_release_requires_fingertip_retreat_of_request_and_delivered_target(
+    raw, delivered, allowed
+):
+    m = monitor()
+    establish(m)
+    now, estimate, tool, load, receipt = inputs(
+        1.2, withdrawal=delivered < 0, step_m=abs(delivered)
+    )
+    assert m.update(now, estimate, tool, load, receipt).status == "contact"
+    io = PurdueIO.__new__(PurdueIO)
+    io.profile, io.dt, io.response_violation = OPERATIONAL_V1, 1 / 60, None
+    sample = S(time_s=now, joint_position=torch.zeros(1, 9))
+    io.env = S(
+        device="cpu", capture=S(sample=sample), targets=torch.zeros(1, 7), arm_ids=list(range(7))
+    )
+    io.calibration, io.tool_fk = {}, lambda q, _: apply_pose_delta(tool, q[:6])
+    io.preview = lambda _: receipt.proposal.world_poses[-1]
+    io.safety = S(
+        provider=S(last_estimate=estimate), checks=S(contact_monitor=m, on_contact_evidence=None)
+    )
+
+    def step(_):
+        io.env.targets[0, 0] = delivered
+        sample.time_s += io.dt
+
+    io.env.step_a1 = step
+    cmd = Command("joints", np.r_[raw, np.zeros(6)], "release", receipt)
+    if allowed:
+        io.execute(cmd)
+        assert m.elastic_unloading
+        assert m.delivered_unloading["request_withdrawal_margin_m"] > 0
+    else:
+        with pytest.raises(ValueError, match="observed_release_separation_unverified"):
+            io.execute(cmd)
+        assert sample.time_s == now and not m.elastic_unloading
+
+
 @pytest.mark.parametrize("stage", ["push", "hold"])
 def test_early_intentional_unloading_cannot_supply_required_task_support(stage):
     m = monitor()
@@ -191,8 +232,6 @@ def test_early_intentional_unloading_cannot_supply_required_task_support(stage):
 
 
 def test_pose_preview_preserves_dispatch_quaternion_representation():
-    from alexdoor_xas.policies.rollout import Command
-
     # This rotation's unit double quaternion rounds to a nonunit float32 vector.
     rot = Rotation.from_euler("y", np.pi / 2).as_matrix()
     goal = ObjectFrame(np.zeros(3), rot)
