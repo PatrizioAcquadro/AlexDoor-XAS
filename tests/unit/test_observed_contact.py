@@ -1118,3 +1118,13 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
     assert done is expected
     progress.reset()
     assert not progress.held and not progress.withdrawing
+
+
+def test_servo_pressure_uses_only_latest_covered_interval():
+    m = monitor()
+    m.force_samples.extend([(0.0, 0.05, 2), (0.05, 0.075, 1), (0.075, 0.1, 0)])
+    assert m.mean_normal_force(0.1, 0.1) == pytest.approx(1.25)
+    assert m.mean_normal_force(0.1, 0.05) == pytest.approx(0.5)
+    assert m.mean_normal_force(0.1, 1 / 60) == 0
+    assert m.mean_normal_force(0.1 + 1 / 60, 1 / 60) is None
+    assert m.mean_normal_force(0.1, 0.2) is None

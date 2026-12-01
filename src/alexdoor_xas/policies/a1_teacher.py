@@ -139,9 +139,14 @@ class SensorA1Teacher:
             normal_jacobian = normal @ linear
             normal_speed = float(normal_jacobian @ columns["joint_velocity"][:7])
             compliance = float(np.sum(np.square(normal_jacobian) / self.joint_stiffness))
+            # Control pressure from the latest complete servo interval. The
+            # longer window still independently confirms or rejects contact.
+            force = self.contact.mean_normal_force(now, self.dt)
+            if force is None:
+                raise ValueError("teacher_missing_current_pressure")
             self.pressure = float((tool.origin - panel.origin) @ normal) + self.loaded_advance(
                 elastic,
-                desired - evidence.normal_force_lower_n,
+                desired - force,
                 normal_speed,
                 compliance,
                 pushing=self.phase == "push",

@@ -321,13 +321,23 @@ class ObservedContactMonitor:
         start = end - self.config.force_window_s
         while self.force_samples and self.force_samples[0][1] <= start:
             self.force_samples.popleft()
-        if not self.force_samples or self.force_samples[0][0] > start + 1e-9:
+        return self.mean_normal_force(end, self.config.force_window_s)
+
+    def mean_normal_force(self, end, duration):
+        """Time-weighted lower bound from verified torque samples through end."""
+        start = end - duration
+        if (
+            not np.isfinite([end, duration]).all()
+            or duration <= 0
+            or not self.force_samples
+            or abs(self.force_samples[-1][1] - end) > 1e-9
+            or self.force_samples[0][0] > start + 1e-9
+        ):
             return None
         # Explicit covered physics intervals; do not interpolate across missing
         # measurements or turn duplicate before/after checks into extra evidence.
         return float(
-            sum((b - max(a, start)) * v for a, b, v in self.force_samples)
-            / self.config.force_window_s
+            sum((b - max(a, start)) * v for a, b, v in self.force_samples if b > start) / duration
         )
 
     def update(self, now, estimate, tool, load, admission):
