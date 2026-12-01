@@ -87,3 +87,17 @@ def test_loaded_rgbd_updates_retain_pressure_and_spread_tangential_corrections()
         )
     np.testing.assert_allclose(position, goal, atol=1e-9)
     np.testing.assert_allclose(rot, orientation, atol=1e-8)
+
+
+def test_loaded_tangent_tracks_only_resolved_motion_without_altering_pressure():
+    teacher = teacher_fixture()
+    prior = ObjectFrame(np.zeros(3), np.eye(3))
+    n = np.array([1.0, 0.0, 0.0])
+    alpha = -np.expm1(-teacher.dt / teacher.contact.config.force_window_s)
+    for y, z, expected in ((0.0003, 0.0004, 0.0), (0.003, 0.004, 0.004)):
+        goal = np.array([0.0007, y, z])
+        position, rotation = teacher.loaded_pose(prior, goal, np.eye(3), n, 0.001)
+        np.testing.assert_allclose(
+            position, [goal[0], alpha * 0.6 * expected, alpha * 0.8 * expected]
+        )
+        np.testing.assert_array_equal(rotation, prior.rot)

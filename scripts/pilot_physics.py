@@ -992,6 +992,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             motion.planning_bounds,
             io.delivered_target_pose,
             array(env._normal_transport_stiffness)[0],
+            resolve_tangent=json.loads(args.operational_recipe.read_text()).get(
+                "resolve_loaded_tangent", False
+            ),
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

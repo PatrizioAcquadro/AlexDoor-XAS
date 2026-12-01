@@ -29,6 +29,8 @@ class SensorA1Teacher:
         planning_bounds,
         delivered_target_pose,
         joint_stiffness,
+        *,
+        resolve_tangent=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -37,6 +39,7 @@ class SensorA1Teacher:
         self.chain = chain
         self.root = np.asarray(root_world)
         self.contact, self.setup, self.dt = contact, setup, dt
+        self.resolve_tangent = resolve_tangent
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -172,7 +175,8 @@ class SensorA1Teacher:
         goal = panel.origin + panel.rot @ self.contact_tangent + normal * offset
         orientation = panel.rot @ self.contact_rotation
         if self.phase in ("push", "hold"):
-            goal, orientation = self.loaded_pose(delivered, goal, orientation, normal)
+            bound = patch.pose_support.position_bound_m if self.resolve_tangent else 0.0
+            goal, orientation = self.loaded_pose(delivered, goal, orientation, normal, bound)
         if self.phase == "approach":
             u = min(1.0, (now - self.phase_start + self.dt) / self.setup.approach_s)
             blend = u * u * (3 - 2 * u)
@@ -186,14 +190,24 @@ class SensorA1Teacher:
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
         return self.joint_step(j, q, error)[None]
 
-    def loaded_pose(self, previous, goal, orientation, normal):
+    def loaded_pose(self, previous, goal, orientation, normal, position_bound_m=0.0):
         # A new RGB-D frame can shift the estimated material tangentially while
         # the fingers are loaded. Move the acknowledged setpoint continuously
         # over the force observation window. Normal pressure keeps its own loop.
         alpha = -np.expm1(-self.dt / self.contact.config.force_window_s)
         delta = goal - previous.origin
         along = normal * (normal @ delta)
-        position = previous.origin + along + alpha * (delta - along)
+        tangent = delta - along
+        if position_bound_m is None or not np.isfinite(position_bound_m) or position_bound_m < 0:
+            raise ValueError("teacher_missing_tangential_position_bound")
+        distance = np.linalg.norm(tangent)
+        # Only the part beyond the observed pose uncertainty resolves a
+        # sideways displacement. Advance into the rotating leaf along its normal.
+        if distance > position_bound_m:
+            tangent *= (distance - position_bound_m) / distance
+        else:
+            tangent[:] = 0.0
+        position = previous.origin + along + alpha * tangent
         arc = Rotation.from_matrix(orientation @ previous.rot.T).as_rotvec()
         return position, Rotation.from_rotvec(alpha * arc).as_matrix() @ previous.rot
 
