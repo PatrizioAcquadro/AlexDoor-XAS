@@ -5,7 +5,7 @@ AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The
 | Question | Measured outcome |
 |---|---|
 | Can the observed teacher complete whole cycles with variation? | **17/36 training conditions qualified** across four doors. D1 achieved 8/9 and D2 9/9. D3 and D4 each remain at 0/9. [[experiments/observed-cycle-collection]] |
-| Can a sensor-driven A1 demonstrator supply complete training episodes? | At the December 1 fleet handoff, zero of 53 terminal reports qualified. The best D2 run sustained 24.95° of controlled opening against a 40.70° requirement. Three simulation trials were still running. [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
+| Can a sensor-driven A1 demonstrator supply complete training episodes? | The December 1 source review admitted zero of 57 completed reports. D2 reached 24.95° in bright light and 22.79° in dim light against a 40.70° requirement. New Steel trials compare contact location and sensor-driven wrist orientation. [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
 | Can a learned controller finish the task? | The audited temporal ACT-A1 campaign achieved **0/22 full learned completions**, including 0/2 normal starts at the selected 61k checkpoint. [[experiments/policy-pilot-results]] |
 | Did guarded D4 Steel execution stop safely? | The second nominal stopped during push when load estimation lost measured planar support. Its safety stop passed. The task and demonstration both failed. [[experiments/observed-cycle-collection]] |
 
