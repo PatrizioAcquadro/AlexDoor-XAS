@@ -10,6 +10,8 @@ import numpy as np
 from alexdoor_xas.dataset.temporal import TemporalEpisode, mixed_temporal_batch
 from alexdoor_xas.policies.act.temporal import normalize_temporal_batch
 from alexdoor_xas.policies.temporal import TemporalConfig
+from alexdoor_xas.recording.b1 import PHASES
+from alexdoor_xas.recording.sensor_a1 import PURPOSE
 
 
 def build_training_index(handoff, destination):
@@ -28,13 +30,19 @@ def build_training_index(handoff, destination):
         with TemporalEpisode(path, cfg, cache_frames=1) as ep:
             rows = ep.training_rows(12)
             with h5py.File(ep.file.attrs["source"], "r") as raw:
-                phases = raw["evaluator/phase"][:]
-                names = json.loads(raw["metadata"].attrs["episode"])["phase_names"]
-                roles = (
-                    raw["evaluator/action_role"][:]
-                    if "action_role" in raw["evaluator"]
-                    else np.zeros(len(phases))
-                )
+                raw_meta = json.loads(raw["metadata"].attrs["episode"])
+                if raw_meta.get("purpose") == PURPOSE:
+                    phases = raw["commands/stage"][:]
+                    names = PHASES
+                    roles = np.zeros(len(phases))
+                else:
+                    phases = raw["evaluator/phase"][:]
+                    names = raw_meta["phase_names"]
+                    roles = (
+                        raw["evaluator/action_role"][:]
+                        if "action_role" in raw["evaluator"]
+                        else np.zeros(len(phases))
+                    )
             commands = np.searchsorted(ep.action_times, ep.times[rows] - 1e-9)
             if not np.allclose(ep.action_times[commands], ep.times[rows], atol=1e-8, rtol=0):
                 raise ValueError("Annotation clock differs from decision clock")

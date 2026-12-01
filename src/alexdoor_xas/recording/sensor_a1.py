@@ -1,0 +1,106 @@
+"""Offline supervision admission for normal-start sensor-driven A1 demonstrations."""
+
+import json
+from pathlib import Path
+
+import h5py
+import numpy as np
+
+from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+from alexdoor_xas.recording.b1 import PHASES
+from alexdoor_xas.recording.rollout import SCHEMA
+
+PURPOSE = "sensor_only_a1_demonstration"
+
+
+def review_demonstration(directory):
+    directory = Path(directory)
+    report = json.loads((directory / "report.json").read_text())
+    if not (
+        report.get("scope") == PURPOSE
+        and report.get("sensor_teacher") is True
+        and report.get("recording_complete") is True
+        and report.get("demonstration_qualified") is True
+        and report.get("safety_stop_passed") is True
+        and all(
+            report.get(k, {}).get("passed") is True for k in ("post_stop", "post_stop_diagnostic")
+        )
+        and report.get("runner", {}).get("reason") == "observed_task_complete"
+        and report.get("policy_commands") == 0
+    ):
+        raise ValueError("Requires a qualified observed cycle and both independent stops")
+    score = report["physical_evaluation"]
+    if not (
+        score["reference_cycle_success"]
+        and score["stabilized"]
+        and score["released"]
+        and not score["physical_violations"]
+        and not score["task_success"]
+    ):
+        raise ValueError("Incomplete independent functional score")
+    with h5py.File(directory / "rollout.hdf5", "r") as raw:
+        meta = json.loads(raw["metadata"].attrs["episode"])
+        outcome = json.loads(raw["metadata"].attrs["outcome"])
+        if not (
+            raw.attrs.get("schema") == SCHEMA
+            and raw.attrs.get("complete")
+            and meta.get("purpose") == PURPOSE
+            and meta.get("action_space") == A1_JOINT_DELTA
+            and meta.get("split") in ("train", "development")
+            and meta.get("clock_semantics") == "native_synchronous_simulation"
+            and not any(
+                meta.get(k)
+                for k in ("intermediate_state", "reference_recording", "reference_prefix_recording")
+            )
+            and meta.get("checkpoint") in (None, "None")
+            and outcome.get("passed")
+            and outcome.get("termination") == "observed_task_complete"
+            and outcome.get("physical_evaluation") == score
+        ):
+            raise ValueError("Recording differs from the reviewed sensor demonstration")
+        cmd = raw["commands"]
+        state = raw["control/time_s"][:]
+        stage = cmd["stage"][:]
+        kind = cmd["kind"][:]
+        active = kind == 1
+        if not (
+            len(state) == len(active) + 1
+            and np.allclose(cmd["time_s"][:], state[:-1], rtol=0, atol=1e-9)
+            and (np.diff(state) > 0).all()
+            and not cmd["learned"][:].any()
+            and not (kind[~active] != 0).any()
+            and (cmd["request_width"][:][active] == 7).all()
+            and np.isfinite(cmd["joint_target"][:]).all()
+            and active.sum() == score["reference_commands"] == report["runner"]["control_steps"]
+        ):
+            raise ValueError("Invalid joint dispatch sequence")
+    order = [
+        PHASES.index(name)
+        for name in ("approach", "contact", "push", "hold", "release", "stabilize")
+    ]
+    active_stage = stage[active]
+    if (
+        not len(active_stage)
+        or list(active_stage[np.r_[True, np.diff(active_stage) != 0]]) != order
+    ):
+        raise ValueError("Missing ordinary full-cycle phase coverage")
+    eligible = active.copy()
+    loaded = np.zeros(len(active), bool)
+    with (directory / "evaluator-control-state.jsonl").open() as file:
+        for i, (line, timestamp) in enumerate(zip(file, state, strict=True)):
+            row = json.loads(line)
+            if abs(row["time_s"] - timestamp) > 1e-9:
+                raise ValueError("Evaluator and control clocks differ")
+            if i:
+                k = i - 1
+                if row["reference_command"] != bool(active[k]) or row["learned_command"]:
+                    raise ValueError("Evaluator action source differs from the applied command")
+                eligible[k] &= not row["physical_violations"]
+                loaded[k] = row["valid_contact"]
+    contact = stage == PHASES.index("contact")
+    eligible[contact] &= ~np.maximum.accumulate(loaded[contact]) | loaded[contact]
+    carrying = np.isin(stage, [PHASES.index("push"), PHASES.index("hold")])
+    eligible[carrying] &= loaded[carrying]
+    if set(stage[eligible]) != set(stage[active]):
+        raise ValueError("A phase has no eligible sensor commands")
+    return meta, eligible
