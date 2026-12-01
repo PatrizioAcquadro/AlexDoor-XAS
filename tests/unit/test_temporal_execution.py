@@ -298,6 +298,35 @@ def test_observed_completion_ends_only_after_a_real_safe_policy_step(replay_runn
     assert seen == [1] and len(io.commands) == 1 and runner.stopped
 
 
+def test_evaluator_counterfactual_replays_identical_a1_dispatch_and_observed_stop(replay_runner):
+    runner, io, *_ = replay_runner
+    observe = io.observe
+    io.safety = SimpleNamespace(
+        checks=SimpleNamespace(contact_monitor=SimpleNamespace(result=None))
+    )
+    runner.observed_opening = SimpleNamespace(
+        reset=lambda: None, update=lambda observation, *_: observation.time_s >= 0.85
+    )
+    receipts = []
+    for truth in (
+        None,
+        {"opening_angle_rad": 0, "task_success": False},
+        {"opening_angle_rad": 1.5, "task_success": True},
+    ):
+        # Include the counterfactual at the sensor adapter boundary. Both temporal
+        # ingress and the operational completion path must ignore evaluator fields.
+        io.observe = observe if truth is None else lambda truth=truth: {**observe(), **truth}
+        result = runner.run(max_ticks=20)
+        assert result.reason == "observed_task_complete" and result.control_steps > 6
+        receipts.append(
+            (result, np.stack([cmd.value for cmd in io.commands]), np.asarray(io.applied))
+        )
+    for result, requested, applied in receipts[1:]:
+        assert result == receipts[0][0]
+        np.testing.assert_array_equal(requested, receipts[0][1])
+        np.testing.assert_array_equal(applied, receipts[0][2])
+
+
 def test_physical_safety_failure_has_priority_over_observed_completion(replay_runner):
     runner, io, *_ = replay_runner
     seen = []
