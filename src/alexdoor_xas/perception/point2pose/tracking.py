@@ -351,8 +351,20 @@ class PanelTracking:
         for candidate in candidates:
             if candidate.geometry.acquired_s != float(sensor["time_s"]):
                 raise ValueError("unsynchronized_material_zone_initialization")
+            zone_surface = candidate.surface
+            if rank_points is not None and scan_memory is not None:
+                # A parked hand can occlude a reachable part in the final
+                # view. Use earlier coplanar measurements that overlap the
+                # current seed. The finger footprints still need real pixels.
+                current = candidate.surface.observations[0]
+                registered = [s for s in scan_memory.surfaces if registered_support(s, current)]
+                zone_surface = observed_material_surface(
+                    candidate.surface, registered, candidate.sam3_id, self.config
+                )
+                if max(o.available_s for o in zone_surface.observations) > available_s:
+                    raise ValueError("future_material_zone_surface")
             zone = supported_material_zone(
-                candidate.surface,
+                zone_surface,
                 self.distal_faces,
                 self.config,
                 near_tool=near_tool,
@@ -392,7 +404,7 @@ class PanelTracking:
                     # the original ambiguous diagnostic candidate.
                     if len(witnesses(zone)) < 3:
                         supported = supported_material_zone(
-                            candidate.surface,
+                            zone_surface,
                             self.distal_faces,
                             self.config,
                             near_tool=near_tool,

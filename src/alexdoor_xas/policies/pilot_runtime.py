@@ -1179,9 +1179,23 @@ def observed_pilot_runtime(
     )
 
     def rank_contact_points(points, rotation, measured_q):
-        return fk.chain.rank_contact_points(
+        order = fk.chain.rank_contact_points(
             points, rotation, measured_q, calibration["root_world"], planning_bounds, setup
         )
+        # Retain the actual observed IK problem so an empty feasible set can
+        # be investigated without repeating a rendered inspection.
+        sample = Path(output) / "initial-joint-reachability.npz"
+        if not sample.exists():
+            np.savez_compressed(
+                sample,
+                points=points,
+                rotation=rotation,
+                measured_q=measured_q,
+                root_world=calibration["root_world"],
+                bounds=planning_bounds,
+                order=order,
+            )
+        return order
 
     geometry = session_provider(
         live_recipe,
