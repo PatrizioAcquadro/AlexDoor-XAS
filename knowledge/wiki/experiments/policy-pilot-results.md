@@ -10,3 +10,12 @@
 The earlier 112-cell acquisition covered 96 short training scopes, eight complete training cycles and eight development controls. Coverage was scored against each declared scope. Complete-cycle collection with a new 36-condition denominator is documented in [[observed-cycle-collection]].
 
 The engineering study compared identical input information before and after frame-indexed storage. Preparing both nominal episodes retained 7,052 commands and two terminal observations, reduced prepared output from 6.06 GiB to 106.5 MiB, and took 106.25 s versus 115.80 s. Historical loader, memory, batch latency and ACT measurements, including missed targets, are recorded at `8b9e152:knowledge/wiki/experiments/b1-data-pipeline.md`. [[../topics/b1-policy-pilot|Pilot workflows]] · [[../topics/episode-and-dataset-contracts|Data contracts]]
+
+
+## Sensor-only A1 simulation
+
+On December 1, the ordinary-start A1 demonstrator observed head RGB-D, robot joint state, torque feedback and acknowledged joint setpoints. Independent evaluator-only runs established nominal references of 50.07° on D1 and 50.87° on D2. At the 2:30 p.m. Eastern fleet handoff, 53 completed teacher reports had yielded zero qualified demonstrations. Of those reports, 34 had independent matched physical scores. Three further trials were running.
+
+On D2 bright, reducing tangential corrections by the measured position uncertainty increased controlled opening to 24.95°, with a raw peak of 26.01°. The run issued 1,363 joint commands. Load estimation left its calibrated domain before the required 40.70° opening. The evaluator recorded zero contact losses or physical violations and both continuing-physics stops passed. D1 bright reached 2.70° against a 40.05° requirement. The new training handoff was empty.
+
+With measured perception-processing delays and the arm parked after inspection, the D1 camera pipeline timed out with stale dynamic support. On recorded simulation streams the cached ACT inference p95 was 49–54 ms on the two cluster GPUs. Complete motion admission on the sampled D1 and D2 trials exceeded the 16.7 ms control period on every measured decision. This campaign has no trained checkpoint or sealed result. The numbered attempts and original refusals remain in `outputs/evidence/a1-sensor-policy-20261201/`. Controller and simulation timing changes are in `d0a1793` and `d792505`. [[../topics/b1-policy-pilot|Execution and preparation]]

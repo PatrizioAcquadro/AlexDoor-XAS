@@ -5,6 +5,7 @@ AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The
 | Question | Measured outcome |
 |---|---|
 | Can the observed teacher complete whole cycles with variation? | **17/36 training conditions qualified** across four doors. D1 achieved 8/9 and D2 9/9. D3 and D4 each remain at 0/9. [[experiments/observed-cycle-collection]] |
+| Can a sensor-driven A1 demonstrator supply complete training episodes? | At the December 1 fleet handoff, zero of 53 terminal reports qualified. The best D2 run sustained 24.95° of controlled opening against a 40.70° requirement. Three simulation trials were still running. [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
 | Can a learned controller finish the task? | The audited temporal ACT-A1 campaign achieved **0/22 full learned completions**, including 0/2 normal starts at the selected 61k checkpoint. [[experiments/policy-pilot-results]] |
 | Did guarded D4 Steel execution stop safely? | The second nominal stopped during push when load estimation lost measured planar support. Its safety stop passed. The task and demonstration both failed. [[experiments/observed-cycle-collection]] |
 
@@ -14,4 +15,4 @@ D3 remains gated on moving-panel translation. The raised-trim correction gave at
 
 D4 needs continuous observed push through the previously failing windows, separation during full-angle release, stabilization and independent stopping. A bounded native OVRTX run preserved all 601 early motion admissions and reduced approach-through-early-push wall time from 16.86 to 14.87 minutes. Both stop intervals passed. The earlier operator-stopped nominal remains the longer OVRTX observation at 1.355°. [[experiments/observed-cycle-collection#D4 collection timing]]
 
-General A3/A4 perception and contact admission, a matched Phase 6.2 dataset and the Phase 7 comparison remain open. Teacher and learned campaigns are paused. The sealed test set remains closed. Physical robot execution has not been qualified. [[implementation_phases/phase-6-perception-actions-and-demonstrations|Phase 6]] · [[implementation_phases/phase-7-training-and-generalization-evaluation|Phase 7]]
+General A3/A4 perception and contact admission, a matched Phase 6.2 dataset and the Phase 7 comparison remain open. The sensor-only A1 campaign is collecting simulated demonstrations. Training awaits a complete admitted cycle. The sealed test set remains closed. Physical robot execution has not been qualified. [[implementation_phases/phase-6-perception-actions-and-demonstrations|Phase 6]] · [[implementation_phases/phase-7-training-and-generalization-evaluation|Phase 7]]
