@@ -727,7 +727,7 @@ def run_pilot(argv, runtime):
         elif args.mode == "replay":
             result = replay(env, args, protocol)
         else:
-            result = rollout(env, args, protocol, robot, setup, inspection)
+            result = rollout(env, args, protocol, robot, setup, inspection, entry["split"])
         restore_interruption()
         if not stop_attempted:
             from alexdoor_xas.qualification.stop import verify_stop_continuation
@@ -912,7 +912,7 @@ def replay(env, args, protocol):
     )
 
 
-def rollout(env, args, protocol, robot, setup, inspection):
+def rollout(env, args, protocol, robot, setup, inspection, split):
     """Run learned commands with observed geometry and actual-motion admission."""
     from dataclasses import asdict
     from types import SimpleNamespace
@@ -1101,11 +1101,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
                 depth_interval_m=(env.capture.near_m, env.capture.far_m),
             ).to_dict(),
             asset_id=args.asset_id,
-            split=next(
-                e["split"]
-                for e in protocol.get("evaluation_panel", protocol["episodes"])
-                if e["asset_id"] == args.asset_id
-            ),
+            split=split,
             joint_names=list(env.robot.joint_names),
             clock_semantics="native_synchronous_simulation",
             sim_dt=env.cfg.sim.dt,
