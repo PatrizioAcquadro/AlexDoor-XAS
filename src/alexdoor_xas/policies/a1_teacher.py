@@ -28,6 +28,7 @@ class SensorA1Teacher:
         dt,
         planning_bounds,
         delivered_target_pose,
+        joint_stiffness,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -37,6 +38,11 @@ class SensorA1Teacher:
         self.root = np.asarray(root_world)
         self.contact, self.setup, self.dt = contact, setup, dt
         self.delivered_target_pose = delivered_target_pose
+        self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
+        if self.joint_stiffness.shape != (7,) or not (
+            np.isfinite(self.joint_stiffness).all() and (self.joint_stiffness > 0).all()
+        ):
+            raise ValueError("Expected seven positive motion stiffnesses")
         self.reset()
 
     def reset(self, seed=0):
@@ -130,11 +136,14 @@ class SensorA1Teacher:
             delivered = self.delivered_target_pose()
             elastic = float((delivered.origin - tool.origin) @ normal)
             linear = self.root[:3, :3] @ jacobian[0, :3].detach().cpu().numpy()
-            normal_speed = float(normal @ linear @ columns["joint_velocity"][:7])
+            normal_jacobian = normal @ linear
+            normal_speed = float(normal_jacobian @ columns["joint_velocity"][:7])
+            compliance = float(np.sum(np.square(normal_jacobian) / self.joint_stiffness))
             self.pressure = float((tool.origin - panel.origin) @ normal) + self.loaded_advance(
                 elastic,
                 desired - evidence.normal_force_lower_n,
                 normal_speed,
+                compliance,
                 pushing=self.phase == "push",
             )
             offset = self.pressure
@@ -178,7 +187,7 @@ class SensorA1Teacher:
             [a for _, a in self.hold_angles]
         ) <= np.deg2rad(self.setup.tie_deg)
 
-    def loaded_advance(self, elastic, force_error, normal_speed, *, pushing):
+    def loaded_advance(self, elastic, force_error, normal_speed, compliance, *, pushing):
         # Preserve delivered spring deflection across acquisition. Advance the
         # rest target through the compliant servo; the force loop can slow or
         # reverse it as pressure builds. The cap is relative to measured FK.
@@ -189,9 +198,18 @@ class SensorA1Teacher:
             if pushing
             else normal_speed
         )
-        speed += self.setup.normal_admittance_m_n_s * force_error
+        # J K^-1 J^T converts observed force error to a rest-position change.
+        # Apply that change over the measurement window, without integrating
+        # the same filtered force error as a full correction on every tick.
+        correction = (
+            -np.expm1(-self.dt / self.contact.config.force_window_s) * compliance * force_error
+        )
         return float(
-            np.clip(elastic + self.dt * speed, -self.setup.compression_m, self.setup.compression_m)
+            np.clip(
+                elastic + self.dt * speed + correction,
+                -self.setup.compression_m,
+                self.setup.compression_m,
+            )
         )
 
     def joint_step(self, jacobian, q, error):

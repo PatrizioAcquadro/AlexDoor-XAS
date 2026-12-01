@@ -1,25 +1,40 @@
+from types import SimpleNamespace
+
 import numpy as np
 
 from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
 
+def teacher_fixture():
+    monitor = SimpleNamespace(config=SimpleNamespace(force_window_s=0.1))
+    return SensorA1Teacher(
+        None,
+        None,
+        None,
+        np.eye(4),
+        monitor,
+        ProbeSetup(),
+        1 / 60,
+        (-np.ones(7), np.ones(7)),
+        None,
+        np.ones(7),
+    )
+
+
 def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
-    domain = (-np.ones(7), np.ones(7))
-    teacher = SensorA1Teacher(None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, domain, None)
+    teacher = teacher_fixture()
     jacobian = np.c_[np.eye(6), np.eye(6)[:, 0]]
     q = np.zeros(7)
     q[0] = 1
     step = teacher.joint_step(jacobian, q, np.eye(6)[0])
     assert abs(step[0]) < 1e-8 and step[-1] > 0
     assert np.max(abs(step)) <= teacher.setup.max_joint_speed * teacher.dt
-    assert np.all(q + step <= domain[1])
+    assert np.all(q + step <= teacher.upper)
 
 
 def test_encoder_drift_backdrives_to_planning_range_under_rate_limit():
-    teacher = SensorA1Teacher(
-        None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, (-np.ones(7), np.ones(7)), None
-    )
+    teacher = teacher_fixture()
     limit = teacher.setup.max_joint_speed * teacher.dt
     q = np.zeros(7)
     q[:2] = [1 + limit / 2, -1 - 2 * limit]
@@ -30,24 +45,24 @@ def test_encoder_drift_backdrives_to_planning_range_under_rate_limit():
 
 def test_loaded_handoff_preserves_preload_and_force_feedback_can_unload():
     setup = ProbeSetup()
-    teacher = SensorA1Teacher(
-        None, None, None, np.eye(4), None, setup, 1 / 60, (-np.ones(7), np.ones(7)), None
-    )
+    teacher = teacher_fixture()
     elastic = 0.0006
-    assert teacher.loaded_advance(elastic, -0.8, 0, pushing=True) > elastic
-    assert teacher.loaded_advance(elastic, -0.8, 0, pushing=False) < elastic
-    assert teacher.loaded_advance(elastic, 0, 0, pushing=False) == elastic
-    assert teacher.loaded_advance(setup.compression_m, 1, 0, pushing=True) == setup.compression_m
+    assert teacher.loaded_advance(elastic, -0.8, 0, 0.0005, pushing=True) > elastic
+    assert teacher.loaded_advance(elastic, -0.8, 0, 0.0005, pushing=False) < elastic
+    assert teacher.loaded_advance(elastic, 0, 0, 0.0005, pushing=False) == elastic
+    assert (
+        teacher.loaded_advance(setup.compression_m, 1, 0, 0.0005, pushing=True)
+        == setup.compression_m
+    )
     for pushing in (True, False):
         assert np.isclose(
-            teacher.loaded_advance(elastic, 0, 0.009, pushing=pushing), elastic + teacher.dt * 0.009
+            teacher.loaded_advance(elastic, 0, 0.009, 0.0005, pushing=pushing),
+            elastic + teacher.dt * 0.009,
         )
 
 
 def test_teacher_holds_until_observed_opening_settles():
-    teacher = SensorA1Teacher(
-        None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, (-np.ones(7), np.ones(7)), None
-    )
+    teacher = teacher_fixture()
     for tick in range(200):
         assert not teacher.stable_hold(tick / 60, np.deg2rad(45 + tick / 60))
     for tick in range(200, 381):
