@@ -19,6 +19,23 @@ def test_push_reference_follows_coasting_panel_without_exceeding_lead_or_stop():
     assert push_reference(0.999, 0.999, setup, 1 / 60, 1.0) == 1.0
 
 
+def test_ramped_pose_push_keeps_its_own_clock_when_panel_coasts():
+    from alexdoor_xas.qualification.synthetic_probe import (
+        ProbeSetup,
+        push_reference,
+        push_speed_scale,
+    )
+
+    setup = ProbeSetup(push_ramp_s=1.0, push_ramp_from_motion=True)
+    dt = 1 / 60
+    scale = push_speed_scale(dt, setup, initial_speed=0.0)
+    first = push_reference(0.2, 0.3, setup, dt, 1.0, speed_scale=scale)
+    assert first == pytest.approx(0.2 + setup.angular_speed * dt**2)
+    assert push_reference(first, 0.3, setup, dt, 1.0) == pytest.approx(
+        first + setup.angular_speed * dt
+    )
+
+
 def test_hold_reference_removes_lead_smoothly_but_tracks_the_moving_surface():
     from alexdoor_xas.qualification.synthetic_probe import hold_reference
 

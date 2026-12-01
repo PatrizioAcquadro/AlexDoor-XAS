@@ -8,6 +8,8 @@ validation still pending in Phase 6.1. Current runtime evidence is maintained in
 
 ## Reuse and Ownership
 
+The independent opening probe uses its programmed angle ramp whenever the setup specifies a positive `push_ramp_s`. It blends from the measured handoff speed when configured and advances on its own clock while a panel coasts. The unramped pose-control setup retains its original moving-panel reference.
+
 Reuse the editable `~/Desktop/Alex` package. It owns robot/gripper assets,
 actuators, collision geometry and filters, sensor mounts, and measured pedestal
 geometry. AlexDoor-XAS owns the task contact frame, control, sensing

@@ -291,7 +291,9 @@ def achieved_contact_hold_state(door, setup, row):
 
 
 def push_reference(reference, angle, setup, dt, mechanical_stop, *, speed_scale=None):
-    """Advance on the reference clock; a coasting panel cannot advance the command."""
+    """Use the configured reference clock for ramped or force-controlled pushes."""
+    if speed_scale is None and (setup.push_ramp_s or setup.force_controlled_normal_reference):
+        speed_scale = 1.0
     if speed_scale is None:
         return min(
             max(reference + setup.angular_speed * dt, angle),
@@ -1421,7 +1423,7 @@ def run_probe(
                     door.mechanical_stop,
                     speed_scale=(
                         push_speed_scale((tick + 1) * dt, setup, initial_push_speed)
-                        if setup.force_controlled_normal_reference
+                        if setup.push_ramp_s or setup.force_controlled_normal_reference
                         else None
                     ),
                 )
