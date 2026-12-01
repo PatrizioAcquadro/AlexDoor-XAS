@@ -62,6 +62,18 @@ def distal_body_order(triangles, face, normal, cone_rad, band_m):
     return float(lower.max(1).min())
 
 
+def rank_away_from_relief(points, reachable, parked, tangent_axes, front):
+    """Favor observed relief clearance and short approaches among feasible points."""
+    candidates = points[reachable]
+    cost = np.linalg.norm(candidates - parked, axis=1)
+    lo, hi = front["protrusion_tangent_lower_m"], front["protrusion_tangent_upper_m"]
+    if lo is not None and hi is not None:
+        tangent = candidates @ tangent_axes
+        separation = np.maximum(np.maximum(lo - tangent, tangent - hi), 0)
+        cost -= np.linalg.norm(separation, axis=1)
+    return reachable[np.argsort(cost, kind="stable")]
+
+
 def observed_front_extent(surface, views, config):
     """Observed conservative front envelope for the fixed pilot rigid target.
 

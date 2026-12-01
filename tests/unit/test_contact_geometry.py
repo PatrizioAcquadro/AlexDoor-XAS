@@ -102,3 +102,20 @@ def test_front_envelope_without_measured_protrusion_keeps_spatial_bounds_unavail
     assert result["protrusion_tangent_lower_m"] is None
     assert result["protrusion_tangent_upper_m"] is None
     assert result["front_extent_m"] > 0
+
+
+def test_clearance_ranking_uses_only_reachable_points_and_penalizes_approach():
+    from alexdoor_xas.perception.contact_geometry import rank_away_from_relief
+
+    points = np.array([[0, 0, 1], [0, 0.1, 1], [0, 0.2, 1], [0, -0.2, 1]])
+    parked = np.array([-0.15, 0, 1])
+    axes = np.eye(3)[:, 1:]
+    reachable = np.array([3, 0, 1])
+    front = dict(protrusion_tangent_lower_m=[-0.3, 0.8], protrusion_tangent_upper_m=[-0.05, 1.15])
+    np.testing.assert_array_equal(
+        rank_away_from_relief(points, reachable, parked, axes, front), [1, 0, 3]
+    )
+    flat = dict.fromkeys(front)
+    np.testing.assert_array_equal(
+        rank_away_from_relief(points, reachable, parked, axes, flat), [0, 1, 3]
+    )

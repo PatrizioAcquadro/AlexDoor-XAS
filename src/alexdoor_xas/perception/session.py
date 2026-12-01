@@ -670,7 +670,11 @@ class SessionProvider:
                             else observation.available_s,
                         )
                 self.tracking.adopt_candidates(
-                    result["initial_candidates"], captured, self.scan_memory, available_s=ready
+                    result["initial_candidates"],
+                    captured,
+                    self.scan_memory,
+                    available_s=ready,
+                    material_views=self.material_views,
                 )
                 self.tracking.attach_material_cover(self.material_views)
                 self.tracking.diagnostics["binding"] = result["binding"]

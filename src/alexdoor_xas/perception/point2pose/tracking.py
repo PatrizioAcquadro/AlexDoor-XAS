@@ -9,6 +9,7 @@ import numpy as np
 
 from alexdoor_xas.action.frames import ObjectFrame
 from alexdoor_xas.perception.admission import rotational_travel
+from alexdoor_xas.perception.contact_geometry import observed_front_extent, rank_away_from_relief
 from alexdoor_xas.perception.contracts import (
     MAX_DYNAMIC_AGE_S,
     TIME_ROUNDOFF_S,
@@ -324,7 +325,9 @@ class PanelTracking:
         self.last_submitted = int(sensor["frame"])
         return True
 
-    def adopt_candidates(self, candidates, sensor, scan_memory=None, *, available_s=None):
+    def adopt_candidates(
+        self, candidates, sensor, scan_memory=None, *, available_s=None, material_views=()
+    ):
         """Attach finite support at its actual publication time; preserve acquisition."""
         available_s = float(sensor["time_s"]) if available_s is None else float(available_s)
         if not np.isfinite(available_s) or available_s < float(sensor["time_s"]):
@@ -339,9 +342,10 @@ class PanelTracking:
         near_tool = None
         preference = self.config.get("material_zone_preference")
         rank_points = None
-        if preference in ("nearest_to_parked_tool", "reachable_from_parked_tool"):
+        relief_aware = preference == "reachable_clear_of_relief"
+        if relief_aware or preference in ("nearest_to_parked_tool", "reachable_from_parked_tool"):
             near_tool = self.tool_fk(sensor["joint_position"], self.calibration).origin
-        if preference == "reachable_from_parked_tool":
+        if relief_aware or preference == "reachable_from_parked_tool":
             if self.rank_contact_points is None:
                 raise ValueError("missing_calibrated_joint_reachability")
 
@@ -363,15 +367,31 @@ class PanelTracking:
                 )
                 if max(o.available_s for o in zone_surface.observations) > available_s:
                     raise ValueError("future_material_zone_surface")
+            candidate_rank = rank_points
+            if relief_aware:
+                if not material_views or any(
+                    float(v["available_s"]) > available_s for v in material_views
+                ):
+                    raise ValueError("missing_causal_target_relief_views")
+                front = observed_front_extent(candidate.surface, material_views, self.config)
+
+                def candidate_rank(
+                    points, rotation, front=front, axes=candidate.surface.basis[:, 1:]
+                ):
+                    reachable = rank_points(points, rotation)
+                    return rank_away_from_relief(points, reachable, near_tool, axes, front)
+
             zone = supported_material_zone(
                 zone_surface,
                 self.distal_faces,
                 self.config,
                 near_tool=near_tool,
-                rank_points=rank_points,
+                rank_points=candidate_rank,
             )
             self.diagnostics.setdefault("initial_material_zone", {})[candidate.candidate_id] = (
-                "supported_calibrated_joint_approach"
+                "reachable_clear_of_observed_relief"
+                if relief_aware and zone is not None
+                else "supported_calibrated_joint_approach"
                 if rank_points is not None and zone is not None
                 else "nearest_supported_to_parked_tool"
                 if near_tool is not None and zone is not None
@@ -408,7 +428,7 @@ class PanelTracking:
                             self.distal_faces,
                             self.config,
                             near_tool=near_tool,
-                            rank_points=rank_points,
+                            rank_points=candidate_rank,
                             support_filter=lambda pose, witnesses=witnesses: (
                                 len(witnesses(pose)) >= 3
                             ),
