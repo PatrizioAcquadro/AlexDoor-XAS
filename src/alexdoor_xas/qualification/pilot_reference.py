@@ -11,6 +11,10 @@ PHYSICAL_STRESSES = {"POSE", "DYN", "COMPOUND"}
 def scoring_condition(directory, asset_id):
     directory = Path(directory)
     runtime = json.loads((directory / "runtime.json").read_text())
+    # Earlier runs used the blended position hold. An explicit default has
+    # the same physics and probe behavior as its absence in those records.
+    if runtime.get("setup", {}).get("maintain_hold_lead") is False:
+        del runtime["setup"]["maintain_hold_lead"]
     dynamics = json.loads((directory / "active-dynamics.json").read_text())
     # Visual changes can reuse a physically identical reference. Keep the reset
     # seed because it may drive a physical perturbation under the same label.

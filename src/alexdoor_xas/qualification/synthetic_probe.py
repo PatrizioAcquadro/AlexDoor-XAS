@@ -44,6 +44,7 @@ class ProbeSetup:
     sustain_s: float = 0.5
     hold_settle_s: float = 3.0
     hold_blend_s: float = 0.5
+    maintain_hold_lead: bool = False
     angular_speed: float = float(np.deg2rad(5))
     push_ramp_s: float = 0.0
     push_ramp_from_motion: bool = False
@@ -135,6 +136,8 @@ class ProbeSetup:
             raise ValueError("Teacher motion ramp and gap antiwindup options must be boolean")
         if type(self.force_controlled_normal_reference) is not bool:
             raise ValueError("Force-controlled normal reference option must be boolean")
+        if type(self.maintain_hold_lead) is not bool:
+            raise ValueError("Hold lead option must be boolean")
         if type(self.force_reference_material_flow) is not bool:
             raise ValueError("Material normal flow option must be boolean")
         if self.force_reference_material_flow and not self.force_controlled_normal_reference:
@@ -1619,7 +1622,7 @@ def run_probe(
                 angle = float(tensor(env.door.data.joint_pos)[0, 0])
                 target = (
                     pressure_hold_reference(angle, initial_lead, door.mechanical_stop)
-                    if setup.force_controlled_normal_reference
+                    if setup.force_controlled_normal_reference or setup.maintain_hold_lead
                     else hold_reference(
                         angle,
                         initial_lead,
