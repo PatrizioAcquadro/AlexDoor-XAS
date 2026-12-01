@@ -31,6 +31,7 @@ class SensorA1Teacher:
         joint_stiffness,
         *,
         resolve_tangent=False,
+        follow_normal=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -40,6 +41,7 @@ class SensorA1Teacher:
         self.root = np.asarray(root_world)
         self.contact, self.setup, self.dt = contact, setup, dt
         self.resolve_tangent = resolve_tangent
+        self.follow_normal = follow_normal
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -55,6 +57,7 @@ class SensorA1Teacher:
         self.pressure = 0.0
         self.contact_tangent = np.zeros(3)
         self.contact_rotation = np.eye(3)
+        self.loaded_frame = None
         self.start_tool = None
         self.approach_error = np.inf
         self.approach_progress_time = None
@@ -117,6 +120,7 @@ class SensorA1Teacher:
                 self.contact_tangent = panel.point_from_world(delivered.origin)
                 self.contact_tangent[0] = 0.0
                 self.contact_rotation = panel.rot.T @ delivered.rot
+                self.loaded_frame = panel.rot.copy()
                 self.best_angle, self.progress_time = angle, now
                 self.transition("push", now)
             elif now - self.phase_start >= self.setup.contact_s + self.setup.stall_s:
@@ -173,7 +177,7 @@ class SensorA1Teacher:
             return (self.park - q)[None]
         # Damped differential IK uses only the calibrated URDF and measured q.
         goal = panel.origin + panel.rot @ self.contact_tangent + normal * offset
-        orientation = panel.rot @ self.contact_rotation
+        orientation = self.wrist_orientation(panel.rot)
         if self.phase in ("push", "hold"):
             bound = patch.pose_support.position_bound_m if self.resolve_tangent else 0.0
             goal, orientation = self.loaded_pose(delivered, goal, orientation, normal, bound)
@@ -189,6 +193,18 @@ class SensorA1Teacher:
         j = jacobian[0].detach().cpu().numpy()
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
         return self.joint_step(j, q, error)[None]
+
+    def wrist_orientation(self, panel_rotation):
+        if not self.follow_normal or self.loaded_frame is None:
+            return panel_rotation @ self.contact_rotation
+        # A plane normal determines two wrist degrees of freedom. Transport
+        # the loaded wrist by their shortest rotation, preserving its roll.
+        old, new = self.loaded_frame[:, 0], panel_rotation[:, 0]
+        quaternion = np.r_[np.cross(old, new), 1.0 + old @ new]
+        if np.linalg.norm(quaternion) <= 1e-8:
+            raise ValueError("teacher_ambiguous_panel_normal_reversal")
+        rotation = Rotation.from_quat(quaternion).as_matrix()
+        return rotation @ self.loaded_frame @ self.contact_rotation
 
     def loaded_pose(self, previous, goal, orientation, normal, position_bound_m=0.0):
         # A new RGB-D frame can shift the estimated material tangentially while

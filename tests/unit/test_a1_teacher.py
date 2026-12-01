@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from scipy.spatial.transform import Rotation
 
 from alexdoor_xas.action.frames import ObjectFrame
@@ -101,3 +102,20 @@ def test_loaded_tangent_tracks_only_resolved_motion_without_altering_pressure():
             position, [goal[0], alpha * 0.6 * expected, alpha * 0.8 * expected]
         )
         np.testing.assert_array_equal(rotation, prior.rot)
+
+
+@pytest.mark.parametrize("swing", [-0.8, 0.0, 0.8])
+def test_loaded_wrist_tracks_the_measured_normal_independently_of_in_plane_rotation(swing):
+    teacher = teacher_fixture()
+    teacher.follow_normal = True
+    initial = Rotation.from_euler("zy", [0.1, 0.2]).as_matrix()
+    offset = Rotation.from_euler("yx", [0.025, -0.05]).as_matrix()
+    teacher.loaded_frame, teacher.contact_rotation = initial, offset
+    # The swing axis is perpendicular to the original panel normal.
+    actual = Rotation.from_rotvec(swing * initial[:, 2]).as_matrix() @ initial
+    noisy_basis = actual @ Rotation.from_euler("x", 0.08).as_matrix()
+    np.testing.assert_allclose(teacher.wrist_orientation(noisy_basis), actual @ offset, atol=1e-12)
+    with pytest.raises(ValueError, match="normal_reversal"):
+        teacher.wrist_orientation(initial @ Rotation.from_euler("z", np.pi).as_matrix())
+    teacher.reset()
+    np.testing.assert_allclose(teacher.wrist_orientation(noisy_basis), noisy_basis)
