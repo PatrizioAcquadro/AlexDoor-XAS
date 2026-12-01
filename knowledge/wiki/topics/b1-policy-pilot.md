@@ -34,7 +34,7 @@ The `demonstrate` mode starts with the ordinary RGB-D inspection. A teacher sele
 
 For reachable contact selection, the geometry recipe can set `material_zone_preference` to `nearest_to_parked_tool`. Selection uses encoder FK and ranks measured surface points with clearance for both fingertip faces. Existing independent-view requirements still apply. The teacher uses the configured contact ramp and push load.
 
-At first observed contact the teacher carries the acknowledged joint target into the push. Encoder FK and target FK give the current spring deflection. The bounded normal advance combines forward motion with observed force feedback. Forward feed stops during the hold.
+At first observed contact the teacher carries the acknowledged joint target into the push. Encoder FK and target FK give the current spring deflection. During confirmed contact the teacher follows the normal component of encoder-measured hand velocity and regulates pressure. The push has a minimum forward pace. During hold that minimum is removed, and withdrawal waits for a complete window of stable observed opening.
 
 With `reachable_from_parked_tool`, batched URDF IK screens observed candidates at standoff, contact and one standoff distance into a prospective push. The candidate set includes coplanar patches from earlier inspection views that register to the current seed. Their measured masks must support both finger faces. The ranking uses the calibrated loaded joint envelope after reserving one control interval and stopping travel. The run retains the initial points, robot state and IK ordering in `initial-joint-reachability.npz`. Per-command swept-volume admission still checks the actual path. Stalled approach or acquisition terminates the demonstration.
 

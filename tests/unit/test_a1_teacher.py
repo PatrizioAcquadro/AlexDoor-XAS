@@ -34,7 +34,22 @@ def test_loaded_handoff_preserves_preload_and_force_feedback_can_unload():
         None, None, None, np.eye(4), None, setup, 1 / 60, (-np.ones(7), np.ones(7)), None
     )
     elastic = 0.0006
-    assert teacher.loaded_advance(elastic, -0.8, pushing=True) > elastic
-    assert teacher.loaded_advance(elastic, -0.8, pushing=False) < elastic
-    assert teacher.loaded_advance(elastic, 0, pushing=False) == elastic
-    assert teacher.loaded_advance(setup.compression_m, 1, pushing=True) == setup.compression_m
+    assert teacher.loaded_advance(elastic, -0.8, 0, pushing=True) > elastic
+    assert teacher.loaded_advance(elastic, -0.8, 0, pushing=False) < elastic
+    assert teacher.loaded_advance(elastic, 0, 0, pushing=False) == elastic
+    assert teacher.loaded_advance(setup.compression_m, 1, 0, pushing=True) == setup.compression_m
+    for pushing in (True, False):
+        assert np.isclose(
+            teacher.loaded_advance(elastic, 0, 0.009, pushing=pushing), elastic + teacher.dt * 0.009
+        )
+
+
+def test_teacher_holds_until_observed_opening_settles():
+    teacher = SensorA1Teacher(
+        None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, (-np.ones(7), np.ones(7)), None
+    )
+    for tick in range(200):
+        assert not teacher.stable_hold(tick / 60, np.deg2rad(45 + tick / 60))
+    for tick in range(200, 381):
+        held = teacher.stable_hold(tick / 60, np.deg2rad(45 + 200 / 60))
+    assert held

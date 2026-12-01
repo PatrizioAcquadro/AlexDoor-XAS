@@ -1,5 +1,7 @@
 """Sensor-only push-door demonstrator. Its output is a measured-state joint delta."""
 
+from collections import deque
+
 import numpy as np
 from scipy.optimize import lsq_linear
 from scipy.spatial.transform import Rotation
@@ -47,6 +49,7 @@ class SensorA1Teacher:
         self.start_tool = None
         self.approach_error = np.inf
         self.approach_progress_time = None
+        self.hold_angles = deque()
 
     def chunk_source(self, observe, **options):
         return self.propose
@@ -70,7 +73,8 @@ class SensorA1Teacher:
         angle = np.arctan2(
             np.linalg.norm(np.cross(self.initial_normal, normal)), self.initial_normal @ normal
         )
-        q = observation_columns(observation.features, self.binding)["joint_position"][:7]
+        columns = observation_columns(observation.features, self.binding)
+        q = columns["joint_position"][:7]
         transform, jacobian = self.chain.forward(self.chain.array(q)[None])
         world = self.root @ transform[0].detach().cpu().numpy()
         tool = ObjectFrame(world[:3, 3], world[:3, :3])
@@ -125,11 +129,16 @@ class SensorA1Teacher:
             )
             delivered = self.delivered_target_pose()
             elastic = float((delivered.origin - tool.origin) @ normal)
+            linear = self.root[:3, :3] @ jacobian[0, :3].detach().cpu().numpy()
+            normal_speed = float(normal @ linear @ columns["joint_velocity"][:7])
             self.pressure = float((tool.origin - panel.origin) @ normal) + self.loaded_advance(
-                elastic, desired - evidence.normal_force_lower_n, pushing=self.phase == "push"
+                elastic,
+                desired - evidence.normal_force_lower_n,
+                normal_speed,
+                pushing=self.phase == "push",
             )
             offset = self.pressure
-            if self.phase == "hold" and now - self.phase_start >= self.setup.hold_settle_s:
+            if self.phase == "hold" and self.stable_hold(now, angle):
                 self.transition("release", now)
         if self.phase == "release":
             u = min(1.0, (now - self.phase_start) / self.setup.release_s)
@@ -161,11 +170,25 @@ class SensorA1Teacher:
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
         return self.joint_step(j, q, error)[None]
 
-    def loaded_advance(self, elastic, force_error, *, pushing):
+    def stable_hold(self, now, angle):
+        self.hold_angles.append((now, angle))
+        while now - self.hold_angles[0][0] > self.setup.hold_settle_s + 1e-8:
+            self.hold_angles.popleft()
+        return now - self.hold_angles[0][0] >= self.setup.hold_settle_s - self.dt - 1e-8 and np.ptp(
+            [a for _, a in self.hold_angles]
+        ) <= np.deg2rad(self.setup.tie_deg)
+
+    def loaded_advance(self, elastic, force_error, normal_speed, *, pushing):
         # Preserve delivered spring deflection across acquisition. Advance the
         # rest target through the compliant servo; the force loop can slow or
         # reverse it as pressure builds. The cap is relative to measured FK.
-        speed = self.setup.precontact_m / self.setup.approach_s if pushing else 0.0
+        # Under confirmed support the encoder-measured hand speed tracks the
+        # normal motion of the contacting surface, including inertial coasting.
+        speed = (
+            max(normal_speed, self.setup.precontact_m / self.setup.approach_s)
+            if pushing
+            else normal_speed
+        )
         speed += self.setup.normal_admittance_m_n_s * force_error
         return float(
             np.clip(elastic + self.dt * speed, -self.setup.compression_m, self.setup.compression_m)
