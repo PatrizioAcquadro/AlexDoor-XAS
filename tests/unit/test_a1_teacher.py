@@ -6,7 +6,7 @@ from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
 def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
     domain = (-np.ones(7), np.ones(7))
-    teacher = SensorA1Teacher(None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, domain)
+    teacher = SensorA1Teacher(None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, domain, None)
     jacobian = np.c_[np.eye(6), np.eye(6)[:, 0]]
     q = np.zeros(7)
     q[0] = 1
@@ -18,7 +18,7 @@ def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
 
 def test_encoder_drift_backdrives_to_planning_range_under_rate_limit():
     teacher = SensorA1Teacher(
-        None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, (-np.ones(7), np.ones(7))
+        None, None, None, np.eye(4), None, ProbeSetup(), 1 / 60, (-np.ones(7), np.ones(7)), None
     )
     limit = teacher.setup.max_joint_speed * teacher.dt
     q = np.zeros(7)
@@ -26,3 +26,15 @@ def test_encoder_drift_backdrives_to_planning_range_under_rate_limit():
     step = teacher.joint_step(np.eye(6, 7), q, np.array([1, -1, 0, 0, 0, 0]))
     np.testing.assert_allclose(step[:2], [-limit / 2, limit])
     assert np.max(np.abs(step)) <= limit
+
+
+def test_loaded_handoff_preserves_preload_and_force_feedback_can_unload():
+    setup = ProbeSetup()
+    teacher = SensorA1Teacher(
+        None, None, None, np.eye(4), None, setup, 1 / 60, (-np.ones(7), np.ones(7)), None
+    )
+    elastic = 0.0006
+    assert teacher.loaded_advance(elastic, -0.8, pushing=True) > elastic
+    assert teacher.loaded_advance(elastic, -0.8, pushing=False) < elastic
+    assert teacher.loaded_advance(elastic, 0, pushing=False) == elastic
+    assert teacher.loaded_advance(setup.compression_m, 1, pushing=True) == setup.compression_m

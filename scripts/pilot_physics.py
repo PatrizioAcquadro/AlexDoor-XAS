@@ -935,6 +935,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
             setup,
             io.dt,
             motion.planning_bounds,
+            io.delivered_target_pose,
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

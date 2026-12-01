@@ -16,7 +16,16 @@ class SensorA1Teacher:
     chunk_size = 1
 
     def __init__(
-        self, binding, robot_asset, chain, root_world, contact, setup, dt, planning_bounds
+        self,
+        binding,
+        robot_asset,
+        chain,
+        root_world,
+        contact,
+        setup,
+        dt,
+        planning_bounds,
+        delivered_target_pose,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -25,6 +34,7 @@ class SensorA1Teacher:
         self.chain = chain
         self.root = np.asarray(root_world)
         self.contact, self.setup, self.dt = contact, setup, dt
+        self.delivered_target_pose = delivered_target_pose
         self.reset()
 
     def reset(self, seed=0):
@@ -32,6 +42,8 @@ class SensorA1Teacher:
         self.phase_start = self.initial_normal = self.identity = None
         self.best_angle = self.progress_time = self.park = None
         self.pressure = 0.0
+        self.contact_tangent = np.zeros(3)
+        self.contact_rotation = np.eye(3)
         self.start_tool = None
         self.approach_error = np.inf
         self.approach_progress_time = None
@@ -88,7 +100,10 @@ class SensorA1Teacher:
         if self.phase == "contact":
             offset = contact_ramp_offset(now - self.phase_start, self.setup)
             if loaded:
-                self.pressure = float((tool.origin - panel.origin) @ normal)
+                delivered = self.delivered_target_pose()
+                self.contact_tangent = panel.point_from_world(delivered.origin)
+                self.contact_tangent[0] = 0.0
+                self.contact_rotation = panel.rot.T @ delivered.rot
                 self.best_angle, self.progress_time = angle, now
                 self.transition("push", now)
             elif now - self.phase_start >= self.setup.contact_s + self.setup.stall_s:
@@ -108,15 +123,10 @@ class SensorA1Teacher:
                 if self.phase == "hold"
                 else (self.setup.push_force_n or self.setup.contact_load_guard_n)
             )
-            self.pressure = float(
-                np.clip(
-                    self.pressure
-                    + self.dt
-                    * self.setup.normal_admittance_m_n_s
-                    * (desired - evidence.normal_force_lower_n),
-                    -self.setup.compression_m,
-                    self.setup.compression_m,
-                )
+            delivered = self.delivered_target_pose()
+            elastic = float((delivered.origin - tool.origin) @ normal)
+            self.pressure = float((tool.origin - panel.origin) @ normal) + self.loaded_advance(
+                elastic, desired - evidence.normal_force_lower_n, pushing=self.phase == "push"
             )
             offset = self.pressure
             if self.phase == "hold" and now - self.phase_start >= self.setup.hold_settle_s:
@@ -136,8 +146,8 @@ class SensorA1Teacher:
         if self.phase == "stabilize":
             return (self.park - q)[None]
         # Damped differential IK uses only the calibrated URDF and measured q.
-        goal = panel.origin + normal * offset
-        orientation = panel.rot
+        goal = panel.origin + panel.rot @ self.contact_tangent + normal * offset
+        orientation = panel.rot @ self.contact_rotation
         if self.phase == "approach":
             u = min(1.0, (now - self.phase_start + self.dt) / self.setup.approach_s)
             blend = u * u * (3 - 2 * u)
@@ -150,6 +160,16 @@ class SensorA1Teacher:
         j = jacobian[0].detach().cpu().numpy()
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
         return self.joint_step(j, q, error)[None]
+
+    def loaded_advance(self, elastic, force_error, *, pushing):
+        # Preserve delivered spring deflection across acquisition. Advance the
+        # rest target through the compliant servo; the force loop can slow or
+        # reverse it as pressure builds. The cap is relative to measured FK.
+        speed = self.setup.precontact_m / self.setup.approach_s if pushing else 0.0
+        speed += self.setup.normal_admittance_m_n_s * force_error
+        return float(
+            np.clip(elastic + self.dt * speed, -self.setup.compression_m, self.setup.compression_m)
+        )
 
     def joint_step(self, jacobian, q, error):
         # Use redundant motion to keep the arm in the measured load domain.
