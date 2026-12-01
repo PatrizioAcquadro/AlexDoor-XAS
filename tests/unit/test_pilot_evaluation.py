@@ -213,7 +213,10 @@ def test_safe_push_at_alternate_material_location_has_separate_functional_score(
 def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path):
     import json
 
-    from alexdoor_xas.qualification.pilot_reference import matched_reference
+    from alexdoor_xas.qualification.pilot_reference import (
+        matched_reference,
+        require_matched_reference,
+    )
 
     trial = dict(
         scope="independent_scoring_reference_trial",
@@ -240,7 +243,20 @@ def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path)
             "physical-case-start": dict(mode="reference-trial", wall_time=i),
         }.items():
             (path / f"{name}.json").write_text(json.dumps(value))
-    assert matched_reference(a, b)["theta_expert_d"] == 50
+    reference = matched_reference(a, b)
+    assert reference["theta_expert_d"] == 50
+    runtime = dict(physics_profile="steel", evaluation_tier="LIGHT", lighting={"scale": 0.9})
+    (a / "runtime.json").write_text(json.dumps(runtime))
+    require_matched_reference(reference, a, "train-door")
+    for path in (a, b):
+        (path / "runtime.json").write_text(json.dumps(dict(runtime, evaluation_tier="POSE")))
+        (path / "report.json").write_text(json.dumps(dict(trial, angle_deg=32, hold_angle_deg=32)))
+    stress = matched_reference(a, b)
+    assert (stress["status"], stress["theta_expert_d"]) == ("qualified", 32)
+    require_matched_reference(stress, a, "train-door")
+    (a / "runtime.json").write_text(json.dumps(runtime))
+    with pytest.raises(ValueError, match="physical stress"):
+        require_matched_reference(stress, a, "train-door")
     (b / "runtime.json").write_text('{"physics_profile":"physx"}')
     with pytest.raises(ValueError, match="conditions differ"):
         matched_reference(a, b)

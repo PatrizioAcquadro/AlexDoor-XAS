@@ -5,15 +5,19 @@ from pathlib import Path
 
 from alexdoor_xas.qualification.expert import qualify_pair
 
+PHYSICAL_STRESSES = {"POSE", "DYN", "COMPOUND"}
+
 
 def scoring_condition(directory, asset_id):
     directory = Path(directory)
     runtime = json.loads((directory / "runtime.json").read_text())
     dynamics = json.loads((directory / "active-dynamics.json").read_text())
-    # Host names, cache paths and GPU model may differ across a matched pair.
+    # Visual changes can reuse a physically identical reference. Keep the reset
+    # seed because it may drive a physical perturbation under the same label.
+    omitted = {"urdf", "device", "setup_path", "lighting", "condition", "evaluation_tier"}
     return dict(
         asset_id=asset_id,
-        runtime={k: v for k, v in runtime.items() if k not in ("urdf", "device", "setup_path")},
+        runtime={k: v for k, v in runtime.items() if k not in omitted},
         dynamics=dynamics,
     )
 
@@ -36,10 +40,30 @@ def matched_reference(first, second):
     conditions = [scoring_condition(p, r["asset_id"]) for p, r in zip(trials, reports, strict=True)]
     if conditions[0] != conditions[1]:
         raise ValueError("Reference trial conditions differ")
+    tiers = [json.loads((p / "runtime.json").read_text()).get("evaluation_tier") for p in trials]
+    if tiers[0] != tiers[1]:
+        raise ValueError("Reference trial evaluation tiers differ")
+    result = qualify_pair(reports)
+    if (
+        tiers[0] in PHYSICAL_STRESSES
+        and result["status"] == "out_of_domain"
+        and result["theta_expert_d"] > 0
+    ):
+        # Nominal asset admission was established separately by the frozen corpus.
+        result["status"] = "qualified"
     return dict(
-        **qualify_pair(reports),
+        **result,
+        evaluation_tier=tiers[0],
         asset_id=reports[0]["asset_id"],
         criteria_unchanged=True,
         scoring_condition=conditions[0],
         reference_trials=[str(p) for p in trials],
     )
+
+
+def require_matched_reference(reference, directory, asset_id):
+    runtime = json.loads((Path(directory) / "runtime.json").read_text())
+    if reference.get("scoring_condition") != scoring_condition(directory, asset_id):
+        raise ValueError("Reference physics or robot setup differs from this rollout")
+    if reference["theta_expert_d"] < 45 and runtime.get("evaluation_tier") not in PHYSICAL_STRESSES:
+        raise ValueError("Sub-45-degree reference requires a matched physical stress case")

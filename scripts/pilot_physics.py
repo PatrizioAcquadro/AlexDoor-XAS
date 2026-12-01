@@ -426,6 +426,7 @@ def run_pilot(argv, runtime):
             setup_path=str(setup_path.resolve()),
             condition=condition,
             seed=cfg.seed,
+            evaluation_tier=selected[0].get("tier"),
             stop_stiffness=list(cfg.stop_stiffness),
             pose_target_margin_rad=cfg.pose_target_margin_rad,
             pose_target_domain_rad=cfg.pose_target_domain_rad,
@@ -1138,10 +1139,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
         ):
             raise ValueError("Independent reference differs from the frozen matched pilot")
         if teacher or args.temporal_act and not args.intermediate_state:
-            from alexdoor_xas.qualification.pilot_reference import scoring_condition
+            from alexdoor_xas.qualification.pilot_reference import require_matched_reference
 
-            if reference.get("scoring_condition") != scoring_condition(args.output, args.asset_id):
-                raise ValueError("Reference physics, setup or condition differs from this rollout")
+            require_matched_reference(reference, args.output, args.asset_id)
         score_options = dict(
             native_samples=env.cfg.decimation,
             require_stabilization=args.temporal_act or reference_mode or teacher,
