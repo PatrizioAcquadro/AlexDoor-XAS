@@ -41,6 +41,31 @@ def test_settling_servo_blends_current_torque_estimate_only_after_full_push():
         teacher.pressure_error(1.0, 0.0, evidence)
 
 
+@pytest.mark.parametrize("force_error", [-0.5, 0, 0.5])
+def test_settling_admittance_preserves_full_push_and_transports_the_loaded_hand(force_error):
+    options = dict(
+        hold_goal_deg=45,
+        settling_force_n=0.1,
+        transport_surface_motion=True,
+        limit_pressure_rate=True,
+    )
+    teacher = teacher_fixture(**options, use_settling_admittance=True)
+    prior = teacher_fixture(**options)
+    speed, compliance = 0.007, 0.001
+    for fraction in (0.0, 0.5, 1.0):
+        args = dict(pushing=fraction > 0, motion_fraction=fraction)
+        old = prior.loaded_advance(0, force_error, speed, compliance, **args)
+        new = teacher.loaded_advance(0, force_error, speed, compliance, **args)
+        held = teacher.dt * (speed + teacher.setup.normal_admittance_m_n_s * force_error)
+        assert new == pytest.approx(fraction * old + (1 - fraction) * held)
+
+
+def test_settling_admittance_requires_a_reachable_control_mode():
+    for options in (dict(hold_goal_deg=45), dict(settling_force_n=0.1)):
+        with pytest.raises(ValueError, match="force demand and observed opening goal"):
+            teacher_fixture(**options, use_settling_admittance=True)
+
+
 def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
     teacher = teacher_fixture()
     jacobian = np.c_[np.eye(6), np.eye(6)[:, 0]]

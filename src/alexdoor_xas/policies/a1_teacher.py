@@ -37,6 +37,7 @@ class SensorA1Teacher:
         limit_pressure_rate=False,
         transport_surface_motion=False,
         settling_force_n=None,
+        use_settling_admittance=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -66,6 +67,11 @@ class SensorA1Teacher:
                 "Settling pressure demand must lie in the configured loaded force range"
             )
         self.settling_force_n = settling_force_n
+        if use_settling_admittance and (settling_force_n is None or self.hold_goal is None):
+            raise ValueError(
+                "Settling admittance requires a force demand and observed opening goal"
+            )
+        self.use_settling_admittance = use_settling_admittance
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -307,9 +313,13 @@ class SensorA1Teacher:
         # J K^-1 J^T converts observed force error to a rest-position change.
         # Apply that change over the measurement window, without integrating
         # the same filtered force error as a full correction on every tick.
-        correction = (
-            -np.expm1(-self.dt / self.contact.config.force_window_s) * compliance * force_error
-        )
+        gain = -np.expm1(-self.dt / self.contact.config.force_window_s) * compliance
+        if self.use_settling_admittance:
+            # Per-tick displacement per newton. At the observed goal the
+            # probe's admittance regulates preload relative to the moving hand.
+            hold_gain = self.dt * self.setup.normal_admittance_m_n_s
+            gain = motion_fraction * gain + (1 - motion_fraction) * hold_gain
+        correction = gain * force_error
         if self.limit_pressure_rate:
             # Same bidirectional preload rate as the bounded force admittance
             # in the common probe. Only the relative pressure trim is limited.
