@@ -19,7 +19,15 @@ def scoring_condition(directory, asset_id):
     dynamics = json.loads((directory / "active-dynamics.json").read_text())
     # Visual changes can reuse a physically identical reference. Keep the reset
     # seed because it may drive a physical perturbation under the same label.
-    omitted = {"urdf", "device", "setup_path", "lighting", "condition", "evaluation_tier"}
+    omitted = {
+        "urdf",
+        "device",
+        "setup_path",
+        "lighting",
+        "condition",
+        "evaluation_tier",
+        "geometry_clock",
+    }
     return dict(
         asset_id=asset_id,
         runtime={k: v for k, v in runtime.items() if k not in omitted},

@@ -23,6 +23,7 @@ from alexdoor_xas.perception.contracts import (
     OPERATIONAL_V1,
     geometry_profile,
     same_pose,
+    validate_local_contact,
     validate_reference,
 )
 from alexdoor_xas.policies.common.b1_contract import PilotBinding
@@ -326,7 +327,7 @@ class B1Runner:
         self.observer.reset()
         return RolloutResult(reason, steps, complete)
 
-    def inspect(self):
+    def inspect(self, geometry_wait_s=0.0):
         """Use the common neck schedule and hold the parked tool through warmup."""
         startup = getattr(self.policy, "startup", None)
         if startup is not None:
@@ -348,22 +349,46 @@ class B1Runner:
             observation = self.observer.update(self.io.observe())
         if reason := self.io.safety_reason("inspect"):
             return observation, reason
+        if geometry_wait_s:
+            # Keep the arm parked and the sensors and stop checks running while
+            # the final inspection image is processed. Use only published support.
+            deadline = observation.time_s + geometry_wait_s
+            while True:
+                local = observation.estimate.local if observation.estimate is not None else None
+                try:
+                    if local is None:
+                        raise ValueError("missing_local_geometry")
+                    validate_local_contact(
+                        local, observation.time_s, generation=observation.generation
+                    )
+                    break
+                except ValueError as error:
+                    if observation.time_s >= deadline - 1e-9:
+                        return observation, f"inspection_geometry_timeout: {error}"
+                self.io.hold_step()
+                observation = self.observer.update(self.io.observe())
+                if reason := self.io.safety_reason("inspect"):
+                    return observation, reason
         if isinstance(self.policy.binding, PilotBinding):
             require_features(observation, self.policy.binding)
             return observation, ""
         return observation, "" if observation.valid else observation.reason
 
-    def run(self, *, max_ticks=None, seed=0):
+    def run(self, *, max_ticks=None, seed=0, prepare_observer=None, geometry_wait_s=0.0):
         default_budget = min(
             self.io.max_ticks, getattr(self.policy, "control_ticks", self.io.max_ticks)
         )
         budget = default_budget if max_ticks is None else max_ticks
         if not isinstance(budget, int) or not 1 <= budget <= self.io.max_ticks:
             raise ValueError("Rollout budget must stay within the shared episode horizon")
+        if not np.isfinite(geometry_wait_s) or geometry_wait_s < 0:
+            raise ValueError("Invalid inspection wait duration")
         steps = 0
         try:
             self.reset(seed)
-            observation, reason = self.inspect()
+            if prepare_observer is not None:
+                prepare_observer()
+            observation, reason = self.inspect(geometry_wait_s)
             if reason:
                 return self.stop(reason, steps)
             for _ in range(budget):

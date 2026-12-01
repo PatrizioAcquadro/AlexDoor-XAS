@@ -403,3 +403,48 @@ def test_diagnostic_prefix_rejects_bad_clock_and_discards_future_teacher_command
         prefix.chunk(25.31)
     assert prefix.chunk(25.3) is None
     assert prefix.chunk(100.0) is None and prefix.handed_off
+
+
+@pytest.mark.parametrize(
+    "publication_tick,stop_tick,expected_ticks,reason",
+    [(2, None, 2, ""), (5, None, 3, "inspection_geometry_timeout"), (2, 1, 1, "physical_stop")],
+)
+def test_parked_inspection_wait_uses_published_geometry_and_preserves_stops(
+    publication_tick, stop_tick, expected_ticks, reason
+):
+    from perception_helpers import local_inputs
+
+    estimate = local_inputs(A1_JOINT_DELTA)[0]
+    parked = SimpleNamespace(ticks=0)
+
+    def hold():
+        parked.ticks += 1
+
+    def read(_):
+        now = 1 + parked.ticks / 60
+        return SimpleNamespace(
+            time_s=now,
+            generation=0,
+            valid=True,
+            reason="",
+            estimate=estimate if parked.ticks >= publication_tick else None,
+        )
+
+    runner = SimpleNamespace(
+        observer=SimpleNamespace(
+            binding=SimpleNamespace(
+                config={"inspection": {"waypoints": [[0, 0, 0]]}, "warmup_s": 0}
+            ),
+            update=read,
+        ),
+        policy=SimpleNamespace(binding=None),
+        io=SimpleNamespace(
+            dt=1 / 60,
+            observe=lambda: None,
+            hold_step=hold,
+            safety_reason=lambda _: "physical_stop" if parked.ticks == stop_tick else "",
+        ),
+    )
+    _, observed_reason = B1Runner.inspect(runner, 3 / 60)
+    assert parked.ticks == expected_ticks
+    assert observed_reason.split(":")[0] == reason

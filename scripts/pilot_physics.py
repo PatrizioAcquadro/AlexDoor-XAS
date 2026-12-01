@@ -463,6 +463,11 @@ def run_pilot(argv, runtime):
             urdf=str(env.robot_urdf_path),
             device=torch.cuda.get_device_name(),
             physics_profile=os.environ.get("ISAAC_PHYSICS_PROFILE", "isaacsim_physx"),
+            geometry_clock=(
+                recipe.get("geometry_clock", "synchronous_simulation")
+                if args.operational_recipe is not None
+                else None
+            ),
             setup=setup.to_dict(),
             setup_path=str(setup_path.resolve()),
             condition=condition,
@@ -1117,6 +1122,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     from alexdoor_xas.policies.temporal import TemporalConfig
 
     normal_learned = not (teacher or args.intermediate_state or reference_mode or prefix_mode)
+    case = json.loads((args.output / "runtime.json").read_text())
     recording = RolloutWriter(
         args.output / "rollout.hdf5",
         dict(
@@ -1129,6 +1135,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             ).to_dict(),
             asset_id=args.asset_id,
             split=split,
+            condition=case["condition"],
+            seed=case["seed"],
+            lighting_scale=case["lighting"]["scale"],
+            physics_profile=case["physics_profile"],
+            geometry_clock=case.get("geometry_clock"),
             joint_names=list(env.robot.joint_names),
             clock_semantics="native_synchronous_simulation",
             sim_dt=env.cfg.sim.dt,
@@ -1472,10 +1483,24 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         from alexdoor_xas.policies.observed_a1 import ObservedOpening
 
         runner.observed_opening = ObservedOpening(setup, io.dt)
+    delayed_geometry = (
+        geometry is not None and case.get("geometry_clock") == "measured_processing_delay"
+    )
+    inspection_wait = 0.0
+    if delayed_geometry and (teacher or args.temporal_act):
+        inspection_wait = float(
+            json.loads(args.operational_recipe.read_text()).get(
+                "inspection_geometry_wait_s", setup.horizon_s
+            )
+        )
+        if not 0 < inspection_wait <= setup.horizon_s:
+            raise ValueError("Inspection geometry wait must fit within the episode horizon")
     try:
         result = runner.run(
             max_ticks=(policy.control_ticks if reference_mode else protocol["rollout_max_ticks"]),
             seed=protocol["inference_seed"],
+            prepare_observer=geometry.engine.prepare if delayed_geometry else None,
+            geometry_wait_s=inspection_wait,
         )
         physical_result = None if evaluation is None else evaluation.result()
         success_key = "reference_cycle_success" if reference_mode or teacher else "task_success"

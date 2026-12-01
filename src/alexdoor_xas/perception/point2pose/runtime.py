@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -171,13 +172,16 @@ class Point2PoseEngine:
     SAM3 and Point2Pose causal state never cross an episode boundary.
     """
 
-    def __init__(self, factory, *, replay, capture_session=False, clock=None):
+    def __init__(self, factory, *, replay, capture_session=False, clock=None, inspection_times=()):
         self.worker, self.replay = None, replay
         self.executor = ThreadPoolExecutor(max_workers=1) if not replay else None
         self.pending = None
         self.generation = 0
         self.factory, self.latest = factory, None
         self.capture_session = capture_session
+        self.inspection_times = tuple(inspection_times)
+        self.inspection_remaining = set(self.inspection_times)
+        self.inspection_queue = deque()
         self.clock = clock
         self.queue_stats = dict(submitted=0, replaced=0, published=0, skipped_capture_ids=0)
         self.failed = False
@@ -199,6 +203,8 @@ class Point2PoseEngine:
             self.executor.shutdown(wait=True, cancel_futures=True)
             self.executor = ThreadPoolExecutor(max_workers=1)
         self.worker = self.pending = self.latest = None
+        self.inspection_remaining = set(self.inspection_times)
+        self.inspection_queue.clear()
         self.failed = False
         self.queue_stats = dict(submitted=0, replaced=0, published=0, skipped_capture_ids=0)
         self.last_dispatch_frame = None
@@ -219,10 +225,23 @@ class Point2PoseEngine:
             value.setflags(write=False)
         masks = None if masks is None else tuple(np.array(m, copy=True) for m in masks)
         copy_s = time.perf_counter() - copy_started
+        scheduled = next(
+            (t for t in self.inspection_remaining if abs(t - float(snapshot["time_s"])) <= 1e-9),
+            None,
+        )
+        if scheduled is not None:
+            self.inspection_remaining.remove(scheduled)
         if self.pending is not None:
             if self.latest is not None:
                 self.queue_stats["replaced"] += 1
-            self.latest = snapshot, masks, copy_s, enqueued_s
+            packet = snapshot, masks, copy_s, enqueued_s
+            if scheduled is None:
+                self.latest = packet
+            else:
+                # These finite, predeclared parked views support the static map.
+                # Retain their acquisition order, dropping any older ordinary frame.
+                self.latest = None
+                self.inspection_queue.append(packet)
             return False
         return self._dispatch(snapshot, masks, copy_s, start_s, enqueued_s)
 
@@ -327,13 +346,17 @@ class Point2PoseEngine:
             event = self._poll(now)
         except (RuntimeError, EOFError, BrokenPipeError, ValueError):
             self.pending = self.latest = None
+            self.inspection_queue.clear()
             self.failed = True
             raise
         if event is not None:
             self.queue_stats["published"] += 1
-        if event is not None and self.latest is not None:
-            sensor, masks, copy_s, enqueued_s = self.latest
-            self.latest = None
+        if event is not None and (self.inspection_queue or self.latest is not None):
+            if self.inspection_queue:
+                sensor, masks, copy_s, enqueued_s = self.inspection_queue.popleft()
+            else:
+                sensor, masks, copy_s, enqueued_s = self.latest
+                self.latest = None
             self._dispatch(sensor, masks, copy_s, start_s=now, enqueued_s=enqueued_s)
         return event
 

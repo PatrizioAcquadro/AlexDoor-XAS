@@ -928,6 +928,7 @@ def session_provider(
     preload=True,
     preload_on_reset=True,
     inspection_samples_only=False,
+    preserve_inspection_samples=False,
     **options,
 ):
     from alexdoor_xas.perception.point2pose.runtime import Point2PoseEngine
@@ -952,7 +953,16 @@ def session_provider(
         (Path(output) / "startup.json").write_text(json.dumps(worker.runtime, indent=2) + "\n")
         return worker
 
-    engine = Point2PoseEngine(factory, replay=replay, capture_session=True, clock=clock)
+    engine = Point2PoseEngine(
+        factory,
+        replay=replay,
+        capture_session=True,
+        clock=clock,
+        inspection_times=recipe.config["inspection"]["sample_times_s"]
+        if preserve_inspection_samples
+        else (),
+    )
+
     provider = SessionProvider(
         recipe,
         engine,

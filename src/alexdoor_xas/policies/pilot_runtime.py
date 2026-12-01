@@ -1197,16 +1197,23 @@ def observed_pilot_runtime(
             )
         return order
 
+    geometry_clock = config.get("geometry_clock", "synchronous_simulation")
+    if geometry_clock not in ("synchronous_simulation", "measured_processing_delay"):
+        raise ValueError("invalid_geometry_clock")
+    synchronous = geometry_clock == "synchronous_simulation"
     geometry = session_provider(
         live_recipe,
         config["perception_models"],
         calibration,
         Path(output) / "perception",
         replay=False,
-        clock=lambda: float(env.capture.sample.time_s),
-        synchronous_simulation=True,
+        # In delay mode the native queue schedules publication from the
+        # simulated dispatch time plus measured worker and adapter wall time.
+        clock=(lambda: float(env.capture.sample.time_s)) if synchronous else None,
+        synchronous_simulation=synchronous,
         inference_period_s=config.get("geometry_inference_period_s", 0.1),
         inspection_samples_only=True,
+        preserve_inspection_samples=not synchronous,
         preload=False,
         # Single-run CLI: clear state without loading an unused next episode.
         preload_on_reset=False,

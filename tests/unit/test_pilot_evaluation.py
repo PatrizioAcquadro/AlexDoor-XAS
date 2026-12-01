@@ -257,7 +257,12 @@ def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path)
             (path / f"{name}.json").write_text(json.dumps(value))
     reference = matched_reference(a, b)
     assert reference["theta_expert_d"] == 50
-    runtime = dict(physics_profile="steel", evaluation_tier="LIGHT", lighting={"scale": 0.9})
+    runtime = dict(
+        physics_profile="steel",
+        evaluation_tier="LIGHT",
+        lighting={"scale": 0.9},
+        geometry_clock="measured_processing_delay",
+    )
     (a / "runtime.json").write_text(json.dumps(runtime))
     require_matched_reference(reference, a, "train-door")
     for path in (a, b):

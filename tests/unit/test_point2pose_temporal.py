@@ -447,3 +447,18 @@ def test_async_worker_failure_latches_unavailable_without_replacement():
         assert workers[0].closed and not engine.failed
     finally:
         engine.close()
+
+
+def test_scheduled_inspection_views_survive_latest_frame_replacement_in_capture_order():
+    engine = Point2PoseEngine(lambda _: Worker(), replay=True, inspection_times=(0.02, 0.06))
+    try:
+        engine.submit(sensor(), [np.ones((80, 80), bool)])
+        for i in range(1, 9):
+            engine.submit(sensor(i * 0.01, i))
+        frames = [int(engine.poll(0.2 + i * 0.2)[0]["frame"]) for i in range(4)]
+        assert frames == [0, 2, 6, 8]
+        assert not engine.inspection_queue
+        engine.reset()
+        assert engine.inspection_remaining == {0.02, 0.06}
+    finally:
+        engine.close()
