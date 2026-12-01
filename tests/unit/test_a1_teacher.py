@@ -1,7 +1,9 @@
 from types import SimpleNamespace
 
 import numpy as np
+from scipy.spatial.transform import Rotation
 
+from alexdoor_xas.action.frames import ObjectFrame
 from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
@@ -68,3 +70,20 @@ def test_teacher_holds_until_observed_opening_settles():
     for tick in range(200, 381):
         held = teacher.stable_hold(tick / 60, np.deg2rad(45 + 200 / 60))
     assert held
+
+
+def test_loaded_rgbd_updates_retain_pressure_and_spread_tangential_corrections():
+    teacher = teacher_fixture()
+    previous = ObjectFrame(np.array([0.01, 0.2, 0.3]), np.eye(3))
+    goal = previous.origin + np.array([0.0002, 0.001, 0])
+    orientation = Rotation.from_euler("z", 0.003).as_matrix()
+    position, rot = teacher.loaded_pose(previous, goal, orientation, np.array([1, 0, 0]))
+    assert np.isclose(position[0], goal[0])
+    assert previous.origin[1] < position[1] < goal[1]
+    assert 0 < Rotation.from_matrix(rot).magnitude() < 0.003
+    for _ in range(90):
+        position, rot = teacher.loaded_pose(
+            ObjectFrame(position, rot), goal, orientation, np.array([1, 0, 0])
+        )
+    np.testing.assert_allclose(position, goal, atol=1e-9)
+    np.testing.assert_allclose(rot, orientation, atol=1e-8)

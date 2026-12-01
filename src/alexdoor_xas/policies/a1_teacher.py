@@ -166,6 +166,8 @@ class SensorA1Teacher:
         # Damped differential IK uses only the calibrated URDF and measured q.
         goal = panel.origin + panel.rot @ self.contact_tangent + normal * offset
         orientation = panel.rot @ self.contact_rotation
+        if self.phase in ("push", "hold"):
+            goal, orientation = self.loaded_pose(delivered, goal, orientation, normal)
         if self.phase == "approach":
             u = min(1.0, (now - self.phase_start + self.dt) / self.setup.approach_s)
             blend = u * u * (3 - 2 * u)
@@ -178,6 +180,17 @@ class SensorA1Teacher:
         j = jacobian[0].detach().cpu().numpy()
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
         return self.joint_step(j, q, error)[None]
+
+    def loaded_pose(self, previous, goal, orientation, normal):
+        # A new RGB-D frame can shift the estimated material tangentially while
+        # the fingers are loaded. Move the acknowledged setpoint continuously
+        # over the force observation window. Normal pressure keeps its own loop.
+        alpha = -np.expm1(-self.dt / self.contact.config.force_window_s)
+        delta = goal - previous.origin
+        along = normal * (normal @ delta)
+        position = previous.origin + along + alpha * (delta - along)
+        arc = Rotation.from_matrix(orientation @ previous.rot.T).as_rotvec()
+        return position, Rotation.from_rotvec(alpha * arc).as_matrix() @ previous.rot
 
     def stable_hold(self, now, angle):
         self.hold_angles.append((now, angle))
