@@ -247,9 +247,10 @@ def run_pilot(argv, runtime):
         parser.error(str(error))
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
+    frozen = "frozen_temporal_a1" in protocol
     declared = (
-        protocol.get("evaluation_panel", protocol["episodes"])
-        if args.mode in ("rollout", "demonstrate")
+        protocol.get("evaluation_panel", protocol.get("episodes", ()))
+        if frozen or args.mode in ("rollout", "demonstrate")
         else protocol["episodes"]
     )
     condition = args.condition or protocol.get("condition", "nominal")
@@ -259,8 +260,8 @@ def run_pilot(argv, runtime):
         if e["asset_id"] == args.asset_id
         and e.get("condition", protocol.get("condition", "nominal")) == condition
     ]
-    if len(selected) != 1 or selected[0]["split"] not in ("train", "development"):
-        parser.error("Only explicitly declared train/development identities are allowed")
+    if len(selected) != 1 or (not frozen and selected[0]["split"] not in ("train", "development")):
+        parser.error("Select one declared condition. Sealed identities require a frozen A1 panel")
     if args.mode == "replay" and (args.recording is None or args.space is None):
         parser.error("Replay needs a recording and action space")
     if args.mode == "rollout" and (
@@ -287,13 +288,25 @@ def run_pilot(argv, runtime):
     lighting_scale = float(selected[0].get("lighting_scale", 1.0))
     if not math.isfinite(lighting_scale) or lighting_scale <= 0:
         parser.error("Declared simulated lighting scale must be finite and positive")
-    args.output.mkdir(parents=True, exist_ok=False)
     from alexdoor_xas.qualification.corpus import load_corpus
 
     corpus = load_corpus(REPO / "datasets/doors/b1/corpus.json", REPO)
     entry = next(e for e in corpus["doors"] if e["asset_id"] == args.asset_id)
     if entry["split"] != selected[0]["split"]:
         raise ValueError("Pilot identity differs from frozen corpus split")
+    if frozen:
+        from alexdoor_xas.qualification.a1_panel import validate_panel, verify_frozen_run
+
+        validate_panel(declared, corpus["doors"])
+        verify_frozen_run(
+            protocol, args, os.environ.get("ISAAC_PHYSICS_PROFILE", "isaacsim_physx"), REPO
+        )
+    args.output.mkdir(parents=True, exist_ok=False)
+    if frozen:
+        write_json(
+            args.output / "frozen-case.json",
+            dict(mode=args.mode, case=selected[0], freeze=protocol["frozen_temporal_a1"]),
+        )
     folder = args.asset_root / args.asset_id
     for name in ("prepared.json", "recipe.json", "candidate.json"):
         if (folder / name).read_bytes() != (
@@ -332,12 +345,17 @@ def run_pilot(argv, runtime):
             json.loads(args.operational_recipe.read_text()).get("inspection_acquisition"),
         )
     setup_path = args.setup or REPO / corpus["setup"]["path"]
-    setup = ProbeSetup(**json.loads(setup_path.read_text()))
+    setup_values = json.loads(setup_path.read_text())
+    for field in ("door_mass_scale", "door_hinge_damping"):
+        if field in selected[0]:
+            setup_values[field] = selected[0][field]
+    setup = ProbeSetup(**setup_values)
     setup.neck = tuple(inspection["waypoints"][-1][1:])
     door = PreparedDoor(
         folder,
         json.loads((folder / "prepared.json").read_text()),
         json.loads((folder / "recipe.json").read_text()),
+        translation_xy_m=selected[0].get("door_translation_xy_m", (0.0, 0.0)),
     )
     cfg = probe_config(door, setup, "cuda:0")
     cfg.observed_load_feedback = True
@@ -426,6 +444,11 @@ def run_pilot(argv, runtime):
             setup_path=str(setup_path.resolve()),
             condition=condition,
             seed=cfg.seed,
+            **(
+                {"door_translation_xy_m": door.translation_m[:2].tolist()}
+                if door.translation_m.any()
+                else {}
+            ),
             evaluation_tier=selected[0].get("tier"),
             stop_stiffness=list(cfg.stop_stiffness),
             pose_target_margin_rad=cfg.pose_target_margin_rad,

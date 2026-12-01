@@ -406,6 +406,7 @@ class DoorPushPurdueEnv(DirectRLEnv):
             if self.cfg.prepared_door is not None:
                 spawn = sim_utils.UsdFileCfg(usd_path=str(geometry.usd))
                 spawn.func(root, spawn)
+                geometry.place_in_scene(self.sim.stage, root)
                 if self.cfg.door_mass_scale != 1.0 or self.cfg.door_hinge_damping is not None:
                     from alexdoor_xas.qualification.collection_dynamics import author_door_dynamics
 

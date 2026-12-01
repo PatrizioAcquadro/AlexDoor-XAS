@@ -13,7 +13,7 @@ class PreparedAssetError(ValueError):
 
 
 class PreparedDoor:
-    def __init__(self, folder, record, recipe):
+    def __init__(self, folder, record, recipe, *, translation_xy_m=(0.0, 0.0)):
         self.folder = Path(folder).resolve()
         self._contacts = {}
         self._contact_frames = {}
@@ -28,8 +28,12 @@ class PreparedDoor:
         self.width = float(dimensions["width_m"])
         self.height = float(dimensions["height_m"])
         self.thickness = float(dimensions["thickness_m"])
-        self.hinge = np.asarray(record["hinge_m"], dtype=float)
-        self.center = np.asarray(record["panel_center_m"], dtype=float)
+        translation = np.asarray(translation_xy_m, dtype=float)
+        if translation.shape != (2,) or not np.isfinite(translation).all():
+            raise ValueError("Expected a finite horizontal door translation in metres")
+        self.translation_m = np.r_[translation, 0.0]
+        self.hinge = np.asarray(record["hinge_m"], dtype=float) + self.translation_m
+        self.center = np.asarray(record["panel_center_m"], dtype=float) + self.translation_m
         self.mechanical_stop = float(np.deg2rad(record["mechanical_limit_deg"]))
         self.usd = (self.folder / record["usd"]).resolve()
         if not self.usd.is_relative_to(self.folder / "prepared") or not self.usd.is_file():
@@ -46,6 +50,22 @@ class PreparedDoor:
             raise ValueError("Invalid prepared geometry")
 
     rotation = SyntheticDoor.rotation
+
+    def place_in_scene(self, stage, root):
+        """Move the prepared rigid bodies and their fixed world anchor together."""
+        if not np.any(self.translation_m):
+            return
+        from pxr import Gf, UsdPhysics
+
+        for name in ("Frame", "Panel", "Handle"):
+            prim = stage.GetPrimAtPath(root + "/" + name)
+            if not prim and name == "Handle":
+                continue
+            position = prim.GetAttribute("xformOp:translate")
+            position.Set(Gf.Vec3d(*(np.asarray(position.Get()) + self.translation_m)))
+        joint = UsdPhysics.FixedJoint(stage.GetPrimAtPath(root + "/FixFrame"))
+        anchor = joint.GetLocalPos0Attr()
+        anchor.Set(Gf.Vec3f(*(np.asarray(anchor.Get()) + self.translation_m)))
 
     def load_stage(self, stage, root):
         """Read composed initial geometry before simulation starts."""

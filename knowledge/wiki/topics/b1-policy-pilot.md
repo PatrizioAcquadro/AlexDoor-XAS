@@ -47,3 +47,11 @@ Run `scripts/prepare_sensor_a1.py ATTEMPT_DIR ... --output NEW_DIR` with the CUD
 Physically identical lighting variants can reuse paired references when the reset seed, setup, backend and measured dynamics match. For declared POSE, DYN and COMPOUND trials a positive, repeatable complete reference can score a stress case below the nominal 45-degree asset admission threshold. Invalid pairs remain unresolved. [[../decisions/visuoproprioceptive-generalization-benchmark|Evaluation conditions]]
 
 For the independent probe, `maintain_hold_lead` retains the material-following lead at push exit while the pressure loop regulates support. The default position hold blends that lead away. Both repeats and their scored robot trial must use the same setup.
+
+## Prospective evaluation of a selected temporal A1 policy
+
+In the pilot protocol each condition can specify `door_translation_xy_m`, `door_mass_scale`, `door_hinge_damping` and `lighting_scale`. Translation moves the frame, panel, attached handle and fixed world anchor before physics starts. Matched physical references include the applied translation and dynamics. The actor receives their effects through its sensors.
+
+After selecting the checkpoint on development doors, use `scripts/a1_policy_panel.py freeze` with the protocol, checkpoint, setup, operational recipe, camera physics profile and a new output path. The protocol's `evaluation_panel` declares the reset seed and physical or visual perturbation for every named case. The freeze checks 20 distinct conditions per evaluated door and tier, including GEO and COMPOUND on all seven sealed identities. Use identical deployment source and relative input paths across workers. The frozen record binds the weights, preprocessing and execution code, calibration, perception weights and background observations.
+
+Use the frozen protocol for each independent reference and ordinary temporal ACT rollout. Place each learned attempt under `RESULTS/asset_id/condition`. Run `scripts/a1_policy_panel.py report --protocol FROZEN --results-root RESULTS --output REPORT` for the per-door counts, Wilson intervals among evaluated trials, stop failures, refusals, timeouts and first unmet milestone. Missing and interrupted cases retain their planned denominator. A door-balanced rate becomes available once every case in that tier has been scored.
