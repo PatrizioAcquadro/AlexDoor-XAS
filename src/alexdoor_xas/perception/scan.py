@@ -353,7 +353,20 @@ def supported_material_zone(
 ):
     """Choose a finite observed patch, optionally minimizing the approach from FK."""
     rotation = contact_frame(surface.normal)
-    indices = np.linspace(0, len(surface.points) - 1, min(128, len(surface.points)), dtype=int)
+    if rank_points is None:
+        indices = np.linspace(0, len(surface.points) - 1, min(128, len(surface.points)), dtype=int)
+    else:
+        # A fixed count over a whole panel can skip every feasible fingertip
+        # location. Cover its measured tangent plane at half-footprint spacing.
+        size = np.maximum(
+            np.ptp(np.concatenate(distal_faces)[:, 1:], axis=0) / 2, config["voxel_m"]
+        )
+        coords = (surface.points @ rotation[:, 1:]) / size
+        cells = np.floor(coords)
+        center_distance = np.linalg.norm(coords - cells - 0.5, axis=1)
+        nearest = np.argsort(center_distance, kind="stable")
+        _, first = np.unique(cells[nearest], axis=0, return_index=True)
+        indices = nearest[first]
     if near_tool is not None:
         # Include the nearest measured point even when irregular point spacing
         # puts that part of the surface between two of the sampled indices.
