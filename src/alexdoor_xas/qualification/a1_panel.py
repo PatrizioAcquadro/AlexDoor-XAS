@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from alexdoor_xas.qualification.contracts import sha256_file
+from alexdoor_xas.qualification.stop import a1_stop_windows_passed
 
 TIERS = {"ID", "GEO", "POSE", "LIGHT", "DYN", "COMPOUND"}
 BACKENDS = {"newton_steel_native", "isaacsim_physx"}
@@ -200,13 +201,7 @@ def summarize_panel(protocol, results):
             group[row["outcome"]] += 1
             continue
         group["evaluated"] += 1
-        stops_passed = bool(
-            report["safety_stop_passed"]
-            and report["post_stop"]["passed"]
-            and report["post_stop"]["duration_s"] >= 2 - 1e-8
-            and report["post_stop_diagnostic"]["passed"]
-            and report["post_stop_diagnostic"]["duration_s"] >= 4 - 1e-8
-        )
+        stops_passed = bool(report["safety_stop_passed"] and a1_stop_windows_passed(report))
         reason = report["runner"]["reason"]
         success = bool(
             report["passed"]

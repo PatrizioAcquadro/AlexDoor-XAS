@@ -7,6 +7,7 @@ import h5py
 import numpy as np
 
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+from alexdoor_xas.qualification.stop import a1_stop_windows_passed
 from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.rollout import SCHEMA
 
@@ -22,9 +23,7 @@ def review_demonstration(directory):
         and report.get("recording_complete") is True
         and report.get("demonstration_qualified") is True
         and report.get("safety_stop_passed") is True
-        and all(
-            report.get(k, {}).get("passed") is True for k in ("post_stop", "post_stop_diagnostic")
-        )
+        and a1_stop_windows_passed(report)
         and report.get("runner", {}).get("reason") == "observed_task_complete"
         and report.get("policy_commands") == 0
     ):

@@ -749,7 +749,11 @@ def run_pilot(argv, runtime):
             result["post_stop"]["passed"]
             and result.get("post_stop_diagnostic", {"passed": True})["passed"]
         )
-        if args.temporal_act or args.mode == "demonstrate":
+        if args.mode in ("demonstrate", "reference-trial") or frozen:
+            from alexdoor_xas.qualification.stop import a1_stop_windows_passed
+
+            result["safety_stop_passed"] = a1_stop_windows_passed(result)
+        if args.temporal_act or args.mode in ("demonstrate", "reference-trial"):
             result["passed"] = bool(result["passed"] and result["safety_stop_passed"])
             if "intermediate_phase_success" in result:
                 result["intermediate_phase_success"] &= result["safety_stop_passed"]

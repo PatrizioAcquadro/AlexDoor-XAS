@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from alexdoor_xas.qualification.expert import qualify_pair
+from alexdoor_xas.qualification.stop import a1_stop_windows_passed
 
 PHYSICAL_STRESSES = {"POSE", "DYN", "COMPOUND"}
 
@@ -37,6 +38,7 @@ def matched_reference(first, second):
     if any(
         r.get("scope") != "independent_scoring_reference_trial"
         or not r.get("safety_stop_passed")
+        or not a1_stop_windows_passed(r)
         or not r.get("stabilized")
         for r in reports
     ):

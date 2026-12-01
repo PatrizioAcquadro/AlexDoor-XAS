@@ -16,6 +16,21 @@ LOADED_STOP_LIMITS = dict(
 )
 
 
+def a1_stop_windows_passed(report):
+    for name, duration in (("post_stop", 2.0), ("post_stop_diagnostic", 4.0)):
+        window = report.get(name)
+        if not isinstance(window, dict) or window.get("passed") is not True:
+            return False
+        measured = window.get("duration_s")
+        if (
+            not isinstance(measured, (float, int))
+            or not np.isfinite(measured)
+            or measured < duration - 1e-8
+        ):
+            return False
+    return True
+
+
 def stop_continuation_outcome(values, *, expected_ticks, step_dt, violations=()):
     """Score the original complete stop contract, including terminal settling.
 

@@ -28,8 +28,8 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path):
         demonstration_qualified=True,
         safety_stop_passed=True,
         policy_commands=0,
-        post_stop={"passed": True},
-        post_stop_diagnostic={"passed": True},
+        post_stop={"passed": True, "duration_s": 2.0},
+        post_stop_diagnostic={"passed": True, "duration_s": 4.0},
         runner=dict(reason="observed_task_complete", control_steps=int(active.sum())),
         physical_evaluation=score,
     )
@@ -79,6 +79,9 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path):
         dict(scope="frozen_arm_expert_with_inspection"),
         dict(demonstration_qualified=False),
         dict(post_stop_diagnostic={"passed": False}),
+        dict(post_stop_diagnostic={"passed": True, "duration_s": None}),
+        dict(post_stop="missing"),
+        dict(post_stop_diagnostic={"passed": True, "duration_s": 0.2}),
         dict(policy_commands=1),
     ):
         path.write_text(json.dumps(report | change))

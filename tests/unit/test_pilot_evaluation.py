@@ -230,6 +230,8 @@ def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path)
 
     trial = dict(
         scope="independent_scoring_reference_trial",
+        post_stop=dict(passed=True, duration_s=2.0),
+        post_stop_diagnostic=dict(passed=True, duration_s=4.0),
         asset_id="train-door",
         case="nominal",
         passed=True,
