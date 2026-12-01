@@ -926,7 +926,6 @@ def rollout(env, args, protocol, robot, setup, inspection):
         binding = observer.binding
         # Plan within the existing calibrated loaded range, allowing the same
         # one-step motion and stopping travel checked independently at dispatch.
-        reserve = motion.stop + setup.max_joint_speed * io.dt + 0.5 * motion.acceleration * io.dt**2
         policy = SensorA1Teacher(
             binding,
             robot,
@@ -935,10 +934,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
             io.safety.checks.contact_monitor,
             setup,
             io.dt,
-            (
-                np.asarray(motion.load_calibration.q_min) + reserve,
-                np.asarray(motion.load_calibration.q_max) - reserve,
-            ),
+            motion.planning_bounds,
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

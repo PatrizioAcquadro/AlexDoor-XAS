@@ -348,7 +348,9 @@ def observed_material_surface(reference, surfaces, semantic_id, config):
     return result
 
 
-def supported_material_zone(surface, distal_faces, config, *, support_filter=None, near_tool=None):
+def supported_material_zone(
+    surface, distal_faces, config, *, support_filter=None, near_tool=None, rank_points=None
+):
     """Choose a finite observed patch, optionally minimizing the approach from FK."""
     rotation = contact_frame(surface.normal)
     indices = np.linspace(0, len(surface.points) - 1, min(128, len(surface.points)), dtype=int)
@@ -358,6 +360,8 @@ def supported_material_zone(surface, distal_faces, config, *, support_filter=Non
         distances = np.linalg.norm(surface.points - near_tool, axis=1)
         indices = np.unique(np.r_[indices, np.argmin(distances)])
         indices = indices[np.argsort(distances[indices], kind="stable")]
+    if rank_points is not None:
+        indices = indices[rank_points(surface.points[indices], rotation)]
     best, best_clearance = None, -np.inf
     for index in indices:
         pose = ObjectFrame(surface.points[index].copy(), rotation)

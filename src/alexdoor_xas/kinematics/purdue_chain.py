@@ -71,9 +71,13 @@ class PurdueChain:
         )
         return transform, jacobian
 
-    def solve(self, position, rotation, initial, iterations=100):
+    def solve(self, position, rotation, initial, iterations=100, *, limits=None):
         """Bounded local solve; failure is not proof of global unreachability."""
         q = initial.clone()
+        if limits is None:
+            limits = self.limits
+        else:
+            q = q.clamp(limits[:, 0], limits[:, 1])
         eye = torch.eye(6, device=self.device)
         for _ in range(iterations):
             transform, jac = self.forward(q)
@@ -98,11 +102,37 @@ class PurdueChain:
             delta = jac.transpose(-1, -2) @ torch.linalg.solve(
                 jac @ jac.transpose(-1, -2) + 0.01**2 * eye, error.unsqueeze(-1)
             )
-            q = (q + delta.squeeze(-1).clamp(-0.15, 0.15)).clamp(
-                self.limits[:, 0], self.limits[:, 1]
-            )
+            q = (q + delta.squeeze(-1).clamp(-0.15, 0.15)).clamp(limits[:, 0], limits[:, 1])
         transform, _ = self.forward(q)
         pe = (position - transform[:, :3, 3]).norm(dim=-1)
         relative = rotation @ transform[:, :3, :3].transpose(-1, -2)
         re = (((relative.diagonal(dim1=-2, dim2=-1).sum(-1) - 1) / 2).clamp(-1, 1)).acos()
         return q, pe, re
+
+    def rank_contact_points(self, points, rotation, measured_q, root_world, bounds, setup):
+        """Rank observed patches by feasible approach and contact joint configurations."""
+        root = np.asarray(root_world)
+        # Row-vector positions are expressed in the fixed robot root for FK.
+        position = self.array((points - root[:3, 3]) @ root[:3, :3])
+        rot = self.array(root[:3, :3].T @ rotation).expand(len(points), 3, 3)
+        limits = self.array(np.column_stack(bounds))
+        current = self.array(measured_q[:7])
+        best = torch.full((len(points),), -torch.inf, device=current.device)
+        span = limits[:, 1] - limits[:, 0]
+        for seed in (current, limits.mean(dim=1)):
+            q = seed.expand(len(points), 7)
+            score = torch.ones_like(best)
+            for offset in (-setup.precontact_m, 0.0, setup.precontact_m):
+                q, pe, re = self.solve(
+                    position + offset * rot[:, :, 0], rot, q, iterations=55, limits=limits
+                )
+                # Reserve the full approach and a short forward push. Choose
+                # poses with joint travel left on both sides of the load domain.
+                clearance = torch.minimum(q - limits[:, 0], limits[:, 1] - q) / span
+                score = torch.minimum(score, clearance.amin(dim=1))
+                score[
+                    (pe > setup.position_tolerance) | (re > setup.orientation_tolerance)
+                ] = -torch.inf
+            best = torch.maximum(best, score)
+        order = torch.argsort(best, descending=True, stable=True)
+        return order[torch.isfinite(best[order])].cpu().numpy()

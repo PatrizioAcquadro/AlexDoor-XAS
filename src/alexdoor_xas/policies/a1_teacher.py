@@ -33,6 +33,8 @@ class SensorA1Teacher:
         self.best_angle = self.progress_time = self.park = None
         self.pressure = 0.0
         self.start_tool = None
+        self.approach_error = np.inf
+        self.approach_progress_time = None
 
     def chunk_source(self, observe, **options):
         return self.propose
@@ -71,18 +73,26 @@ class SensorA1Teacher:
         offset = -self.setup.precontact_m
         if self.phase == "approach":
             goal = panel.origin + normal * offset
-            if (
-                np.linalg.norm(tool.origin - goal) <= self.setup.position_tolerance
-                and Rotation.from_matrix(panel.rot @ tool.rot.T).magnitude()
-                <= self.setup.orientation_tolerance
-            ):
+            error = max(
+                np.linalg.norm(tool.origin - goal) / self.setup.position_tolerance,
+                Rotation.from_matrix(panel.rot @ tool.rot.T).magnitude()
+                / self.setup.orientation_tolerance,
+            )
+            if error <= 1:
                 self.transition("contact", now)
+            elif now - self.phase_start >= self.setup.approach_s:
+                if error <= self.approach_error - 1:
+                    self.approach_error, self.approach_progress_time = error, now
+                elif now - self.approach_progress_time >= self.setup.stall_s:
+                    raise ValueError("teacher_stalled_before_precontact")
         if self.phase == "contact":
             offset = contact_ramp_offset(now - self.phase_start, self.setup)
             if loaded:
                 self.pressure = float((tool.origin - panel.origin) @ normal)
                 self.best_angle, self.progress_time = angle, now
                 self.transition("push", now)
+            elif now - self.phase_start >= self.setup.contact_s + self.setup.stall_s:
+                raise ValueError("teacher_no_observed_contact_after_acquisition")
         if self.phase in ("push", "hold"):
             if not loaded:
                 raise ValueError("teacher_lost_observed_load")

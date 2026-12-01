@@ -150,6 +150,7 @@ class PanelTracking:
         distal_faces=None,
         calibration_bound=None,
         relative_speed_bound=None,
+        rank_contact_points=None,
     ):
         self.engine, self.config = engine, config
         constraint = config.get("local_surface_constraint")
@@ -170,6 +171,7 @@ class PanelTracking:
         self.calibration, self.tool_fk, self.distal_faces = calibration, tool_fk, distal_faces
         self.calibration_bound = calibration_bound
         self.relative_speed_bound = relative_speed_bound
+        self.rank_contact_points = rank_contact_points
         self.generation = -1
         self.reset()
 
@@ -335,16 +337,31 @@ class PanelTracking:
         if self.distal_faces is None:
             return
         near_tool = None
-        if self.config.get("material_zone_preference") == "nearest_to_parked_tool":
+        preference = self.config.get("material_zone_preference")
+        rank_points = None
+        if preference in ("nearest_to_parked_tool", "reachable_from_parked_tool"):
             near_tool = self.tool_fk(sensor["joint_position"], self.calibration).origin
+        if preference == "reachable_from_parked_tool":
+            if self.rank_contact_points is None:
+                raise ValueError("missing_calibrated_joint_reachability")
+
+            def rank_points(points, rotation):
+                return self.rank_contact_points(points, rotation, sensor["joint_position"])
+
         for candidate in candidates:
             if candidate.geometry.acquired_s != float(sensor["time_s"]):
                 raise ValueError("unsynchronized_material_zone_initialization")
             zone = supported_material_zone(
-                candidate.surface, self.distal_faces, self.config, near_tool=near_tool
+                candidate.surface,
+                self.distal_faces,
+                self.config,
+                near_tool=near_tool,
+                rank_points=rank_points,
             )
             self.diagnostics.setdefault("initial_material_zone", {})[candidate.candidate_id] = (
-                "nearest_supported_to_parked_tool"
+                "supported_calibrated_joint_approach"
+                if rank_points is not None and zone is not None
+                else "nearest_supported_to_parked_tool"
                 if near_tool is not None and zone is not None
                 else "maximum_observed_two_finger_margin"
                 if zone is not None
@@ -379,6 +396,7 @@ class PanelTracking:
                             self.distal_faces,
                             self.config,
                             near_tool=near_tool,
+                            rank_points=rank_points,
                             support_filter=lambda pose, witnesses=witnesses: (
                                 len(witnesses(pose)) >= 3
                             ),

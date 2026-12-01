@@ -1168,6 +1168,21 @@ def observed_pilot_runtime(
             )
             + "\n"
         )
+    reserve = (
+        np.asarray(config["stop_joint_bound_rad"])
+        + setup.max_joint_speed * env.step_dt
+        + 0.5 * np.asarray(config["acceleration_max_rad_s2"]) * env.step_dt**2
+    )
+    planning_bounds = (
+        np.asarray(load_calibration.q_min) + reserve,
+        np.asarray(load_calibration.q_max) - reserve,
+    )
+
+    def rank_contact_points(points, rotation, measured_q):
+        return fk.chain.rank_contact_points(
+            points, rotation, measured_q, calibration["root_world"], planning_bounds, setup
+        )
+
     geometry = session_provider(
         live_recipe,
         config["perception_models"],
@@ -1182,6 +1197,7 @@ def observed_pilot_runtime(
         # Single-run CLI: clear state without loading an unused next episode.
         preload_on_reset=False,
         tool_fk=fk,
+        rank_contact_points=rank_contact_points,
         distal_faces=faces,
         calibration_bound=tuple(config["camera_bound"]),
         relative_speed_bound=(
@@ -1263,4 +1279,5 @@ def observed_pilot_runtime(
         Path(output) / "operational-admission.jsonl",
         load_calibration=load_calibration,
     )
+    motion.planning_bounds = planning_bounds
     return observer, io, geometry, motion, load_log, contact_log
