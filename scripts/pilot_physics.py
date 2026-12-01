@@ -995,6 +995,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             array(env._normal_transport_stiffness)[0],
             resolve_tangent=teacher_recipe.get("resolve_loaded_tangent", False),
             follow_normal=teacher_recipe.get("follow_loaded_normal", False),
+            hold_goal_deg=teacher_recipe.get("observed_hold_goal_deg"),
+            hold_ramp_s=teacher_recipe.get("observed_hold_ramp_s", 0.0),
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

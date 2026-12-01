@@ -32,6 +32,8 @@ class SensorA1Teacher:
         *,
         resolve_tangent=False,
         follow_normal=False,
+        hold_goal_deg=None,
+        hold_ramp_s=0.0,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -42,6 +44,16 @@ class SensorA1Teacher:
         self.contact, self.setup, self.dt = contact, setup, dt
         self.resolve_tangent = resolve_tangent
         self.follow_normal = follow_normal
+        if hold_goal_deg is not None and not 0 < hold_goal_deg < 180:
+            raise ValueError("Expected an observed opening goal between zero and 180 degrees")
+        if (
+            not np.isfinite(hold_ramp_s)
+            or hold_ramp_s < 0
+            or (hold_goal_deg is None and hold_ramp_s)
+        ):
+            raise ValueError("Invalid observed opening ramp duration")
+        self.hold_goal = None if hold_goal_deg is None else np.deg2rad(hold_goal_deg)
+        self.hold_ramp_s = hold_ramp_s
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -128,18 +140,9 @@ class SensorA1Teacher:
         if self.phase in ("push", "hold"):
             if not loaded:
                 raise ValueError("teacher_lost_observed_load")
-            if self.phase == "push":
-                if angle > self.best_angle + np.deg2rad(self.setup.tie_deg):
-                    self.best_angle, self.progress_time = angle, now
-                if now - self.progress_time >= self.setup.stall_s:
-                    if angle <= self.setup.orientation_tolerance:
-                        raise ValueError("teacher_no_observed_opening")
-                    self.transition("hold", now)
-            desired = (
-                self.setup.hold_force_n
-                if self.phase == "hold"
-                else (self.setup.push_force_n or self.setup.contact_load_guard_n)
-            )
+            drive = self.opening_drive(now, angle)
+            push_force = self.setup.push_force_n or self.setup.contact_load_guard_n
+            desired = self.setup.hold_force_n + drive * (push_force - self.setup.hold_force_n)
             delivered = self.delivered_target_pose()
             elastic = float((delivered.origin - tool.origin) @ normal)
             linear = self.root[:3, :3] @ jacobian[0, :3].detach().cpu().numpy()
@@ -157,6 +160,7 @@ class SensorA1Teacher:
                 normal_speed,
                 compliance,
                 pushing=self.phase == "push",
+                motion_fraction=1.0 if self.hold_goal is None else drive,
             )
             offset = self.pressure
             if self.phase == "hold" and self.stable_hold(now, angle):
@@ -227,15 +231,44 @@ class SensorA1Teacher:
         arc = Rotation.from_matrix(orientation @ previous.rot.T).as_rotvec()
         return position, Rotation.from_rotvec(alpha * arc).as_matrix() @ previous.rot
 
+    def opening_drive(self, now, angle):
+        """Use the observed rotation from the initial panel normal throughout push and hold."""
+        tolerance = np.deg2rad(self.setup.tie_deg)
+        if self.phase == "hold":
+            if self.hold_goal is None or angle >= self.hold_goal - tolerance:
+                return 0.0
+            self.hold_angles.clear()
+            self.best_angle, self.progress_time = angle, now
+            self.transition("push", now)
+        if angle > self.best_angle + tolerance:
+            self.best_angle, self.progress_time = angle, now
+        stalled = now - self.progress_time >= self.setup.stall_s
+        if self.hold_goal is None:
+            if not stalled:
+                return 1.0
+            if angle <= self.setup.orientation_tolerance:
+                raise ValueError("teacher_no_observed_opening")
+        else:
+            remaining = self.hold_goal - angle
+            if remaining > 0 and not stalled:
+                band = self.setup.angular_speed * self.hold_ramp_s
+                return min(1.0, remaining / band) if band else 1.0
+            if remaining > tolerance:
+                raise ValueError("teacher_stalled_before_observed_opening_goal")
+        self.transition("hold", now)
+        return 0.0
+
     def stable_hold(self, now, angle):
         self.hold_angles.append((now, angle))
         while now - self.hold_angles[0][0] > self.setup.hold_settle_s + 1e-8:
             self.hold_angles.popleft()
-        return now - self.hold_angles[0][0] >= self.setup.hold_settle_s - self.dt - 1e-8 and np.ptp(
+        return now - self.hold_angles[0][0] >= self.setup.hold_settle_s - 1e-8 and np.ptp(
             [a for _, a in self.hold_angles]
         ) <= np.deg2rad(self.setup.tie_deg)
 
-    def loaded_advance(self, elastic, force_error, normal_speed, compliance, *, pushing):
+    def loaded_advance(
+        self, elastic, force_error, normal_speed, compliance, *, pushing, motion_fraction=1.0
+    ):
         # Preserve delivered spring deflection across acquisition. Advance the
         # rest target through the compliant servo; the force loop can slow or
         # reverse it as pressure builds. The cap is relative to measured FK.
@@ -254,7 +287,7 @@ class SensorA1Teacher:
         )
         return float(
             np.clip(
-                elastic + self.dt * speed + correction,
+                elastic + self.dt * speed * motion_fraction + correction,
                 -self.setup.compression_m,
                 self.setup.compression_m,
             )

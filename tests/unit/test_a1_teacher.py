@@ -9,7 +9,7 @@ from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
 
-def teacher_fixture():
+def teacher_fixture(**options):
     monitor = SimpleNamespace(config=SimpleNamespace(force_window_s=0.1))
     return SensorA1Teacher(
         None,
@@ -22,6 +22,7 @@ def teacher_fixture():
         (-np.ones(7), np.ones(7)),
         None,
         np.ones(7),
+        **options,
     )
 
 
@@ -71,6 +72,39 @@ def test_teacher_holds_until_observed_opening_settles():
     for tick in range(200, 381):
         held = teacher.stable_hold(tick / 60, np.deg2rad(45 + 200 / 60))
     assert held
+
+
+@pytest.mark.parametrize("ramp_s", [0.0, 3.0])
+def test_observed_goal_removes_push_drive_and_reacquires_after_closure(ramp_s):
+    teacher = teacher_fixture(hold_goal_deg=45.0, hold_ramp_s=ramp_s)
+    teacher.transition("push", 0.0)
+    teacher.best_angle, teacher.progress_time = 0.0, 0.0
+    band = teacher.setup.angular_speed * ramp_s
+    assert teacher.opening_drive(0.0, teacher.hold_goal - band - 0.01) == 1.0
+    if ramp_s:
+        assert teacher.opening_drive(0.1, teacher.hold_goal - band / 2) == pytest.approx(0.5)
+    assert teacher.opening_drive(0.2, teacher.hold_goal) == 0.0
+    assert teacher.phase == "hold"
+    assert teacher.loaded_advance(0.001, 0, 0.01, 0.0005, pushing=False, motion_fraction=0) == 0.001
+    assert (
+        teacher.loaded_advance(0.001, 0.1, 0.01, 0.0005, pushing=False, motion_fraction=0) > 0.001
+    )
+    for tick in range(round(teacher.setup.hold_settle_s / teacher.dt)):
+        assert not teacher.stable_hold(0.2 + tick * teacher.dt, teacher.hold_goal)
+    assert teacher.stable_hold(0.2 + teacher.setup.hold_settle_s, teacher.hold_goal)
+    assert teacher.opening_drive(4.0, np.deg2rad(43.0)) > 0
+    assert teacher.phase == "push" and not teacher.hold_angles
+    with pytest.raises(ValueError, match="stalled_before_observed"):
+        teacher.opening_drive(4.0 + teacher.setup.stall_s, np.deg2rad(43.0))
+
+
+def test_stall_within_observed_resolution_can_hold_and_legacy_stall_still_works():
+    for options, angle in (({"hold_goal_deg": 45.0}, 44.8), ({}, 30.0)):
+        teacher = teacher_fixture(**options)
+        teacher.transition("push", 0.0)
+        teacher.best_angle, teacher.progress_time = np.deg2rad(angle), 0.0
+        assert teacher.opening_drive(teacher.setup.stall_s, np.deg2rad(angle)) == 0
+        assert teacher.phase == "hold"
 
 
 def test_loaded_rgbd_updates_retain_pressure_and_spread_tangential_corrections():
