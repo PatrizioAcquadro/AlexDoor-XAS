@@ -128,7 +128,14 @@ def validate_training_sources(stats, selected=None):
 
 
 def save_temporal_policy(
-    path, model, stats, robot_asset, *, n_action_steps=6, training_episode_ids=None
+    path,
+    model,
+    stats,
+    robot_asset,
+    *,
+    n_action_steps=6,
+    training_episode_ids=None,
+    training_seed=None,
 ):
     config = TemporalConfig(**(model.cfg.temporal_config or {}))
     if (
@@ -156,6 +163,7 @@ def save_temporal_policy(
         ),
         stats,
         dict(
+            **({"training_seed": int(training_seed)} if training_seed is not None else {}),
             temporal_contract=temporal_contract(config, n_action_steps),
             training_episode_ids=list(validate_training_sources(stats, training_episode_ids)),
         ),

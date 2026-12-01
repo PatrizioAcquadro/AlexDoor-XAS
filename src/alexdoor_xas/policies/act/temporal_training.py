@@ -62,6 +62,7 @@ def build_training_index(handoff, destination):
                     path=str(path),
                     config=cfg.to_dict(),
                     episode_id=ep.builder.episode_id,
+                    purpose=raw_meta.get("purpose"),
                     split=ep.metadata["split"],
                     asset_id=ep.metadata["asset_id"],
                     source_group=source["source_group"],

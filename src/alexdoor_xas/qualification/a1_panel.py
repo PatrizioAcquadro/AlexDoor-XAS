@@ -122,17 +122,34 @@ def recipe_inputs(path, root):
     )
 
 
-def freeze_a1_panel(protocol, doors, checkpoint, setup, operational, backend, root):
+def development_settings(protocol, setup, operational, backend, root):
+    return dict(
+        backend=backend,
+        setup_sha256=sha256_file(setup),
+        sensing=recipe_inputs(operational, root),
+        inference_seed=protocol["inference_seed"],
+        rollout_max_ticks=protocol["rollout_max_ticks"],
+    )
+
+
+def freeze_a1_panel(protocol, doors, checkpoint, setup, operational, backend, root, selection):
     if backend not in BACKENDS or "frozen_temporal_a1" in protocol:
         raise ValueError("Expected an unfrozen protocol and a supported camera backend")
     validate_panel(protocol["evaluation_panel"], doors)
+    digest = sha256_file(checkpoint)
+    settings = development_settings(protocol, setup, operational, backend, root)
+    if (
+        selection.get("selected_checkpoint_sha256") != digest
+        or selection.get("settings") != settings
+    ):
+        raise ValueError("Deployment checkpoint or settings differ from development selection")
     return dict(
         protocol,
         frozen_temporal_a1=dict(
             conditions_sha256=conditions_digest(protocol),
-            checkpoint_sha256=sha256_file(checkpoint),
-            setup_sha256=sha256_file(setup),
-            sensing=recipe_inputs(operational, root),
+            checkpoint_sha256=digest,
+            setup_sha256=settings["setup_sha256"],
+            sensing=settings["sensing"],
             backend=backend,
         ),
     )

@@ -176,7 +176,14 @@ def main():
 
     def save():
         checkpoint = args.output / f"checkpoint-{step:06d}.pt"
-        save_temporal_policy(checkpoint, model, stats, robot, training_episode_ids=selected_ids)
+        save_temporal_policy(
+            checkpoint,
+            model,
+            stats,
+            robot,
+            training_episode_ids=selected_ids,
+            training_seed=args.seed,
+        )
         policy = TemporalActPolicy.from_checkpoint(checkpoint, config=config, runtime_asset=robot)
         sample = train.episodes[0].sample(train.records[0]["rows"][0])
         original = TemporalActPolicy(model, stats)

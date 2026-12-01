@@ -145,7 +145,8 @@ def test_gradients_masks_cache_invalidation_and_checkpoint(tmp_path):
     masked = policy.predict(altered, reuse=False)
     raw["robot"][:, 18:25] = 1e6
     np.testing.assert_array_equal(masked, policy.predict(altered, reuse=False))
-    path = save_temporal_policy(tmp_path / "new.pt", model, stats, TEST_ROBOT_REF)
+    path = save_temporal_policy(tmp_path / "new.pt", model, stats, TEST_ROBOT_REF, training_seed=19)
+    assert torch.load(path, map_location="cpu", weights_only=True)["meta"]["training_seed"] == 19
     loaded = TemporalActPolicy.from_checkpoint(path, config=cfg, runtime_asset=TEST_ROBOT_REF)
     loaded.reset(ep.builder.episode_id, 0)
     np.testing.assert_allclose(loaded.predict(snap), changed, atol=1e-6, rtol=1e-5)

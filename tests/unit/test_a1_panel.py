@@ -54,9 +54,23 @@ def test_frozen_execution_rejects_changed_inputs_and_preserves_missing_trials(
     setup.write_text("{}")
     monkeypatch.setattr(panel, "recipe_inputs", lambda *_: {"fixture": True})
     backend = "newton_steel_native"
-    protocol = panel.freeze_a1_panel(
-        dict(evaluation_panel=cases), doors, model, setup, None, backend, tmp_path
+    draft = dict(evaluation_panel=cases, inference_seed=0, rollout_max_ticks=60)
+    selection = dict(
+        selected_checkpoint_sha256=panel.sha256_file(model),
+        settings=panel.development_settings(draft, setup, None, backend, tmp_path),
     )
+    with pytest.raises(ValueError, match="differ from development"):
+        panel.freeze_a1_panel(
+            draft,
+            doors,
+            model,
+            setup,
+            None,
+            backend,
+            tmp_path,
+            dict(selection, selected_checkpoint_sha256=None),
+        )
+    protocol = panel.freeze_a1_panel(draft, doors, model, setup, None, backend, tmp_path, selection)
     args = SimpleNamespace(
         mode="rollout",
         temporal_act=True,
@@ -123,3 +137,79 @@ def test_frozen_execution_rejects_changed_inputs_and_preserves_missing_trials(
     protocol["evaluation_panel"][0]["seed"] = 77
     with pytest.raises(ValueError, match="changed after freeze"):
         panel.summarize_panel(protocol, tmp_path)
+
+
+def test_select_development_counts_refusals_and_requires_all_five_six_door_panels(
+    tmp_path, monkeypatch
+):
+    from alexdoor_xas.policies.common import checkpoint
+    from alexdoor_xas.qualification.a1_development import select_development
+    from alexdoor_xas.recording.sensor_a1 import PURPOSE
+
+    cases = [
+        dict(asset_id=f"dev-{i}", split="development", condition="nominal", seed=i)
+        for i in range(6)
+    ]
+    seeds = list(range(5))
+    corpus = [*cases, dict(asset_id="training", split="train")]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            dict(
+                records=[
+                    dict(asset_id="training", split="train", episode_id="source", purpose=PURPOSE)
+                ]
+            )
+        )
+    )
+    settings = {"backend": "fixture"}
+    candidates = []
+    for seed in seeds:
+        root = tmp_path / str(seed)
+        root.mkdir()
+        model = root / "weights"
+        model.write_bytes(bytes([seed]))
+        (root / "run.json").write_text(json.dumps(dict(seed=seed, training_episode_ids=["source"])))
+        candidates.append(dict(checkpoint=str(model), results_root=str(root)))
+        for i, case in enumerate(cases):
+            folder = root / case["asset_id"] / case["condition"]
+            folder.mkdir(parents=True)
+            (folder / "development-case.json").write_text(
+                json.dumps(
+                    dict(case=case, checkpoint_sha256=panel.sha256_file(model), settings=settings)
+                )
+            )
+            passed = seed == 0 or seed == 1 and i > 0
+            report = dict(
+                scope="operational_rollout_attempt_no_admission_bypass",
+                full_task_eligible=True,
+                recording_complete=True,
+                safety_stop_passed=True,
+                reference_commands=0,
+                passed=passed,
+                runner=dict(reason="observed_task_complete" if passed else "admission_refused"),
+                post_stop=dict(passed=True, duration_s=2),
+                post_stop_diagnostic=dict(passed=True, duration_s=4),
+                physical_evaluation=dict(
+                    physical_violations=["force"] if seed == 0 and i == 0 else [],
+                    task_success=passed,
+                    controlled_fraction_of_expert=0.81 if passed else 0,
+                ),
+            )
+            (folder / "report.json").write_text(json.dumps(report))
+
+    def read_fixture(path, *_):
+        return SimpleNamespace(
+            meta=dict(training_episode_ids=["source"], training_seed=path.read_bytes()[0]),
+            stats=SimpleNamespace(train_episode_ids=["source"]),
+        )
+
+    monkeypatch.setattr(checkpoint, "load_checkpoint_payload", read_fixture)
+    study = dict(cases=cases, training_seeds=seeds, candidates=candidates)
+    result = select_development(study, corpus, manifest, settings)
+    assert result["selected_checkpoint_sha256"] == panel.sha256_file(candidates[1]["checkpoint"])
+    assert len(result["per_seed"]) == 5 and result["per_seed"][1]["success"] == pytest.approx(5 / 6)
+    (tmp_path / "4/dev-0/nominal/report.json").unlink()
+    partial = select_development(study, corpus, manifest, settings)
+    assert partial["selected_checkpoint_sha256"] is None
+    assert partial["candidates"][-1]["missing"] == [["dev-0", "nominal"]]

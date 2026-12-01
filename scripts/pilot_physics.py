@@ -307,6 +307,29 @@ def run_pilot(argv, runtime):
             args.output / "frozen-case.json",
             dict(mode=args.mode, case=selected[0], freeze=protocol["frozen_temporal_a1"]),
         )
+    elif (
+        protocol.get("a1_development_selection") is True
+        and args.temporal_act
+        and entry["split"] == "development"
+        and args.expert_reference
+        and not (args.intermediate_state or args.reference_prefix_recording)
+    ):
+        from alexdoor_xas.qualification.a1_panel import development_settings
+        from alexdoor_xas.qualification.contracts import sha256_file
+
+        settings = development_settings(
+            protocol,
+            args.setup or REPO / corpus["setup"]["path"],
+            args.operational_recipe,
+            os.environ.get("ISAAC_PHYSICS_PROFILE", "isaacsim_physx"),
+            REPO,
+        )
+        write_json(
+            args.output / "development-case.json",
+            dict(
+                case=selected[0], checkpoint_sha256=sha256_file(args.checkpoint), settings=settings
+            ),
+        )
     folder = args.asset_root / args.asset_id
     for name in ("prepared.json", "recipe.json", "candidate.json"):
         if (folder / name).read_bytes() != (
