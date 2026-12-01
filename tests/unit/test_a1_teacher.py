@@ -26,6 +26,21 @@ def teacher_fixture(**options):
     )
 
 
+def test_settling_servo_blends_current_torque_estimate_only_after_full_push():
+    teacher = teacher_fixture(settling_force_n=0.05)
+    teacher.contact.mean_normal_force = lambda now, duration: 0.025
+    evidence = SimpleNamespace(time_s=1.0, interval_normal_estimate_n=0.10)
+    push_error = teacher.setup.contact_load_guard_n - 0.025
+    assert teacher.pressure_error(1.0, 1.0, None) == pytest.approx(push_error)
+    assert teacher.pressure_error(1.0, 0.5, evidence) == pytest.approx((push_error - 0.05) / 2)
+    assert teacher.pressure_error(1.0, 0.0, evidence) == pytest.approx(-0.05)
+    with pytest.raises(ValueError, match="missing_current_pressure_estimate"):
+        teacher.pressure_error(1.01, 0.0, evidence)
+    evidence.interval_normal_estimate_n = None
+    with pytest.raises(ValueError, match="missing_current_pressure_estimate"):
+        teacher.pressure_error(1.0, 0.0, evidence)
+
+
 def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
     teacher = teacher_fixture()
     jacobian = np.c_[np.eye(6), np.eye(6)[:, 0]]

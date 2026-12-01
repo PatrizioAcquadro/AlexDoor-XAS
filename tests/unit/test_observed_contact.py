@@ -88,6 +88,16 @@ def test_positive_load_away_from_selected_material_never_confirms_contact():
     assert result.reason == "load_without_intended_surface"
 
 
+def test_servo_force_estimate_cannot_confirm_contact_without_the_load_lower_bound():
+    m = monitor()
+    for t in np.linspace(1, 1.2, 13):
+        now, estimate, tool, load, admission = inputs(float(t), force=0)
+        load = replace(load, interval_normal_estimate_n=4.0)
+        result = m.update(now, estimate, tool, load, admission)
+    assert result.interval_normal_estimate_n == 4.0
+    assert result.normal_force_lower_n < 0 and result.status == "seeking"
+
+
 def test_no_contact_and_contact_load_ambiguity_stay_distinct():
     result = monitor().update(*inputs(1, force=0, x=-0.05))
     assert result.status == "separated"

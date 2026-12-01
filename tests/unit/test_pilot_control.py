@@ -203,6 +203,8 @@ def test_physics_peak_load_cannot_disappear_between_control_ticks(tmp_path, subs
     )
     peak = PurdueLoadSource(model.calibration, normal_angular_speed_rad_s=0.15)(io, load.feedback)
     assert peak.force_upper_n > 8
+    # The first sample carries twice the baseline load, the rest the baseline.
+    assert peak.interval_normal_estimate_n == pytest.approx(-load.wrench[0] * (1 + 1 / substeps))
     assert not peak.admission(1, 6).admitted
     writer = B1Writer(tmp_path / "physics.hdf5", {}, dict(depth_interval_m=[0.1, 5]))
     writer.observe(obs(), {})

@@ -36,6 +36,7 @@ class SensorA1Teacher:
         hold_ramp_s=0.0,
         limit_pressure_rate=False,
         transport_surface_motion=False,
+        settling_force_n=None,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -58,6 +59,13 @@ class SensorA1Teacher:
         self.hold_ramp_s = hold_ramp_s
         self.limit_pressure_rate = limit_pressure_rate
         self.transport_surface_motion = transport_surface_motion
+        if settling_force_n is not None and not (
+            setup.loaded_force_n < settling_force_n <= setup.contact_load_guard_n
+        ):
+            raise ValueError(
+                "Settling pressure demand must lie in the configured loaded force range"
+            )
+        self.settling_force_n = settling_force_n
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -145,8 +153,6 @@ class SensorA1Teacher:
             if not loaded:
                 raise ValueError("teacher_lost_observed_load")
             drive = self.opening_drive(now, angle)
-            push_force = self.setup.push_force_n or self.setup.contact_load_guard_n
-            desired = self.setup.hold_force_n + drive * (push_force - self.setup.hold_force_n)
             delivered = self.delivered_target_pose()
             elastic = float((delivered.origin - tool.origin) @ normal)
             linear = self.root[:3, :3] @ jacobian[0, :3].detach().cpu().numpy()
@@ -155,12 +161,9 @@ class SensorA1Teacher:
             compliance = float(np.sum(np.square(normal_jacobian) / self.joint_stiffness))
             # Control pressure from the latest complete servo interval. The
             # longer window still independently confirms or rejects contact.
-            force = self.contact.mean_normal_force(now, self.dt)
-            if force is None:
-                raise ValueError("teacher_missing_current_pressure")
             self.pressure = float((tool.origin - panel.origin) @ normal) + self.loaded_advance(
                 elastic,
-                desired - force,
+                self.pressure_error(now, drive, evidence),
                 normal_speed,
                 compliance,
                 pushing=self.phase == "push",
@@ -261,6 +264,20 @@ class SensorA1Teacher:
                 raise ValueError("teacher_stalled_before_observed_opening_goal")
         self.transition("hold", now)
         return 0.0
+
+    def pressure_error(self, now, drive, evidence):
+        lower = self.contact.mean_normal_force(now, self.dt)
+        if lower is None:
+            raise ValueError("teacher_missing_current_pressure")
+        push_force = self.setup.push_force_n or self.setup.contact_load_guard_n
+        if self.settling_force_n is None or drive == 1.0:
+            return self.setup.hold_force_n + drive * (push_force - self.setup.hold_force_n) - lower
+        estimate = evidence.interval_normal_estimate_n
+        if estimate is None or not np.isfinite(estimate) or abs(evidence.time_s - now) > 1e-9:
+            raise ValueError("teacher_missing_current_pressure_estimate")
+        # Blend from the supported push to regulation of the actual requested
+        # light preload. Contact confirmation still uses its conservative bound.
+        return drive * (push_force - lower) + (1 - drive) * (self.settling_force_n - estimate)
 
     def stable_hold(self, now, angle):
         self.hold_angles.append((now, angle))

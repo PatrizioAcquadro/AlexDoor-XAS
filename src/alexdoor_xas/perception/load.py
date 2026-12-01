@@ -166,6 +166,7 @@ class LoadEstimate:
     stop_verified: bool
     normal_samples: tuple = ()  # (interval_start_s, interval_end_s, mean_lower_n)
     position_halo: tuple = ()  # accepted empirical excursions, with unchanged error model
+    interval_normal_estimate_n: float | None = None  # signed torque estimate, for servo feedback
 
     def admission(self, now, force_limit_n, *, require_contact=False, loaded_force_n=0):
         return admit_load(
@@ -534,6 +535,9 @@ class PurdueLoadSource:
         return replace(
             loads[-1],
             feedback=feedback,
+            interval_normal_estimate_n=float(
+                np.mean([-normal @ load.wrench[:3] for load in loads])
+            ),
             force_upper_n=max(load.force_upper_n for load in loads),
             normal_lower_n=min(
                 load.normal_lower_n

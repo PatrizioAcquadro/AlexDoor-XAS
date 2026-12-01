@@ -74,6 +74,7 @@ class ContactEvidence:
     acquisition_active_s: float = 0.0
     acquisition_active_travel_m: float = 0.0
     decision: dict | None = None
+    interval_normal_estimate_n: float | None = None
 
 
 class ObservedContactMonitor:
@@ -796,6 +797,11 @@ class ObservedContactMonitor:
                 acquisition_active_s=self.seek_active_s,
                 acquisition_active_travel_m=self.seek_active_travel_m,
                 decision=decision,
+                interval_normal_estimate_n=(
+                    load.interval_normal_estimate_n
+                    if abs(now - load.feedback.timestamp_s) <= TIME_ROUNDOFF_S
+                    else None
+                ),
             )
             return self.result
         except (ValueError, TypeError, AttributeError, IndexError) as error:
