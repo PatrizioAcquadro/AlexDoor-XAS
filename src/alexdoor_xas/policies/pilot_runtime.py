@@ -1259,6 +1259,7 @@ def observed_pilot_runtime(
                     available_s=feedback.available_s,
                     force_upper_n=load.force_upper_n,
                     normal_lower_n=load.normal_lower_n,
+                    interval_normal_estimate_n=load.interval_normal_estimate_n,
                     normal_samples=load.normal_samples,
                     position_halo=load.position_halo,
                     stop_force_limit_n=config["stop_force_domain_n"],
