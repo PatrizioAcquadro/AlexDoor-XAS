@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import h5py
@@ -15,7 +16,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
 from alexdoor_xas.assets.purdue import ARM_JOINTS  # noqa: E402
-from alexdoor_xas.dataset.temporal import raw_streams  # noqa: E402
+from alexdoor_xas.dataset.temporal import prepare_temporal, raw_streams  # noqa: E402
 from alexdoor_xas.policies.act.native_temporal import NativeTemporalEvents  # noqa: E402
 from alexdoor_xas.policies.temporal import (  # noqa: E402
     CausalObservationBuilder,
@@ -25,7 +26,7 @@ from alexdoor_xas.policies.temporal import (  # noqa: E402
 from alexdoor_xas.recording.sensor_a1 import PURPOSE  # noqa: E402
 
 
-def verify(path):
+def verify(path, scratch=None):
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA required for image preprocessing")
     with h5py.File(path, "r") as f:
@@ -99,6 +100,19 @@ def verify(path):
                 ready += int(a["ready"])
         if cursor != len(ft) or image_count != len(streams["images"]["acquired"]):
             raise ValueError("Incomplete feedback or image coverage")
+        # Exercise the publication path on a diagnostic-only copy. The
+        # independently recorded full robot state uses the asset's joint ordering.
+        with TemporaryDirectory(dir=scratch) as work:
+            prepared = Path(work) / "diagnostic.hdf5"
+            prepare_temporal(path, prepared, config, image_compression="lzf")
+            with h5py.File(prepared) as file:
+                actual = file["actions/delta"][:]
+                measured = control["robot_joint_position"][:-1, :][:, robot.arm_ids]
+                expected = targets[:, robot.arm_ids] - measured
+                np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-7)
+                np.testing.assert_array_equal(file["actions/time"][:], times[:-1])
+                if file["actions/eligible"][:].any():
+                    raise ValueError("Diagnostic rows became training labels")
         return dict(
             source=str(path),
             episode=meta["episode_id"],
@@ -107,6 +121,7 @@ def verify(path):
             torque_samples=cursor,
             policy_frames=image_count,
             compared_snapshots=compared,
+            compared_action_rows=len(actual),
             ready_snapshots=ready,
             scope="recorded_sensor_input_parity",
             passed=True,
@@ -117,8 +132,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recording", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--scratch", type=Path, help="Temporary space for the diagnostic prepared store"
+    )
     args = parser.parse_args()
-    result = verify(args.recording)
+    result = verify(args.recording, args.scratch)
     with args.output.open("x") as f:
         json.dump(result, f, indent=2, allow_nan=False)
         f.write("\n")
