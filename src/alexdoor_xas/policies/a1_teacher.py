@@ -34,6 +34,8 @@ class SensorA1Teacher:
         follow_normal=False,
         hold_goal_deg=None,
         hold_ramp_s=0.0,
+        limit_pressure_rate=False,
+        transport_surface_motion=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -54,6 +56,8 @@ class SensorA1Teacher:
             raise ValueError("Invalid observed opening ramp duration")
         self.hold_goal = None if hold_goal_deg is None else np.deg2rad(hold_goal_deg)
         self.hold_ramp_s = hold_ramp_s
+        self.limit_pressure_rate = limit_pressure_rate
+        self.transport_surface_motion = transport_surface_motion
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -279,15 +283,24 @@ class SensorA1Teacher:
             if pushing
             else normal_speed
         )
+        # When following a moving surface, taper only the extra pushing pace.
+        # The encoders still measure motion of the loaded hand during settling.
+        transport = normal_speed if self.transport_surface_motion else 0.0
+        speed = transport + motion_fraction * (speed - transport)
         # J K^-1 J^T converts observed force error to a rest-position change.
         # Apply that change over the measurement window, without integrating
         # the same filtered force error as a full correction on every tick.
         correction = (
             -np.expm1(-self.dt / self.contact.config.force_window_s) * compliance * force_error
         )
+        if self.limit_pressure_rate:
+            # Same bidirectional preload rate as the bounded force admittance
+            # in the common probe. Only the relative pressure trim is limited.
+            limit = self.dt * self.setup.compression_m / self.setup.sustain_s
+            correction = np.clip(correction, -limit, limit)
         return float(
             np.clip(
-                elastic + self.dt * speed * motion_fraction + correction,
+                elastic + self.dt * speed + correction,
                 -self.setup.compression_m,
                 self.setup.compression_m,
             )

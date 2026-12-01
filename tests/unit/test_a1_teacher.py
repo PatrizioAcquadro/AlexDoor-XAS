@@ -74,6 +74,31 @@ def test_teacher_holds_until_observed_opening_settles():
     assert held
 
 
+@pytest.mark.parametrize("force_error", [-2.0, 2.0])
+def test_pressure_spikes_bound_relative_trim_while_transport_tracks_moving_surface(force_error):
+    teacher = teacher_fixture(limit_pressure_rate=True, transport_surface_motion=True)
+    limit = teacher.setup.compression_m * teacher.dt / teacher.setup.sustain_s
+    for fraction in (0.0, 0.5, 1.0):
+        step = teacher.loaded_advance(
+            0.0, force_error, 0.009, 0.1, pushing=True, motion_fraction=fraction
+        )
+        assert step == pytest.approx(0.009 * teacher.dt + np.sign(force_error) * limit)
+    # A closing leaf still transports the hand in the opposite direction during hold.
+    assert teacher.loaded_advance(
+        0.0, 0.0, -0.003, 0.1, pushing=False, motion_fraction=0.0
+    ) == pytest.approx(-0.003 * teacher.dt)
+
+
+def test_surface_transport_tapers_only_forward_drive_and_preserves_small_pressure_corrections():
+    teacher = teacher_fixture(limit_pressure_rate=True, transport_surface_motion=True)
+    speed = 0.001
+    floor = teacher.setup.precontact_m / teacher.setup.approach_s
+    correction = -np.expm1(-teacher.dt / teacher.contact.config.force_window_s) * 0.0001 * 0.01
+    for drive in (0.0, 0.5, 1.0):
+        step = teacher.loaded_advance(0, 0.01, speed, 0.0001, pushing=True, motion_fraction=drive)
+        assert step == pytest.approx(teacher.dt * (speed + drive * (floor - speed)) + correction)
+
+
 @pytest.mark.parametrize("ramp_s", [0.0, 3.0])
 def test_observed_goal_removes_push_drive_and_reacquires_after_closure(ramp_s):
     teacher = teacher_fixture(hold_goal_deg=45.0, hold_ramp_s=ramp_s)
