@@ -26,6 +26,8 @@ The temporal rollout saves RGB-D and encoder ages at each replan, inference wall
 
 Temporal A1 rollouts use the observed panel normal, supported contact, fingertip separation and measured settling to recognize completion. The evaluator independently scores authorized contact anywhere on the panel, sustained opening, withdrawal and stabilization. The report also retains the prescribed-material score. The historical 0/22 result used the earlier protocol.
 
+For the functional hold the physically measured opening must remain above 80% of the reference and within the configured angular repeatability band over the complete three-second interval. A continuing push can establish controlled opening while the hold is still pending.
+
 ## Sensor-only A1 demonstrations
 
 The `demonstrate` mode starts with the ordinary RGB-D inspection. A teacher selects joint increments from the observed material patch, encoder FK and load evidence. It approaches at a bounded speed and uses redundant joints within the calibrated load range. The same admission and stopping checks run for the teacher and learned A1 actor. Teacher stage labels are available for offline sampling. The rollout records the seven applied arm setpoints within the full robot command and the measured pre-dispatch joint state.

@@ -45,6 +45,7 @@ class PilotEvaluation:
         )
         self.window = SustainedAngle(setup.sustain_s)
         self.hold_start = self.last_time = None
+        self.hold_angles = deque(maxlen=round(setup.hold_settle_s / control_dt))
         self.hold_valid = self.released = self.release_attempted = False
         self.was_loaded = False
         self.contact_losses = self.learned_commands = self.reference_commands = 0
@@ -97,10 +98,15 @@ class PilotEvaluation:
         self.window.update(t, angle, valid)
         if valid and angle >= self.required_angle:
             self.hold_start = t - self.dt if self.hold_start is None else self.hold_start
+            self.hold_angles.append(angle)
             if t - self.hold_start >= self.setup.hold_settle_s - 1e-9:
-                self.hold_valid = True
+                if self.prescribed_material or np.ptp(self.hold_angles) <= np.deg2rad(
+                    self.setup.tie_deg
+                ):
+                    self.hold_valid = True
         else:
             self.hold_start = None
+            self.hold_angles.clear()
         withdrawing = commanded and row["commanded_withdrawal"]
         self.release_attempted |= self.hold_valid and self.was_loaded and withdrawing
         released_now = bool(

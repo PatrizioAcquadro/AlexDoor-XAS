@@ -210,6 +210,16 @@ def test_safe_push_at_alternate_material_location_has_separate_functional_score(
     assert not historical.result()["task_success"]
 
 
+def test_continuing_to_push_above_reference_does_not_complete_a_functional_hold():
+    score = PilotEvaluation(ProbeSetup(), 50, 1 / 60, prescribed_material=False)
+    for tick in range(1, 211):
+        score.update(row(tick / 60, opening_angle_rad=np.deg2rad(45 + tick / 60)))
+    assert not score.result()["hold_valid"]
+    for tick in range(211, 401):
+        score.update(row(tick / 60, opening_angle_rad=np.deg2rad(48.5)))
+    assert score.result()["hold_valid"]
+
+
 def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path):
     import json
 
