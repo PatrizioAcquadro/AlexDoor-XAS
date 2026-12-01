@@ -22,6 +22,8 @@ At 60 Hz, an action specifies a seven-joint target increment. Observation histor
 
 The general matched A1–A4 benchmark also requires qualified action-specific geometry. The pilot supplies a narrower executable path. Historical selection results and source limitations are in [[../experiments/policy-pilot-results]].
 
+The temporal rollout saves RGB-D and encoder ages at each replan, inference wall time, elapsed wall time between replans and simulated decision timestamps in `trace.npz`. Its report counts simulated gaps and wall-time overruns against the six-action budget. Synchronous simulation waits for computation; real robot deadline performance requires a clock that advances during inference. Current rollout peak angle, contact force and measured torque span inspection and manipulation.
+
 Temporal A1 rollouts use the observed panel normal, supported contact, fingertip separation and measured settling to recognize completion. The evaluator independently scores authorized contact anywhere on the panel, sustained opening, withdrawal and stabilization. The report also retains the prescribed-material score. The historical 0/22 result used the earlier protocol.
 
 ## Sensor-only A1 demonstrations

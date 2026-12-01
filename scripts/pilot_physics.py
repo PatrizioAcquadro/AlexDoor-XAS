@@ -1126,6 +1126,8 @@ def rollout(env, args, protocol, robot, setup, inspection):
     evaluator_states = (args.output / "evaluator-control-state.jsonl").open("x")
     pending = None
     applied_evaluation_goal = None
+    peak_angle = peak_force = 0.0
+    peak_torque = None
     evaluation = material_evaluation = None
     if args.expert_reference is not None:
         reference = json.loads(args.expert_reference.read_text())
@@ -1208,7 +1210,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
         )
 
     def record_observation(sensor, observed):
-        nonlocal pending, applied_evaluation_goal
+        nonlocal pending, applied_evaluation_goal, peak_angle, peak_force, peak_torque
         position, quaternion = [array(v)[0] for v in env.tool_pose()]
         recording.observe(
             sensor,
@@ -1227,6 +1229,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
             native_door_angle_rad=float(array(env.door.data.joint_pos)[0, 0]),
             native_door_speed_rad_s=float(array(env.door.data.joint_vel)[0, 0]),
         )
+        peak_angle = max(peak_angle, abs(independent["native_door_angle_rad"]))
         if pending is not None:
             physical = physical_row(
                 env,
@@ -1239,6 +1242,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
             )
             if material_evaluation is not None:
                 material_evaluation.update(physical)
+            peak_force = max(peak_force, max(physical["native_force_n"]))
             independent.update(evaluation.update(physical) if evaluation is not None else physical)
         evaluator_states.write(json.dumps(json_safe(independent), allow_nan=False) + "\n")
         if pending is not None:
@@ -1246,6 +1250,8 @@ def rollout(env, args, protocol, robot, setup, inspection):
             robot_rows, evaluator_rows = [], []
             for sample, contact in zip(env.load_samples, env.contact_history, strict=True):
                 fb = sample.feedback
+                if fb.torque_nm is not None and fb.healthy:
+                    peak_torque = max(peak_torque or 0.0, float(np.abs(fb.torque_nm).max()))
                 robot_rows.append(
                     dict(
                         time_s=np.float64(fb.timestamp_s),
@@ -1326,7 +1332,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
         publication = geometry.last_publication
         if publication is not None:
             clock = (observer.generation, int(publication[1]["frame"]))
-            if clock != last_perception_clock:
+            if clock != last_perception_clock or (
+                geometry.engine.failed and (last_perception or {}).get("state") != "session_failed"
+            ):
                 from copy import deepcopy
 
                 # The runner invalidates/reset geometry when it stops. Keep the
@@ -1360,6 +1368,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
     observer.update = measured_update
     prediction_policy = policy.policy if args.temporal_act else policy
     predict, prediction_ms = (None if teacher or reference_mode else prediction_policy.predict), []
+    replan_times, replan_wall_times, image_ages, state_ages = [], [], [], []
 
     def measured_predict(features, **options):
         # Preserve the actual causal vector before inference, even if it fails.
@@ -1394,6 +1403,13 @@ def rollout(env, args, protocol, robot, setup, inspection):
         begin = perf_counter()
         chunk = predict(features, **options)
         prediction_ms.append((perf_counter() - begin) * 1000)
+        if args.temporal_act:
+            now = float(features["decision_time_s"])
+            replan_times.append(now)
+            replan_wall_times.append(begin)
+            image_ages.append(now - float(features["image_times"][-1, 0]))
+            # Current q and dq are mandatory at every temporal query.
+            state_ages.append(now - float(features["robot_times"][-1, :2, 0].min()))
         if first:
             np.save(args.output / "first-policy-prediction.npy", chunk, allow_pickle=False)
         return chunk
@@ -1496,6 +1512,11 @@ def rollout(env, args, protocol, robot, setup, inspection):
         inspection_cycle_ms=cycle_ms,
         observer_update_ms=encoding_ms,
         recording_ms=recording_ms,
+        replan_sim_time_s=replan_times,
+        replan_wall_interval_s=np.diff(replan_wall_times),
+        prediction_wall_ms=prediction_ms,
+        replan_rgbd_age_s=image_ages,
+        replan_encoder_age_s=state_ages,
     )
     return dict(
         passed=episode_passed,
@@ -1553,6 +1574,30 @@ def rollout(env, args, protocol, robot, setup, inspection):
         prediction_total_s=sum(prediction_ms) / 1000,
         prediction_p50_ms=float(np.median(prediction_ms)) if prediction_ms else None,
         prediction_p95_ms=float(np.percentile(prediction_ms, 95)) if prediction_ms else None,
+        replan_timing=(
+            dict(
+                clock="synchronous_simulation",
+                period_s=policy.policy.n_action_steps * io.dt,
+                queries=len(replan_times),
+                # In synchronous simulation wall time cannot advance the robot.
+                inference_wall_over_budget=sum(
+                    ms > 1000 * policy.policy.n_action_steps * io.dt for ms in prediction_ms
+                ),
+                end_to_end_wall_intervals_over_budget=int(
+                    (np.diff(replan_wall_times) > policy.policy.n_action_steps * io.dt).sum()
+                ),
+                skipped_simulated_replans=int(
+                    np.maximum(
+                        np.rint(np.diff(replan_times) / (policy.policy.n_action_steps * io.dt)) - 1,
+                        0,
+                    ).sum()
+                ),
+                newest_rgbd_age_max_s=max(image_ages, default=None),
+                newest_encoder_age_max_s=max(state_ages, default=None),
+            )
+            if args.temporal_act
+            else None
+        ),
         retained_native_contacts="evaluator-native-contacts.jsonl",
         retained_evaluator_states="evaluator-control-state.jsonl",
         observed_geometry_available=True,
@@ -1565,9 +1610,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
         operational_perception_terminal="operational-perception-terminal.json",
         frozen_target_stop=True,
         stop_sim_time_s=stop_time,
-        progress_max_deg=float(np.rad2deg(np.max(np.abs(np.asarray(rows)[:, 1])))) if rows else 0.0,
-        evaluator_peak_normal_force_n=max((r[2] for r in rows), default=0.0),
-        measured_joint_torque_abs_max_nm=max((r[3] for r in rows), default=0.0),
+        progress_max_deg=float(np.rad2deg(peak_angle)),
+        evaluator_peak_normal_force_n=peak_force,
+        measured_joint_torque_abs_max_nm=peak_torque,
         released=False if physical_result is None else physical_result["released"],
         release_attempted=False
         if physical_result is None
