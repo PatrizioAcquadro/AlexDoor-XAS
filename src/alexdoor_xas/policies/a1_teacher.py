@@ -8,6 +8,7 @@ from alexdoor_xas.action.frames import ObjectFrame
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.observations import observation_columns
+from alexdoor_xas.qualification.synthetic_probe import contact_ramp_offset
 
 
 class SensorA1Teacher:
@@ -77,9 +78,7 @@ class SensorA1Teacher:
             ):
                 self.transition("contact", now)
         if self.phase == "contact":
-            offset += (self.setup.precontact_m + self.setup.compression_m) * min(
-                1.0, (now - self.phase_start) / self.setup.contact_s
-            )
+            offset = contact_ramp_offset(now - self.phase_start, self.setup)
             if loaded:
                 self.pressure = float((tool.origin - panel.origin) @ normal)
                 self.best_angle, self.progress_time = angle, now
@@ -95,7 +94,9 @@ class SensorA1Teacher:
                         raise ValueError("teacher_no_observed_opening")
                     self.transition("hold", now)
             desired = (
-                self.setup.hold_force_n if self.phase == "hold" else self.setup.contact_load_guard_n
+                self.setup.hold_force_n
+                if self.phase == "hold"
+                else (self.setup.push_force_n or self.setup.contact_load_guard_n)
             )
             self.pressure = float(
                 np.clip(

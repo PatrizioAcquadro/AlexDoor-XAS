@@ -334,12 +334,19 @@ class PanelTracking:
                 candidate.ownership = "ambiguous_leaf_candidate"
         if self.distal_faces is None:
             return
+        near_tool = None
+        if self.config.get("material_zone_preference") == "nearest_to_parked_tool":
+            near_tool = self.tool_fk(sensor["joint_position"], self.calibration).origin
         for candidate in candidates:
             if candidate.geometry.acquired_s != float(sensor["time_s"]):
                 raise ValueError("unsynchronized_material_zone_initialization")
-            zone = supported_material_zone(candidate.surface, self.distal_faces, self.config)
+            zone = supported_material_zone(
+                candidate.surface, self.distal_faces, self.config, near_tool=near_tool
+            )
             self.diagnostics.setdefault("initial_material_zone", {})[candidate.candidate_id] = (
-                "maximum_observed_two_finger_margin"
+                "nearest_supported_to_parked_tool"
+                if near_tool is not None and zone is not None
+                else "maximum_observed_two_finger_margin"
                 if zone is not None
                 else "no_supported_finite_material_zone"
             )
@@ -371,6 +378,7 @@ class PanelTracking:
                             candidate.surface,
                             self.distal_faces,
                             self.config,
+                            near_tool=near_tool,
                             support_filter=lambda pose, witnesses=witnesses: (
                                 len(witnesses(pose)) >= 3
                             ),

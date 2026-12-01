@@ -398,3 +398,22 @@ def test_scan_fusion_does_not_pick_area_winner_or_erase_material_references():
     assert memory.state.objects
     reference = memory.surfaces[0]
     assert {o.frame for o in reference.observations} == {8, 20}
+
+
+def test_nearest_supported_material_zone_uses_parked_fk_and_respects_support_filter():
+    from alexdoor_xas.perception.scan import supported_material_zone
+
+    surface, _, _ = measured_surface()
+    tool = np.array([0.8, 0.18, 1])
+    cfg = recipe().config
+    broad = supported_material_zone(surface, finger_faces(), cfg)
+    near = supported_material_zone(surface, finger_faces(), cfg, near_tool=tool)
+    assert np.linalg.norm(near.origin - tool) < np.linalg.norm(broad.origin - tool)
+    assert (
+        min(footprint_support(surface, near, finger_faces(), cfg).finger_clearance_m)
+        > cfg["plane_tolerance_m"]
+    )
+    alternate = supported_material_zone(
+        surface, finger_faces(), cfg, near_tool=tool, support_filter=lambda p: p.origin[1] < 0
+    )
+    assert alternate.origin[1] < 0

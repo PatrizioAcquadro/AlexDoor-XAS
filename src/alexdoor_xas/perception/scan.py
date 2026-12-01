@@ -348,23 +348,29 @@ def observed_material_surface(reference, surfaces, semantic_id, config):
     return result
 
 
-def supported_material_zone(surface, distal_faces, config, *, support_filter=None):
-    """Choose a measured reference with maximum two-finger boundary clearance.
-
-    This is a material-coordinate selection, not a robot goal or ownership proof.
-    Holes and missing support retain their original footprint-query semantics.
-    """
-    best, score = None, -np.inf
+def supported_material_zone(surface, distal_faces, config, *, support_filter=None, near_tool=None):
+    """Choose a finite observed patch, optionally minimizing the approach from FK."""
     rotation = contact_frame(surface.normal)
     indices = np.linspace(0, len(surface.points) - 1, min(128, len(surface.points)), dtype=int)
+    if near_tool is not None:
+        # Include the nearest measured point even when irregular point spacing
+        # puts that part of the surface between two of the sampled indices.
+        distances = np.linalg.norm(surface.points - near_tool, axis=1)
+        indices = np.unique(np.r_[indices, np.argmin(distances)])
+        indices = indices[np.argsort(distances[indices], kind="stable")]
+    best, best_clearance = None, -np.inf
     for index in indices:
         pose = ObjectFrame(surface.points[index].copy(), rotation)
         support = footprint_support(surface, pose, distal_faces, config)
-        if support.supported and min(support.finger_clearance_m) > score:
-            if support_filter is not None and not support_filter(pose):
-                continue
-            best = pose
-            score = min(support.finger_clearance_m)
+        if not support.supported:
+            continue
+        clearance = min(support.finger_clearance_m)
+        if near_tool is not None and clearance <= config["plane_tolerance_m"]:
+            continue
+        if clearance > best_clearance and (support_filter is None or support_filter(pose)):
+            if near_tool is not None:
+                return pose
+            best, best_clearance = pose, clearance
     return best
 
 
