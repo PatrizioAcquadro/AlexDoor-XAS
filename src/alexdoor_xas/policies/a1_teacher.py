@@ -145,14 +145,22 @@ class SensorA1Teacher:
         # Use redundant motion to keep the arm in the measured load domain.
         # Near a boundary, the other joints remain free to track the hand.
         limit = self.setup.max_joint_speed * self.dt
-        lo = np.clip(self.lower - q, -limit, 0)
-        hi = np.clip(self.upper - q, 0, limit)
+        lo = np.clip(self.lower - q, -limit, limit)
+        hi = np.clip(self.upper - q, -limit, limit)
         center = (self.lower + self.upper) / 2
         preferred = np.clip(self.setup.centering_gain * self.dt * (center - q), lo, hi)
         damping = self.setup.ik_damping
-        return lsq_linear(
-            np.vstack((jacobian, damping * np.eye(7))),
-            np.r_[error, damping * preferred],
-            bounds=(lo, hi),
-            method="bvls",
-        ).x
+        matrix = np.vstack((jacobian, damping * np.eye(7)))
+        rhs = np.r_[error, damping * preferred]
+        # An encoder can drift past the planned setpoint under load. A joint
+        # more than one tick outside the range must spend this tick returning.
+        fixed = lo == hi
+        step = lo.copy()
+        if not fixed.all():
+            step[~fixed] = lsq_linear(
+                matrix[:, ~fixed],
+                rhs - matrix[:, fixed] @ step[fixed],
+                bounds=(lo[~fixed], hi[~fixed]),
+                method="bvls",
+            ).x
+        return step
