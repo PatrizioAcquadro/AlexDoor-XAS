@@ -208,3 +208,42 @@ def test_safe_push_at_alternate_material_location_has_separate_functional_score(
         release(score)
     assert functional.result()["task_success"]
     assert not historical.result()["task_success"]
+
+
+def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path):
+    import json
+
+    from alexdoor_xas.qualification.pilot_reference import matched_reference
+
+    trial = dict(
+        scope="independent_scoring_reference_trial",
+        asset_id="train-door",
+        case="nominal",
+        passed=True,
+        released=True,
+        stabilized=True,
+        safety_stop_passed=True,
+        stop_reason="mechanical_stop",
+        angle_deg=50,
+        hold_angle_deg=50,
+        joint_margin=0.1,
+        peak_force_n=2.0,
+        clearance_m=0.02,
+    )
+    a, b = (tmp_path / name for name in ("one", "two"))
+    for i, path in enumerate((a, b)):
+        path.mkdir()
+        for name, value in {
+            "report": trial,
+            "runtime": dict(physics_profile="steel", device=f"gpu{i}"),
+            "active-dynamics": {"mass": 25},
+            "physical-case-start": dict(mode="reference-trial", wall_time=i),
+        }.items():
+            (path / f"{name}.json").write_text(json.dumps(value))
+    assert matched_reference(a, b)["theta_expert_d"] == 50
+    (b / "runtime.json").write_text('{"physics_profile":"physx"}')
+    with pytest.raises(ValueError, match="conditions differ"):
+        matched_reference(a, b)
+    (b / "physical-case-start.json").write_bytes((a / "physical-case-start.json").read_bytes())
+    with pytest.raises(ValueError, match="independent simulator starts"):
+        matched_reference(a, b)

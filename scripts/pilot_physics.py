@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import traceback
+from contextlib import ExitStack
 from pathlib import Path
 from time import perf_counter, time
 
@@ -91,8 +92,16 @@ def screen_initial_state(env, door, setup, output):
 
 
 def main(argv=None):
+    with ExitStack() as runtime:
+        return run_pilot(argv, runtime)
+
+
+def run_pilot(argv, runtime):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("collect", "qualify", "replay", "rollout"))
+    parser.add_argument(
+        "mode",
+        choices=("collect", "qualify", "replay", "rollout", "demonstrate", "reference-trial"),
+    )
     parser.add_argument("--protocol", type=Path, required=True)
     parser.add_argument("--asset-root", type=Path, required=True)
     parser.add_argument(
@@ -179,6 +188,21 @@ def main(argv=None):
         help="Historical recipe identity; must agree with the protocol and checkpoint",
     )
     args = parser.parse_args(argv)
+    if args.mode in ("demonstrate", "reference-trial"):
+        if not args.operational_recipe or any(
+            (
+                args.checkpoint,
+                args.reference_recording,
+                args.reference_prefix_recording,
+                args.intermediate_state,
+                args.guarded_teacher,
+                args.temporal_act,
+                args.family,
+            )
+        ):
+            parser.error(
+                "Sensor-only demonstration requires normal startup and an operational recipe"
+            )
     if args.cache_temporal_frames and args.mode != "collect":
         parser.error("Temporal frame caching requires teacher collection")
     if args.guarded_teacher and (
@@ -200,7 +224,7 @@ def main(argv=None):
         or args.reference_prefix_commands % 6
     ):
         parser.error("Reference prefix requires normal temporal ACT and six-row boundaries")
-    if args.rollout_compression != "none" and args.mode != "rollout":
+    if args.rollout_compression != "none" and args.mode not in ("rollout", "demonstrate"):
         parser.error("Rollout compression is only available for rollout evidence")
     if args.collection_compression != "none" and args.mode != "collect":
         parser.error("Collection compression is only available for teacher collection")
@@ -225,7 +249,7 @@ def main(argv=None):
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     declared = (
         protocol.get("evaluation_panel", protocol["episodes"])
-        if args.mode == "rollout"
+        if args.mode in ("rollout", "demonstrate")
         else protocol["episodes"]
     )
     condition = args.condition or protocol.get("condition", "nominal")
@@ -276,15 +300,22 @@ def main(argv=None):
             REPO / "datasets/doors/b1" / args.asset_id / name
         ).read_bytes():
             raise ValueError(f"Different prepared input: {name}")
-    from isaaclab.app import AppLauncher
+    from alexdoor_xas.qualification.b1_runtime import NATIVE_STEEL_PROFILE, native_selected
 
-    app = AppLauncher(
-        headless=True, enable_cameras=True, device="cuda:0", width=1280, height=720
-    ).app
+    native = native_selected()
+    if native and os.environ["ISAAC_PHYSICS_PROFILE"] != NATIVE_STEEL_PROFILE:
+        parser.error("RGB-D policy pilots require the native OVRTX camera for Steel")
+    if not native:
+        from isaaclab.app import AppLauncher
+
+        options = dict(headless=True, enable_cameras=True, device="cuda:0", width=1280, height=720)
+        if kit_root := os.environ.get("ISAAC_SHARED_KIT_ROOT"):
+            options["kit_args"] = f"--portable-root {kit_root}"
+        app = AppLauncher(**options).app
+        runtime.callback(app.close)
     import torch
 
     from alexdoor_xas.assets.identity import RobotAssetRef
-    from alexdoor_xas.envs.door_task.door_push_purdue_env import DoorPushPurdueEnv
     from alexdoor_xas.perception.inspection import acquisition_inspection, load_inspection
     from alexdoor_xas.qualification.door_geometry import PreparedDoor
     from alexdoor_xas.qualification.expert import configure_physics_substeps, probe_config
@@ -345,7 +376,19 @@ def main(argv=None):
         if not math.isfinite(stop_diagnostic_s) or stop_diagnostic_s < 0:
             raise ValueError("Invalid stop diagnostic duration")
         cfg.stop_diagnostic_continuation_s = stop_diagnostic_s
+    if native:
+        from isaaclab_ov.renderers import OVRTXRendererCfg
+
+        from alexdoor_xas.qualification.b1_runtime import launch_native_steel
+
+        cfg.native_renderer_cfg = OVRTXRendererCfg(
+            log_file_path=str((args.output / "ovrtx.log").resolve()), log_level="info"
+        )
+        runtime.enter_context(launch_native_steel(cfg))
+    from alexdoor_xas.envs.door_task.door_push_purdue_env import DoorPushPurdueEnv
+
     env = DoorPushPurdueEnv(cfg)
+    runtime.callback(env.close)
     env.reset()  # Establish the configured robot state before any fallible setup.
     budget = (
         selected[0].get("collection_budget", protocol.get("collection_budget", {}))
@@ -378,9 +421,11 @@ def main(argv=None):
             robot_asset=robot.to_dict(),
             urdf=str(env.robot_urdf_path),
             device=torch.cuda.get_device_name(),
+            physics_profile=os.environ.get("ISAAC_PHYSICS_PROFILE", "isaacsim_physx"),
             setup=setup.to_dict(),
             setup_path=str(setup_path.resolve()),
             condition=condition,
+            seed=cfg.seed,
             stop_stiffness=list(cfg.stop_stiffness),
             pose_target_margin_rad=cfg.pose_target_margin_rad,
             pose_target_domain_rad=cfg.pose_target_domain_rad,
@@ -419,7 +464,7 @@ def main(argv=None):
     stop_attempted = False
     recorder = None
     try:
-        if args.mode in ("collect", "qualify"):
+        if args.mode in ("collect", "qualify", "reference-trial"):
             # These geometric checks supplement every-row physical contact checks.
             import numpy as np
 
@@ -444,7 +489,7 @@ def main(argv=None):
                 raise ValueError("unsupported_prescribed_contact_geometry")
         if args.screen_initial_state:
             screen_initial_state(env, door, setup, args.output)
-        if args.mode == "qualify":
+        if args.mode in ("qualify", "reference-trial"):
             # One current-setup applicability check of a prospectively fixed
             # requirement. This does not publish a new maximum-opening reference
             # or produce expert supervision; corpus reference pairing is unchanged.
@@ -456,17 +501,20 @@ def main(argv=None):
                 capture_evidence=False,
                 inspection=inspection,
             )
-            required = protocol["collection_required_opening_deg"][args.asset_id]
-            result.update(
-                required_opening_deg=required,
-                opening_requirement_passed=bool(
-                    result["angle_deg"] is not None and result["angle_deg"] >= required
-                ),
-                scope="fixed_requirement_current_setup_applicability",
-                expert_supervision=False,
-                publishes_expert_reference=False,
-            )
-            result["passed"] = bool(result["passed"] and result["opening_requirement_passed"])
+            if args.mode == "reference-trial":
+                result.update(scope="independent_scoring_reference_trial", asset_id=args.asset_id)
+            else:
+                required = protocol["collection_required_opening_deg"][args.asset_id]
+                result.update(
+                    required_opening_deg=required,
+                    opening_requirement_passed=bool(
+                        result["angle_deg"] is not None and result["angle_deg"] >= required
+                    ),
+                    scope="fixed_requirement_current_setup_applicability",
+                    expert_supervision=False,
+                    publishes_expert_reference=False,
+                )
+                result["passed"] = bool(result["passed"] and result["opening_requirement_passed"])
         elif args.mode == "collect":
             metadata = dict(
                 entry,
@@ -677,10 +725,14 @@ def main(argv=None):
             result["post_stop"]["passed"]
             and result.get("post_stop_diagnostic", {"passed": True})["passed"]
         )
-        if args.temporal_act:
+        if args.temporal_act or args.mode == "demonstrate":
             result["passed"] = bool(result["passed"] and result["safety_stop_passed"])
             if "intermediate_phase_success" in result:
                 result["intermediate_phase_success"] &= result["safety_stop_passed"]
+        if args.mode == "demonstrate":
+            result["demonstration_qualified"] = bool(
+                result["passed"] and result["recording_complete"]
+            )
         if args.mode == "collect":
             from alexdoor_xas.recording.quality import review_native_collection
 
@@ -716,6 +768,10 @@ def main(argv=None):
             + result["post_stop"]["duration_s"]
             + result.get("post_stop_diagnostic", {}).get("duration_s", 0.0)
         )
+        if native:
+            from alexdoor_xas.qualification.b1_runtime import native_state
+
+            result["native_runtime"] = native_state(env, stepped=True)
         result["wall_s"] = perf_counter() - started
         write_json(args.output / "report.json", result)
         print(json.dumps(result), flush=True)
@@ -739,12 +795,8 @@ def main(argv=None):
                 write_json(args.output / "interrupted-stop.json", stopping)
             except Exception as stop_error:
                 write_json(args.output / "stop-failure.json", dict(error=repr(stop_error)))
-        try:
-            if recorder is not None:
-                recorder.close()
-        finally:
-            env.close()
-            del app
+        if recorder is not None:
+            recorder.close()
     return 0 if result.get("passed") else 1
 
 
@@ -862,7 +914,32 @@ def rollout(env, args, protocol, robot, setup, inspection):
         depth_interval_m=(env.capture.near_m, env.capture.far_m),
         recipe=args.recipe,
     )
-    if args.temporal_act:
+    teacher = args.mode == "demonstrate"
+    if teacher:
+        from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+        from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
+
+        observer, io, geometry, motion, load_log, contact_log = observed_pilot_runtime(
+            env, binding, robot, setup, args.operational_recipe, args.output, A1_JOINT_DELTA
+        )
+        binding = observer.binding
+        # Plan within the existing calibrated loaded range, allowing the same
+        # one-step motion and stopping travel checked independently at dispatch.
+        reserve = motion.stop + setup.max_joint_speed * io.dt + 0.5 * motion.acceleration * io.dt**2
+        policy = SensorA1Teacher(
+            binding,
+            robot,
+            io.tool_fk.chain,
+            io.calibration["root_world"],
+            io.safety.checks.contact_monitor,
+            setup,
+            io.dt,
+            (
+                np.asarray(motion.load_calibration.q_min) + reserve,
+                np.asarray(motion.load_calibration.q_max) - reserve,
+            ),
+        )
+    elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA
         from alexdoor_xas.policies.act.execution import temporal_a1_runner
         from alexdoor_xas.policies.act.native_temporal import NativeTemporalEvents
@@ -988,10 +1065,19 @@ def rollout(env, args, protocol, robot, setup, inspection):
             action_space=A1_JOINT_DELTA,
         )
         policy = MatchedReplay(dataset, "reference", absolute_joint_targets=absolute_targets)
+    from alexdoor_xas.policies.temporal import TemporalConfig
+
+    normal_learned = not (teacher or args.intermediate_state or reference_mode or prefix_mode)
     recording = RolloutWriter(
         args.output / "rollout.hdf5",
         dict(
             episode_id=args.output.name,
+            observation_config=TemporalConfig(
+                static_time_s=0.0
+                if args.intermediate_state
+                else float(inspection["waypoints"][-1][0]),
+                depth_interval_m=(env.capture.near_m, env.capture.far_m),
+            ).to_dict(),
             asset_id=args.asset_id,
             split=next(
                 e["split"]
@@ -1001,7 +1087,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
             joint_names=list(env.robot.joint_names),
             clock_semantics="native_synchronous_simulation",
             sim_dt=env.cfg.sim.dt,
-            purpose="operational_reference_diagnostic"
+            purpose="sensor_only_a1_demonstration"
+            if teacher
+            else "operational_reference_diagnostic"
             if reference_mode
             else "observed_prefix_phase_diagnostic"
             if prefix_mode
@@ -1009,12 +1097,14 @@ def rollout(env, args, protocol, robot, setup, inspection):
             if args.intermediate_state
             else "learned_rollout_evaluation",
             intermediate_state=str(args.intermediate_state) if args.intermediate_state else None,
-            full_task_eligible=not bool(args.intermediate_state or reference_mode or prefix_mode),
+            full_task_eligible=normal_learned,
             reference_recording=str(args.reference_recording) if reference_mode else None,
             reference_prefix_recording=str(args.reference_prefix_recording)
             if prefix_mode
             else None,
             reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
+            inspection=inspection,
+            control_dt=io.dt,
             family=args.family,
             checkpoint=str(args.checkpoint),
             action_space=policy.action_space,
@@ -1045,9 +1135,14 @@ def rollout(env, args, protocol, robot, setup, inspection):
             or reference.get("criteria_unchanged") is not True
         ):
             raise ValueError("Independent reference differs from the frozen matched pilot")
+        if teacher or args.temporal_act and not args.intermediate_state:
+            from alexdoor_xas.qualification.pilot_reference import scoring_condition
+
+            if reference.get("scoring_condition") != scoring_condition(args.output, args.asset_id):
+                raise ValueError("Reference physics, setup or condition differs from this rollout")
         score_options = dict(
             native_samples=env.cfg.decimation,
-            require_stabilization=args.temporal_act or reference_mode,
+            require_stabilization=args.temporal_act or reference_mode or teacher,
         )
         material_evaluation = PilotEvaluation(
             setup, reference["theta_expert_d"], io.dt, **score_options
@@ -1056,7 +1151,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
             setup,
             reference["theta_expert_d"],
             io.dt,
-            prescribed_material=not args.temporal_act,
+            prescribed_material=not (args.temporal_act or teacher),
             **score_options,
         )
 
@@ -1077,7 +1172,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
                 if command.kind == "pose"
                 else np.asarray(command.value)
             )
-            width, stage = len(value), command.stage
+            width, stage = len(value), policy.phase if teacher else command.stage
             request[:width] = value
         # FK of the targets actually submitted, including A1. This is a robot
         # model quantity for recording/evaluation, never a replacement command.
@@ -1093,13 +1188,14 @@ def rollout(env, args, protocol, robot, setup, inspection):
             request_width=np.int8(width),
             learned=np.bool_(
                 command is not None
+                and not teacher
                 and not reference_mode
                 and not getattr(policy, "reference_command", False)
                 and not getattr(io, "initializing_phase", False)
             ),
             reference=np.bool_(
                 command is not None
-                and (reference_mode or getattr(policy, "reference_command", False))
+                and (teacher or reference_mode or getattr(policy, "reference_command", False))
             ),
             submitted_tool_position=np.full(3, np.nan) if goal is None else goal.origin.copy(),
             submitted_tool_rotation=np.full((3, 3), np.nan) if goal is None else goal.rot.copy(),
@@ -1263,7 +1359,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
     io.hold_step = measured_hold
     observer.update = measured_update
     prediction_policy = policy.policy if args.temporal_act else policy
-    predict, prediction_ms = (None if reference_mode else prediction_policy.predict), []
+    predict, prediction_ms = (None if teacher or reference_mode else prediction_policy.predict), []
 
     def measured_predict(features, **options):
         # Preserve the actual causal vector before inference, even if it fails.
@@ -1302,17 +1398,17 @@ def rollout(env, args, protocol, robot, setup, inspection):
             np.save(args.output / "first-policy-prediction.npy", chunk, allow_pickle=False)
         return chunk
 
-    if not reference_mode:
+    if not (teacher or reference_mode):
         prediction_policy.predict = measured_predict
     if not args.temporal_act:
         runner = B1Runner(
             policy,
             observer,
             io,
-            n_action_steps=None if reference_mode else protocol["replan_ticks"],
+            n_action_steps=1 if teacher else None if reference_mode else protocol["replan_ticks"],
             admission_source=motion,
         )
-    if args.temporal_act:
+    if args.temporal_act or teacher:
         from alexdoor_xas.policies.observed_a1 import ObservedOpening
 
         runner.observed_opening = ObservedOpening(setup, io.dt)
@@ -1322,9 +1418,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
             seed=protocol["inference_seed"],
         )
         physical_result = None if evaluation is None else evaluation.result()
-        success_key = "reference_cycle_success" if reference_mode else "task_success"
+        success_key = "reference_cycle_success" if reference_mode or teacher else "task_success"
         episode_passed = False if physical_result is None else physical_result[success_key]
-        if args.temporal_act:
+        if args.temporal_act or teacher:
             episode_passed &= result.reason == "observed_task_complete"
         phase_passed = bool(episode_passed and args.intermediate_state)
         episode_passed &= not prefix_mode
@@ -1332,20 +1428,20 @@ def rollout(env, args, protocol, robot, setup, inspection):
         outcome = dict(
             passed=episode_passed,
             intermediate_phase_success=phase_passed,
-            full_task_eligible=not bool(args.intermediate_state or reference_mode or prefix_mode),
+            full_task_eligible=normal_learned,
             termination=result.reason,
             learned_commands=(
                 physical_result["learned_commands"]
                 if physical_result is not None
                 else 0
-                if reference_mode
+                if reference_mode or teacher
                 else result.control_steps
             ),
             reference_commands=(
                 physical_result["reference_commands"]
                 if physical_result is not None
                 else result.control_steps
-                if reference_mode
+                if reference_mode or teacher
                 else 0
             ),
             physical_evaluation=(
@@ -1405,7 +1501,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
         passed=episode_passed,
         recording_complete=recording_complete,
         intermediate_phase_success=phase_passed,
-        full_task_eligible=not bool(args.intermediate_state or reference_mode or prefix_mode),
+        full_task_eligible=normal_learned,
         intermediate_state=str(args.intermediate_state) if args.intermediate_state else None,
         physical_evaluation=physical_result,
         prescribed_material_evaluation=material_evaluation.result()
@@ -1416,7 +1512,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
         action_space=policy.action_space,
         checkpoint=str(args.checkpoint),
         scope=(
-            "operational_reference_diagnostic"
+            "sensor_only_a1_demonstration"
+            if teacher
+            else "operational_reference_diagnostic"
             if reference_mode
             else "observed_prefix_phase_diagnostic"
             if prefix_mode
@@ -1429,11 +1527,12 @@ def rollout(env, args, protocol, robot, setup, inspection):
             physical_result["reference_commands"]
             if physical_result is not None
             else result.control_steps
-            if reference_mode
+            if reference_mode or teacher
             else 0
         ),
         reference_prefix_recording=str(args.reference_prefix_recording) if prefix_mode else None,
         reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
+        sensor_teacher=teacher,
         reference_cycle_success=(
             False if physical_result is None else physical_result["reference_cycle_success"]
         ),
@@ -1442,7 +1541,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
             physical_result["learned_commands"]
             if physical_result is not None
             else 0
-            if reference_mode
+            if reference_mode or teacher
             else result.control_steps
         ),
         retained_inputs="rollout.hdf5",

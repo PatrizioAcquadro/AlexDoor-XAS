@@ -128,6 +128,7 @@ class PilotEvaluation:
                     (r["learned_command"] or r.get("reference_command", False))
                     and not r["physical_violations"]
                     and not r["loaded"]
+                    and (self.prescribed_material or r["opening_angle_rad"] >= self.required_angle)
                     and r["surface_separation_m"] is not None
                     and r["surface_separation_m"] >= 0.01
                     for r in self.tail

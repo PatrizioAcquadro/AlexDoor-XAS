@@ -1080,8 +1080,12 @@ def test_complete_volume_pays_contact_projection_before_monitor(reserve_factor, 
     )
 
 
-@pytest.mark.parametrize("retreat,expected", [(0.02, True), (0.0, False)])
-def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(retreat, expected):
+@pytest.mark.parametrize(
+    "retreat,reclosed,expected", [(0.02, False, True), (0.0, False, False), (0.02, True, False)]
+)
+def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
+    retreat, reclosed, expected
+):
     from types import SimpleNamespace
 
     from scipy.spatial.transform import Rotation
@@ -1097,7 +1101,8 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(retre
     select = LocalContactSelection("chosen", "p", 0, "policy")
     for tick in range(351):
         now = tick / 60
-        rot = Rotation.from_euler("z", min(tick / 30, 1) * 0.8).as_matrix()
+        angle = 0 if reclosed and tick > 220 else min(tick / 30, 1) * 0.8
+        rot = Rotation.from_euler("z", angle).as_matrix()
         pose = ObjectFrame(np.zeros(3), rot)
         patch = replace(supported_patch("p", now), world_pose=pose)
         local = LocalMaterialState(0, "p", (patch,), select)

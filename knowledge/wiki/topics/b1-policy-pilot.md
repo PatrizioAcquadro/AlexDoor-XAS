@@ -23,3 +23,9 @@ At 60 Hz, an action specifies a seven-joint target increment. Observation histor
 The general matched A1–A4 benchmark also requires qualified action-specific geometry. The pilot supplies a narrower executable path. Historical selection results and source limitations are in [[../experiments/policy-pilot-results]].
 
 Temporal A1 rollouts use the observed panel normal, supported contact, fingertip separation and measured settling to recognize completion. The evaluator independently scores authorized contact anywhere on the panel, sustained opening, withdrawal and stabilization. The report also retains the prescribed-material score. The historical 0/22 result used the earlier protocol.
+
+## Sensor-only A1 demonstrations
+
+The `demonstrate` mode starts with the ordinary RGB-D inspection. A teacher selects joint increments from the observed material patch, encoder FK and load evidence. It approaches at a bounded speed and uses redundant joints within the calibrated load range. The same admission and stopping checks run for the teacher and learned A1 actor. Teacher stage labels are available for offline sampling. The rollout records the seven applied arm setpoints within the full robot command and the measured pre-dispatch joint state.
+
+Use `reference-trial` twice in separate processes with the same physics, setup and condition, then pair their output directories with `scripts/pair_pilot_reference.py`. Supply a qualified pair through `--expert-reference` to score a demonstration. Sensor execution also runs without a reference for diagnosis. The official physical opening score uses a sustained fraction of the independent reference. Both continuing-physics stop checks are required by the sensor-collection recipe. Set `ISAAC_PHYSICS_PROFILE=newton_steel_native` to exercise the Steel solver with OVRTX head cameras; `isaacsim_physx` selects the PhysX implementation.

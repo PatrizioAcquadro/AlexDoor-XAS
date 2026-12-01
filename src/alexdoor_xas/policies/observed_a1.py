@@ -46,7 +46,12 @@ class ObservedOpening:
             self.closed_normal[0] * normal[1] - self.closed_normal[1] * normal[0],
             self.closed_normal @ normal,
         )
-        if contact is None or abs(contact.time_s - now) > 1e-8:
+        if (
+            contact is None
+            or not np.isfinite(contact.time_s)
+            or abs(contact.time_s - now) > 1e-8
+            or abs(angle) <= self.setup.orientation_tolerance
+        ):
             self.hold.clear()
             self.tail.clear()
             self.separated_at = self.held_tool = None

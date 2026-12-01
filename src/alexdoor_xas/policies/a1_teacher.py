@@ -1,0 +1,157 @@
+"""Sensor-only push-door demonstrator. Its output is a measured-state joint delta."""
+
+import numpy as np
+from scipy.optimize import lsq_linear
+from scipy.spatial.transform import Rotation
+
+from alexdoor_xas.action.frames import ObjectFrame
+from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+from alexdoor_xas.perception.contracts import validate_local_contact
+from alexdoor_xas.policies.observations import observation_columns
+
+
+class SensorA1Teacher:
+    action_space = A1_JOINT_DELTA
+    chunk_size = 1
+
+    def __init__(
+        self, binding, robot_asset, chain, root_world, contact, setup, dt, planning_bounds
+    ):
+        self.binding, self.robot_asset = binding, robot_asset
+        self.lower, self.upper = map(np.asarray, planning_bounds)
+        if not (self.lower.shape == self.upper.shape == (7,) and (self.lower < self.upper).all()):
+            raise ValueError("Invalid seven-joint planning domain")
+        self.chain = chain
+        self.root = np.asarray(root_world)
+        self.contact, self.setup, self.dt = contact, setup, dt
+        self.reset()
+
+    def reset(self, seed=0):
+        self.phase = "approach"
+        self.phase_start = self.initial_normal = self.identity = None
+        self.best_angle = self.progress_time = self.park = None
+        self.pressure = 0.0
+        self.start_tool = None
+
+    def chunk_source(self, observe, **options):
+        return self.propose
+
+    def transition(self, phase, now):
+        self.phase, self.phase_start = phase, now
+
+    def propose(self, observation):
+        now = observation.time_s
+        local = observation.estimate.local
+        patch = validate_local_contact(local, now, generation=observation.generation)
+        identity = (local.generation, patch.patch_id)
+        if self.identity is not None and self.identity != identity:
+            raise ValueError("teacher_lost_selected_material")
+        self.identity = identity
+        panel = patch.world_pose
+        normal = panel.rot[:, 0]
+        if self.initial_normal is None:
+            self.initial_normal = normal.copy()
+            self.phase_start = now
+        angle = np.arctan2(
+            np.linalg.norm(np.cross(self.initial_normal, normal)), self.initial_normal @ normal
+        )
+        q = observation_columns(observation.features, self.binding)["joint_position"][:7]
+        transform, jacobian = self.chain.forward(self.chain.array(q)[None])
+        world = self.root @ transform[0].detach().cpu().numpy()
+        tool = ObjectFrame(world[:3, 3], world[:3, :3])
+        if self.start_tool is None:
+            self.start_tool = tool
+        evidence = self.contact.result
+        loaded = (
+            evidence is not None
+            and evidence.status == "contact"
+            and abs(evidence.time_s - now) < 1e-8
+        )
+        offset = -self.setup.precontact_m
+        if self.phase == "approach":
+            goal = panel.origin + normal * offset
+            if (
+                np.linalg.norm(tool.origin - goal) <= self.setup.position_tolerance
+                and Rotation.from_matrix(panel.rot @ tool.rot.T).magnitude()
+                <= self.setup.orientation_tolerance
+            ):
+                self.transition("contact", now)
+        if self.phase == "contact":
+            offset += (self.setup.precontact_m + self.setup.compression_m) * min(
+                1.0, (now - self.phase_start) / self.setup.contact_s
+            )
+            if loaded:
+                self.pressure = float((tool.origin - panel.origin) @ normal)
+                self.best_angle, self.progress_time = angle, now
+                self.transition("push", now)
+        if self.phase in ("push", "hold"):
+            if not loaded:
+                raise ValueError("teacher_lost_observed_load")
+            if self.phase == "push":
+                if angle > self.best_angle + np.deg2rad(self.setup.tie_deg):
+                    self.best_angle, self.progress_time = angle, now
+                if now - self.progress_time >= self.setup.stall_s:
+                    if angle <= self.setup.orientation_tolerance:
+                        raise ValueError("teacher_no_observed_opening")
+                    self.transition("hold", now)
+            desired = (
+                self.setup.hold_force_n if self.phase == "hold" else self.setup.contact_load_guard_n
+            )
+            self.pressure = float(
+                np.clip(
+                    self.pressure
+                    + self.dt
+                    * self.setup.normal_admittance_m_n_s
+                    * (desired - evidence.normal_force_lower_n),
+                    -self.setup.compression_m,
+                    self.setup.compression_m,
+                )
+            )
+            offset = self.pressure
+            if self.phase == "hold" and now - self.phase_start >= self.setup.hold_settle_s:
+                self.transition("release", now)
+        if self.phase == "release":
+            u = min(1.0, (now - self.phase_start) / self.setup.release_s)
+            offset = self.pressure * (1 - u) - self.setup.precontact_m * u
+            if (
+                u == 1
+                and evidence is not None
+                and evidence.status == "separated"
+                and len(evidence.finger_separation_intervals_m) == 2
+                and min(lo for lo, _ in evidence.finger_separation_intervals_m) >= 0.01
+            ):
+                self.park = q.copy()
+                self.transition("stabilize", now)
+        if self.phase == "stabilize":
+            return (self.park - q)[None]
+        # Damped differential IK uses only the calibrated URDF and measured q.
+        goal = panel.origin + normal * offset
+        orientation = panel.rot
+        if self.phase == "approach":
+            u = min(1.0, (now - self.phase_start + self.dt) / self.setup.approach_s)
+            blend = u * u * (3 - 2 * u)
+            goal = self.start_tool.origin + blend * (goal - self.start_tool.origin)
+            arc = Rotation.from_matrix(panel.rot @ self.start_tool.rot.T).as_rotvec()
+            orientation = Rotation.from_rotvec(blend * arc).as_matrix() @ self.start_tool.rot
+        error = np.r_[
+            goal - tool.origin, Rotation.from_matrix(orientation @ tool.rot.T).as_rotvec()
+        ]
+        j = jacobian[0].detach().cpu().numpy()
+        j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
+        return self.joint_step(j, q, error)[None]
+
+    def joint_step(self, jacobian, q, error):
+        # Use redundant motion to keep the arm in the measured load domain.
+        # Near a boundary, the other joints remain free to track the hand.
+        limit = self.setup.max_joint_speed * self.dt
+        lo = np.clip(self.lower - q, -limit, 0)
+        hi = np.clip(self.upper - q, 0, limit)
+        center = (self.lower + self.upper) / 2
+        preferred = np.clip(self.setup.centering_gain * self.dt * (center - q), lo, hi)
+        damping = self.setup.ik_damping
+        return lsq_linear(
+            np.vstack((jacobian, damping * np.eye(7))),
+            np.r_[error, damping * preferred],
+            bounds=(lo, hi),
+            method="bvls",
+        ).x

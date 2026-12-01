@@ -414,8 +414,11 @@ class B1Runner:
                     return self.stop(observation.reason, steps)
                 if self.observed_opening is not None:
                     contact = self.io.safety.checks.contact_monitor.result
+                    dq = observation_columns(observation.features, self.policy.binding)[
+                        "joint_velocity"
+                    ]
                     if self.observed_opening.update(
-                        observation, contact, self.io.tool_pose(), observation.features[-9:-2]
+                        observation, contact, self.io.tool_pose(), dq[:7]
                     ):
                         return self.stop("observed_task_complete", steps)
                 if isinstance(self.policy, MatchedReplay) and steps == self.policy.control_ticks:
