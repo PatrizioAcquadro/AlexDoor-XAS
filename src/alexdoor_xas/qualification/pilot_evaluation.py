@@ -16,7 +16,14 @@ class PilotEvaluation:
     """
 
     def __init__(
-        self, setup, expert_degrees, control_dt, *, native_samples=2, require_stabilization=False
+        self,
+        setup,
+        expert_degrees,
+        control_dt,
+        *,
+        native_samples=2,
+        require_stabilization=False,
+        prescribed_material=True,
     ):
         if not np.isfinite(expert_degrees) or expert_degrees <= 0:
             raise ValueError("Missing frozen matched expert reference")
@@ -24,6 +31,7 @@ class PilotEvaluation:
             raise ValueError("Invalid native physics sample count")
         self.native_samples = native_samples
         self.require_stabilization = require_stabilization
+        self.prescribed_material = prescribed_material
         self.stabilized = False
         self.release_time = None
         self.tail = deque(maxlen=round(setup.stabilization_window_s / control_dt))
@@ -73,8 +81,13 @@ class PilotEvaluation:
             loaded
             and not row["physical_violations"]
             and row["footprint_inside"]
-            and row["material_error_m"] <= self.setup.position_tolerance
-            and row["material_orientation_error_rad"] <= self.setup.orientation_tolerance
+            and (
+                not self.prescribed_material
+                or (
+                    row["material_error_m"] <= self.setup.position_tolerance
+                    and row["material_orientation_error_rad"] <= self.setup.orientation_tolerance
+                )
+            )
             and commanded
         )
         angle = float(row["opening_angle_rad"])

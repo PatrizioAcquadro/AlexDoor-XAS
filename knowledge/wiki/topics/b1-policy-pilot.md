@@ -21,3 +21,5 @@ The default four-second history has 22 recent RGB-D slots plus a static referenc
 At 60 Hz, an action specifies a seven-joint target increment. Observation history, prediction horizon and executed chunk length are independently configured. The reader validates the robot identity, preprocessing and timing contract against the saved model. Train-only statistics and source membership travel with the checkpoint. Existing recordings and selected checkpoints remain readable. [[episode-and-dataset-contracts]] · [[learned-policy-stack]]
 
 The general matched A1–A4 benchmark also requires qualified action-specific geometry. The pilot supplies a narrower executable path. Historical selection results and source limitations are in [[../experiments/policy-pilot-results]].
+
+Temporal A1 rollouts use the observed panel normal, supported contact, fingertip separation and measured settling to recognize completion. The evaluator independently scores authorized contact anywhere on the panel, sustained opening, withdrawal and stabilization. The report also retains the prescribed-material score. The historical 0/22 result used the earlier protocol.

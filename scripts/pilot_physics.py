@@ -1036,7 +1036,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
     evaluator_states = (args.output / "evaluator-control-state.jsonl").open("x")
     pending = None
     applied_evaluation_goal = None
-    evaluation = None
+    evaluation = material_evaluation = None
     if args.expert_reference is not None:
         reference = json.loads(args.expert_reference.read_text())
         if (
@@ -1045,12 +1045,19 @@ def rollout(env, args, protocol, robot, setup, inspection):
             or reference.get("criteria_unchanged") is not True
         ):
             raise ValueError("Independent reference differs from the frozen matched pilot")
+        score_options = dict(
+            native_samples=env.cfg.decimation,
+            require_stabilization=args.temporal_act or reference_mode,
+        )
+        material_evaluation = PilotEvaluation(
+            setup, reference["theta_expert_d"], io.dt, **score_options
+        )
         evaluation = PilotEvaluation(
             setup,
             reference["theta_expert_d"],
             io.dt,
-            native_samples=env.cfg.decimation,
-            require_stabilization=args.temporal_act or reference_mode,
+            prescribed_material=not args.temporal_act,
+            **score_options,
         )
 
     recording.file["commands"].attrs["kind_codes"] = json.dumps(
@@ -1134,6 +1141,8 @@ def rollout(env, args, protocol, robot, setup, inspection):
                 learned_command=bool(pending["learned"]),
                 reference_command=bool(pending["reference"]),
             )
+            if material_evaluation is not None:
+                material_evaluation.update(physical)
             independent.update(evaluation.update(physical) if evaluation is not None else physical)
         evaluator_states.write(json.dumps(json_safe(independent), allow_nan=False) + "\n")
         if pending is not None:
@@ -1304,12 +1313,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
             admission_source=motion,
         )
     if args.temporal_act:
-        # Independent terminal scoring only; no teacher action, takeover or
-        # privileged feature reaches the policy. Ordinary stabilization has
-        # already been physically commanded before this predicate can pass.
-        runner.completion_source = lambda: (
-            evaluation is not None and evaluation.result()["task_success"]
-        )
+        from alexdoor_xas.policies.observed_a1 import ObservedOpening
+
+        runner.observed_opening = ObservedOpening(setup, io.dt)
     try:
         result = runner.run(
             max_ticks=(policy.control_ticks if reference_mode else protocol["rollout_max_ticks"]),
@@ -1319,7 +1325,7 @@ def rollout(env, args, protocol, robot, setup, inspection):
         success_key = "reference_cycle_success" if reference_mode else "task_success"
         episode_passed = False if physical_result is None else physical_result[success_key]
         if args.temporal_act:
-            episode_passed &= result.reason == "evaluated_task_complete"
+            episode_passed &= result.reason == "observed_task_complete"
         phase_passed = bool(episode_passed and args.intermediate_state)
         episode_passed &= not prefix_mode
         episode_passed &= not bool(args.intermediate_state)
@@ -1402,6 +1408,9 @@ def rollout(env, args, protocol, robot, setup, inspection):
         full_task_eligible=not bool(args.intermediate_state or reference_mode or prefix_mode),
         intermediate_state=str(args.intermediate_state) if args.intermediate_state else None,
         physical_evaluation=physical_result,
+        prescribed_material_evaluation=material_evaluation.result()
+        if material_evaluation
+        else None,
         runner=asdict(result),
         family=args.family,
         action_space=policy.action_space,

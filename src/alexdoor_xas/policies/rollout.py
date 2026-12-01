@@ -284,7 +284,7 @@ class B1Runner:
         n_action_steps=None,
         pilot_inference_only=False,
         admission_source=None,
-        completion_source=None,
+        observed_opening=None,
     ):
         if observer.binding != policy.binding or io.binding != policy.binding:
             raise ValueError("Policy and observer perception bindings differ")
@@ -294,7 +294,7 @@ class B1Runner:
             raise ValueError("Inference-only pilot requires an explicit pilot binding")
         self.pilot_inference_only = pilot_inference_only
         self.admission_source = admission_source
-        self.completion_source = completion_source
+        self.observed_opening = observed_opening
         self.source_options = dict(
             temporal_ensemble=temporal_ensemble, n_action_steps=n_action_steps
         )
@@ -309,6 +309,8 @@ class B1Runner:
     def reset(self, seed=0):
         self.pending.clear()
         self.adapter.reset()
+        if self.observed_opening is not None:
+            self.observed_opening.reset()
         self.observer.reset()
         self.policy.reset(seed)
         self.source = self.policy.chunk_source(lambda obs: obs.features, **self.source_options)
@@ -410,11 +412,12 @@ class B1Runner:
                     require_features(observation, self.policy.binding)
                 elif not observation.valid:
                     return self.stop(observation.reason, steps)
-                # Evaluation may end a completed task AFTER actual dispatch,
-                # observation and safety checks. It supplies no action or policy
-                # feature and is distinct from a model-predicted end token.
-                if self.completion_source is not None and self.completion_source():
-                    return self.stop("evaluated_task_complete", steps)
+                if self.observed_opening is not None:
+                    contact = self.io.safety.checks.contact_monitor.result
+                    if self.observed_opening.update(
+                        observation, contact, self.io.tool_pose(), observation.features[-9:-2]
+                    ):
+                        return self.stop("observed_task_complete", steps)
                 if isinstance(self.policy, MatchedReplay) and steps == self.policy.control_ticks:
                     return self.stop("replay_complete", steps)
                 if self.adapter.done:

@@ -195,3 +195,16 @@ def test_uncommanded_quiet_tail_cannot_supply_ordinary_stabilization(reference):
     assert result["released"]
     assert not result["stabilized"]
     assert not result["task_success"] and not result["reference_cycle_success"]
+
+
+def test_safe_push_at_alternate_material_location_has_separate_functional_score():
+    functional = PilotEvaluation(ProbeSetup(), 50, 1 / 60, prescribed_material=False)
+    historical = PilotEvaluation(ProbeSetup(), 50, 1 / 60)
+    for tick in range(1, 211):
+        sample = row(tick / 60, material_error_m=0.07)
+        for score in (functional, historical):
+            score.update(sample)
+    for score in (functional, historical):
+        release(score)
+    assert functional.result()["task_success"]
+    assert not historical.result()["task_success"]

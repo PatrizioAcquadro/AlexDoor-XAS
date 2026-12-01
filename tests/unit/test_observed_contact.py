@@ -1078,3 +1078,38 @@ def test_complete_volume_pays_contact_projection_before_monitor(reserve_factor, 
         monitor().update(now, current, tool, load, receipt).reason
         == "material_motion_support_exhausted"
     )
+
+
+@pytest.mark.parametrize("retreat,expected", [(0.02, True), (0.0, False)])
+def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(retreat, expected):
+    from types import SimpleNamespace
+
+    from scipy.spatial.transform import Rotation
+
+    from alexdoor_xas.action.frames import ObjectFrame
+    from alexdoor_xas.perception.contact import ContactEvidence
+    from alexdoor_xas.perception.contracts import LocalContactSelection, LocalMaterialState
+    from alexdoor_xas.policies.observed_a1 import ObservedOpening
+    from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
+    from perception_helpers import supported_patch
+
+    progress = ObservedOpening(ProbeSetup(), 1 / 60)
+    select = LocalContactSelection("chosen", "p", 0, "policy")
+    for tick in range(351):
+        now = tick / 60
+        rot = Rotation.from_euler("z", min(tick / 30, 1) * 0.8).as_matrix()
+        pose = ObjectFrame(np.zeros(3), rot)
+        patch = replace(supported_patch("p", now), world_pose=pose)
+        local = LocalMaterialState(0, "p", (patch,), select)
+        obs = SimpleNamespace(time_s=now, estimate=SimpleNamespace(local=local), generation=0)
+        released = tick > 220
+        status = "separated" if released else "contact"
+        gap = 0.025 if released else 0
+        evidence = ContactEvidence(status, "", now, ((gap, gap), (gap, gap)))
+        tool = ObjectFrame(-rot[:, 0] * retreat if released else np.zeros(3), rot)
+        done = progress.update(obs, evidence, tool, np.zeros(7))
+        if tick < 341:
+            assert not done
+    assert done is expected
+    progress.reset()
+    assert not progress.held and not progress.withdrawing
