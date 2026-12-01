@@ -56,6 +56,14 @@ def test_synchronous_rollout_keeps_capture_feedback_and_delivered_target_clocks(
         np.testing.assert_array_equal(streams["target"]["acquired"], [0, 1 / 60])
         np.testing.assert_array_equal(streams["target"]["values"][0], np.arange(7, 0, -1))
         np.testing.assert_array_equal(generation, [2, 2, 2])
+        f["metadata"].attrs["episode"] = json.dumps(
+            dict(meta, purpose="sensor_only_a1_demonstration")
+        )
+        f["captures/frame"] = [31, 32, 33]
+        sensor, *_ = raw_streams(f, TemporalConfig())
+        np.testing.assert_array_equal(sensor["images"]["source_index"], [31])
+        np.testing.assert_array_equal(sensor["images"]["acquired"], [0])
+        f["metadata"].attrs["episode"] = json.dumps(meta)
         del f["metadata"].attrs["feedback_contract"]
         missing, _, _, _ = raw_streams(f, TemporalConfig())
         assert len(missing["tau"]["acquired"]) == 0

@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 TEMPORAL_RECIPE = "rgbd-finite-history-v1"
+NATIVE_IMAGE_PERIOD_S = 0.1
 FIELDS = ("q", "dq", "tau", "target")
 WIDTHS = (9, 9, 7, 7)
 

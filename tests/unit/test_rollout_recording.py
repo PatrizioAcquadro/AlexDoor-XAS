@@ -55,7 +55,7 @@ def writer(path, image_compression=None):
 def test_lossless_input_joins_and_complete_failure(tmp_path, image_compression):
     path = tmp_path / "failure.hdf5"
     log = writer(path, image_compression)
-    for tick in range(9):
+    for tick in range(13):
         # Tick 7 represents an extra frame actually consumed by a producer.
         recent = 7 if tick >= 7 else (6 if tick >= 6 else 0)
         log.observe(sensor(tick), observation(tick, recent), dict(actual_tool=np.zeros(3)))
@@ -71,19 +71,19 @@ def test_lossless_input_joins_and_complete_failure(tmp_path, image_compression):
                     dict(time_s=2 * tick / 120, force_n=0.1),
                 ],
             )
-    log.finish(dict(passed=False, termination="contact_lost", learned_commands=8))
+    log.finish(dict(passed=False, termination="contact_lost", learned_commands=12))
     log.close()
     with h5py.File(path) as h5:
         assert h5.attrs["complete"]
         assert not json.loads(h5["metadata"].attrs["outcome"])["passed"]
-        assert len(h5["control/time_s"]) == 9
-        assert len(h5["commands/time_s"]) == 8
-        assert len(h5["physics_feedback/time_s"]) == len(h5["evaluator/time_s"]) == 16
-        np.testing.assert_array_equal(h5["captures/frame"][:], [1, 7, 8])
+        assert len(h5["control/time_s"]) == 13
+        assert len(h5["commands/time_s"]) == 12
+        assert len(h5["physics_feedback/time_s"]) == len(h5["evaluator/time_s"]) == 24
+        np.testing.assert_array_equal(h5["captures/frame"][:], [1, 7, 8, 13])
         np.testing.assert_array_equal(h5["control/image_indices"][5], [0, 0, 0, 0])
         np.testing.assert_array_equal(h5["control/image_indices"][6], [1, 0, 0, 1])
         np.testing.assert_array_equal(h5["control/image_indices"][8], [2, 0, 1, 2])
-        for row, tick in enumerate((0, 6, 7)):
+        for row, tick in enumerate((0, 6, 7, 12)):
             for key in ("rgb", "depth_m", "valid_depth"):
                 np.testing.assert_array_equal(
                     h5[f"captures/{key}"][row].view(np.uint8), sensor(tick)[key].view(np.uint8)

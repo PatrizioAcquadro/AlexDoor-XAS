@@ -17,6 +17,7 @@ import torch.nn.functional as F
 
 from alexdoor_xas.assets.purdue import ARM_JOINTS
 from alexdoor_xas.policies.temporal import (
+    NATIVE_IMAGE_PERIOD_S,
     CausalObservationBuilder,
     gather,
     verified_feedback,
@@ -166,6 +167,23 @@ def raw_streams(file, config, *, device="cuda:0", image_rows=None, legacy_synchr
             else gen[np.searchsorted(times, image_times)]
         )
         image_available = image_times.copy()
+    sensor_teacher = (
+        synchronous_rollout and metadata.get("purpose") == "sensor_only_a1_demonstration"
+    )
+    if image_rows is None and sensor_teacher:
+        # Keep additional perception captures in the recording. ACT samples its
+        # own clock from reset and can only learn from frames available online.
+        periodic = []
+        previous = -np.inf
+        for t in times:
+            if t - previous >= NATIVE_IMAGE_PERIOD_S - 1e-9:
+                periodic.append(t)
+                previous = t
+        image_rows = np.searchsorted(image_times, np.asarray(periodic) - 1e-9)
+        if np.any(image_rows == len(image_times)) or not np.allclose(
+            image_times[image_rows], periodic, atol=1e-9, rtol=0
+        ):
+            raise ValueError("Recording missing temporal ACT camera tick")
     if image_rows is None and (native or synchronous_rollout):
         image_rows = np.arange(len(image_times), dtype="i8")
     if image_rows is None:
@@ -186,7 +204,7 @@ def raw_streams(file, config, *, device="cuda:0", image_rows=None, legacy_synchr
             frames,
             available=image_available[image_rows],
             generation=image_gen[image_rows],
-            source_index=image_rows,
+            source_index=image["frame"][:][image_rows] if sensor_teacher else image_rows,
         ),
         q=_stream(times, state["joint_position"], available=available, generation=gen),
         dq=_stream(times, state["joint_velocity"], available=available, generation=gen),

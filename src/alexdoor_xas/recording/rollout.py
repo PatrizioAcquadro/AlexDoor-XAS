@@ -164,12 +164,8 @@ class RolloutWriter:
         used = support is not None and support.recent.frame == frame
         if used and support.recent.acquired_s != t:
             raise ValueError("invalid_rollout_feature_clock")
-        if (
-            self.last_capture_s is None
-            or t - self.last_capture_s >= self.period - 1e-9
-            or used
-            and frame not in self.captures
-        ):
+        periodic = self.last_capture_s is None or t - self.last_capture_s >= self.period - 1e-9
+        if periodic or used and frame not in self.captures:
             raw = {key: numpy(value) for key, value in sensor.items()}
             raw.update(time_s=np.float64(t), frame=np.int64(frame))
             rgb, depth, valid = (np.asarray(raw[k]) for k in ("rgb", "depth_m", "valid_depth"))
@@ -184,7 +180,8 @@ class RolloutWriter:
                 raise ValueError("unaligned_rollout_rgbd")
             self.append("captures", raw)
             self.captures[frame] = len(self.captures)
-            self.last_capture_s = t
+            if periodic:
+                self.last_capture_s = t
         indices = [-1] * 4
         acquired = available = np.full(2, np.nan, dtype=np.float64)
         if support is not None:

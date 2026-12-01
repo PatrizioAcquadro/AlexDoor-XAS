@@ -3,6 +3,7 @@
 import numpy as np
 
 from alexdoor_xas.dataset.temporal import preprocess_rgbd
+from alexdoor_xas.policies.temporal import NATIVE_IMAGE_PERIOD_S
 from alexdoor_xas.recording.b1_runtime import array
 
 
@@ -58,7 +59,7 @@ class NativeTemporalEvents:
             for field, key in (("q", "joint_position"), ("dq", "joint_velocity")):
                 events.append(dict(field=field, acquired=t, available=t, values=array(sensor[key])))
             self.last_state = t
-        if t - self.last_capture >= 0.1 - 1e-9:
+        if t - self.last_capture >= NATIVE_IMAGE_PERIOD_S - 1e-9:
             values = preprocess_rgbd(
                 sensor["rgb"],
                 sensor["depth_m"],
