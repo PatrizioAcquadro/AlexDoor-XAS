@@ -102,6 +102,7 @@ class PanelCandidate:
     local_constraint: SurfacePose | None = None
     local_constraint_reason: str = "local_surface_not_processed"
     local_certificate: LocalSurfaceCertificate | None = None
+    current_alternative: LocalSurfaceCertificate | None = None
     local_surface: object | None = None
     material_cover: object | None = None
     normal_observations: tuple[tuple[tuple[float, float, float], float, FieldSupport], ...] = ()
@@ -505,6 +506,7 @@ class PanelTracking:
         self.selection = selection
         for candidate in self.candidates:
             candidate.normal_observations = ()
+            candidate.current_alternative = None
 
     def surface_registration_bound(self, candidate, captured, obj, current_surfaces):
         """Bound the unchanged native pose using measured orientation and pairs.
@@ -728,6 +730,7 @@ class PanelTracking:
         )
         for candidate, raw in zip(self.candidates, result["objects"], strict=True):
             previous = getattr(candidate, "local_certificate", None)
+            candidate.current_alternative = None
             candidate.local_constraint = candidate.local_certificate = None
             normal_points = None
             try:
@@ -840,6 +843,7 @@ class PanelTracking:
             return self._constrain_from_components(captured, result)
         for candidate, raw in zip(self.candidates, result["objects"], strict=True):
             previous = candidate.local_certificate
+            candidate.current_alternative = None
             pending_normal = None
             fit = dict(alignment_input_points=0, component_root_points=[], measured_edges=[])
             candidate.local_constraint = candidate.local_certificate = None
@@ -944,6 +948,17 @@ class PanelTracking:
     def publish_normal_support(self, captured_s, available_s):
         """Use the final provider publication clock, retaining older clocks verbatim."""
         for candidate in self.candidates:
+            for field in ("local_certificate", "current_alternative"):
+                certificate = getattr(candidate, field, None)
+                if certificate is not None and certificate.support.acquired_s == captured_s:
+                    setattr(
+                        candidate,
+                        field,
+                        replace(
+                            certificate,
+                            support=replace(certificate.support, available_s=available_s),
+                        ),
+                    )
             history = candidate.normal_observations
             if history and history[-1][2].acquired_s == captured_s:
                 normal, radius, support = history[-1]
@@ -1027,6 +1042,7 @@ class PanelTracking:
             self.selection,
         )
         candidate.local_certificate = current
+        candidate.current_alternative = None
         retained, reason = False, "no_previous_certificate"
         if previous is not None:
             reason = "current_certificate_preferred"
@@ -1063,6 +1079,7 @@ class PanelTracking:
                 ):
                     candidate.local_constraint = previous.constraint
                     candidate.local_certificate = previous
+                    candidate.current_alternative = current
                     retained, reason = True, "bounded_previous_certificate"
             except ValueError as error:
                 reason = str(error)
@@ -1304,6 +1321,20 @@ class PanelTracking:
                 if constraint is None:
                     constraint_reason = candidate.local_constraint_reason
                 else:
+                    # A more precise older pose may expire between camera frames.
+                    # The current measurement retains its own clock, camera and bounds.
+                    preferred = candidate.local_certificate
+                    alternative = candidate.current_alternative
+                    if (
+                        preferred is not None
+                        and alternative is not None
+                        and now - preferred.support.supported_s
+                        > MAX_DYNAMIC_AGE_S + TIME_ROUNDOFF_S
+                    ):
+                        constraint = alternative.constraint
+                        candidate = replace(
+                            candidate, local_constraint=constraint, local_certificate=alternative
+                        )
                     candidate = self._constrained_candidate(candidate, constraint)
             fresh = (
                 not constraint_reason

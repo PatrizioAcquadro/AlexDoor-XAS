@@ -59,8 +59,18 @@ def test_retention_keeps_actual_camera_clock_and_all_aging_with_native_pose_unch
         sample["time_s"] * 0.15
     )
     assert patch.pose_support.position_bound_m > old.pose_support.position_bound_m
-    # The finite horizon remains an independent consumer refusal.
-    expired = tracker.local_state(MAX_DYNAMIC_AGE_S + 0.001).patches[0]
+    # After the older pose expires, the independently measured new pose carries
+    # its own camera, larger bound, and original clock until it too expires.
+    now = MAX_DYNAMIC_AGE_S + 0.001
+    fallback = tracker.local_state(now).patches[0]
+    assert fallback.pose_support.supported_s == sample["time_s"]
+    assert fallback.pose_support.position_bound_m >= 0.2
+    assert fallback.pose_temporal_position_m == pytest.approx((now - sample["time_s"]) * 0.1)
+    assert tracker.local_state(MAX_DYNAMIC_AGE_S).patches[0].pose_support.supported_s == 0
+    tracker.publish_normal_support(sample["time_s"], now + 0.001)
+    assert tracker.local_state(now).patches[0].pose_support is None
+    assert tracker.local_state(now + 0.001).patches[0].pose_support.available_s == now + 0.001
+    expired = tracker.local_state(MAX_DYNAMIC_AGE_S + sample["time_s"] + 0.001).patches[0]
     assert expired.pose_support is None and expired.world_pose is None
 
 

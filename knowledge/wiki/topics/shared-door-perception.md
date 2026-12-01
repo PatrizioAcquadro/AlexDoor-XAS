@@ -384,7 +384,7 @@ Visual-reference visibility and selected-contact freshness remain distinct.
 and conservative position/rotation bounds. Missing bounds remain missing. Static
 support has no age-only expiry; dynamic support expires within 150 ms, with only
 1 ns clock roundoff. Prediction or a copied timestamp cannot refresh observations.
-Reset generations prevent cross-episode reuse. `select_contact` ranks only
+When an older, tighter panel estimate wins the comparison, the tracker also keeps the independently validated current measurement. At the older estimate’s expiry, it can use the current estimate with its own camera pose, publication time and uncertainty. Both measurements expire on their original clocks. Reset generations prevent cross-episode reuse. `select_contact` ranks only
 producer-verified reachable proposals; it does not invent reachability or silently
 switch the action source's selected material point.
 
