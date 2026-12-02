@@ -176,6 +176,24 @@ def test_observed_goal_removes_push_drive_and_reacquires_after_closure(ramp_s):
         teacher.opening_drive(4.0 + teacher.setup.stall_s, np.deg2rad(43.0))
 
 
+def test_observed_pace_tracks_panel_rotation_and_keeps_the_actual_hold_goal():
+    teacher = teacher_fixture(hold_goal_deg=45, push_pace_deg_s=0.5)
+    teacher.transition("push", 10.0)
+    teacher.best_angle, teacher.progress_time = 0.0, 10.0
+    assert teacher.opening_drive(10, 0) == 1
+    assert teacher.opening_drive(11, np.deg2rad(0.75)) == pytest.approx(0.5)
+    assert teacher.opening_drive(12, np.deg2rad(3)) == 0
+    assert teacher.opening_drive(15, np.deg2rad(3)) == 0
+    assert teacher.phase == "push"
+    assert teacher.opening_drive(16, np.deg2rad(3)) == 1
+    assert teacher.opening_drive(100, np.deg2rad(45)) == 0
+    assert teacher.phase == "hold"
+    assert teacher.opening_drive(101, np.deg2rad(43)) == 1
+    assert teacher.push_origin_angle == pytest.approx(np.deg2rad(43))
+    with pytest.raises(ValueError, match="positive rate"):
+        teacher_fixture(hold_goal_deg=45, push_pace_deg_s=0)
+
+
 def test_stall_within_observed_resolution_can_hold_and_legacy_stall_still_works():
     for options, angle in (({"hold_goal_deg": 45.0}, 44.8), ({}, 30.0)):
         teacher = teacher_fixture(**options)

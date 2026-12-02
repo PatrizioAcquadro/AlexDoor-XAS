@@ -35,6 +35,7 @@ class SensorA1Teacher:
         follow_normal=False,
         hold_goal_deg=None,
         hold_ramp_s=0.0,
+        push_pace_deg_s=None,
         limit_pressure_rate=False,
         transport_surface_motion=False,
         settling_force_n=None,
@@ -62,6 +63,11 @@ class SensorA1Teacher:
             raise ValueError("Invalid observed opening ramp duration")
         self.hold_goal = None if hold_goal_deg is None else np.deg2rad(hold_goal_deg)
         self.hold_ramp_s = hold_ramp_s
+        if push_pace_deg_s is not None and (
+            self.hold_goal is None or not np.isfinite(push_pace_deg_s) or push_pace_deg_s <= 0
+        ):
+            raise ValueError("Observed push pacing requires a positive rate and an opening goal")
+        self.push_pace = None if push_pace_deg_s is None else np.deg2rad(push_pace_deg_s)
         self.limit_pressure_rate = limit_pressure_rate
         self.transport_surface_motion = transport_surface_motion
         if settling_force_n is not None and not (
@@ -92,6 +98,7 @@ class SensorA1Teacher:
         self.phase = "approach"
         self.phase_start = self.initial_normal = self.identity = None
         self.best_angle = self.progress_time = self.park = None
+        self.push_origin_angle = None
         self.pressure = 0.0
         self.contact_tangent = np.zeros(3)
         self.contact_rotation = np.eye(3)
@@ -106,6 +113,8 @@ class SensorA1Teacher:
 
     def transition(self, phase, now):
         self.phase, self.phase_start = phase, now
+        if phase == "push":
+            self.push_origin_angle = None
 
     def propose(self, observation):
         now = observation.time_s
@@ -283,7 +292,18 @@ class SensorA1Teacher:
             self.transition("push", now)
         if angle > self.best_angle + tolerance:
             self.best_angle, self.progress_time = angle, now
-        stalled = now - self.progress_time >= self.setup.stall_s
+        pace_drive = 1.0
+        stall_s = self.setup.stall_s
+        if self.push_pace is not None:
+            if self.push_origin_angle is None:
+                self.push_origin_angle = angle
+            paced_angle = self.push_origin_angle + self.push_pace * (now - self.phase_start)
+            pace_drive = float(np.clip(1 + (paced_angle - angle) / tolerance, 0, 1))
+            # Coasting ahead of the requested opening is intentional.
+            if pace_drive == 0:
+                self.progress_time = now
+            stall_s = max(stall_s, tolerance / self.push_pace + self.dt)
+        stalled = now - self.progress_time >= stall_s
         if self.hold_goal is None:
             if not stalled:
                 return 1.0
@@ -293,7 +313,7 @@ class SensorA1Teacher:
             remaining = self.hold_goal - angle
             if remaining > 0 and not stalled:
                 band = self.setup.angular_speed * self.hold_ramp_s
-                return min(1.0, remaining / band) if band else 1.0
+                return min(pace_drive, remaining / band) if band else pace_drive
             if remaining > tolerance:
                 raise ValueError("teacher_stalled_before_observed_opening_goal")
         self.transition("hold", now)

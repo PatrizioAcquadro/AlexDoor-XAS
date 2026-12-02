@@ -1019,6 +1019,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             follow_normal=teacher_recipe.get("follow_loaded_normal", False),
             hold_goal_deg=teacher_recipe.get("observed_hold_goal_deg"),
             hold_ramp_s=teacher_recipe.get("observed_hold_ramp_s", 0.0),
+            push_pace_deg_s=teacher_recipe.get("observed_push_pace_deg_s"),
             limit_pressure_rate=teacher_recipe.get("limit_loaded_pressure_rate", False),
             transport_surface_motion=teacher_recipe.get("transport_loaded_surface_motion", False),
             settling_force_n=teacher_recipe.get("estimated_settling_force_n"),
