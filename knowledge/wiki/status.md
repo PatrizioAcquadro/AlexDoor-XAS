@@ -5,7 +5,7 @@ AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The
 | Question | Measured outcome |
 |---|---|
 | Can the observed teacher complete whole cycles with variation? | **17/36 training conditions qualified** across four doors. D1 achieved 8/9 and D2 9/9. D3 and D4 each remain at 0/9. [[experiments/observed-cycle-collection]] |
-| Can a sensor-driven A1 demonstrator supply complete training episodes? | **0/113 completed teacher reports qualified**, including 94 independently scored. The five latest D2 trials lost observed contact during push. A torque-window review recovered provable compression at six of ten recorded stop points. Five new trials test the corrected observation, three with pressure control based on the mean measured load. [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
+| Can a sensor-driven A1 demonstrator supply complete training episodes? | **0/119 completed teacher reports qualified**, including 100 independently scored. A D2 trial reached 45.06°, met the hold requirement and began withdrawing. Torque estimation stopped at the first withdrawal command with only 0.18 mm of hand clearance. Six new ordinary starts test a smoother release in dim and bright light. [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
 | Can a learned controller finish the task? | The audited temporal ACT-A1 campaign achieved **0/22 full learned completions**, including 0/2 normal starts at the selected 61k checkpoint. [[experiments/policy-pilot-results]] |
 | Did guarded D4 Steel execution stop safely? | The second nominal stopped during push when load estimation lost measured planar support. Its safety stop passed. The task and demonstration both failed. [[experiments/observed-cycle-collection]] |
 
