@@ -39,8 +39,11 @@ class ContactMonitorConfig:
     robot_fk_position_bound_m: float | None = None
     robot_fk_rotation_bound_rad: float | None = None
     pause_aware_seek: bool = False
+    unilateral_normal_force: bool = False
 
     def __post_init__(self):
+        if not isinstance(self.unilateral_normal_force, bool):
+            raise ValueError("Expected a boolean unilateral normal-force selection")
         if not isinstance(self.pause_aware_seek, bool) or (
             self.pause_aware_seek and self.robot_fk_position_bound_m is None
         ):
@@ -322,9 +325,11 @@ class ObservedContactMonitor:
         start = end - self.config.force_window_s
         while self.force_samples and self.force_samples[0][1] <= start:
             self.force_samples.popleft()
-        return self.mean_normal_force(end, self.config.force_window_s)
+        return self.mean_normal_force(
+            end, self.config.force_window_s, compressive=self.config.unilateral_normal_force
+        )
 
-    def mean_normal_force(self, end, duration):
+    def mean_normal_force(self, end, duration, *, compressive=False):
         """Time-weighted lower bound from verified torque samples through end."""
         start = end - duration
         if (
@@ -337,8 +342,15 @@ class ObservedContactMonitor:
             return None
         # Explicit covered physics intervals; do not interpolate across missing
         # measurements or turn duplicate before/after checks into extra evidence.
+        # A unilateral fingertip can exert zero compression during an interval.
+        # A negative lower bound cannot cancel compression proved in another.
         return float(
-            sum((b - max(a, start)) * v for a, b, v in self.force_samples if b > start) / duration
+            sum(
+                (b - max(a, start)) * (max(0.0, v) if compressive else v)
+                for a, b, v in self.force_samples
+                if b > start
+            )
+            / duration
         )
 
     def update(self, now, estimate, tool, load, admission):

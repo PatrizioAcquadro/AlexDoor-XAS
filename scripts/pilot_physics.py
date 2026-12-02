@@ -1041,6 +1041,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             hold_ramp_s=hold_ramp_s,
             push_pace_deg_s=teacher_recipe.get("observed_push_pace_deg_s"),
             limit_pressure_rate=teacher_recipe.get("limit_loaded_pressure_rate", False),
+            windowed_pressure_feedback=teacher_recipe.get("windowed_pressure_feedback", False),
             transport_surface_motion=teacher_recipe.get("transport_loaded_surface_motion", False),
             settling_force_n=teacher_recipe.get("estimated_settling_force_n"),
             use_settling_admittance=teacher_recipe.get("use_settling_admittance", False),

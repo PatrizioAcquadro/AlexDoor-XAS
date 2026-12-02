@@ -41,6 +41,21 @@ def test_settling_servo_blends_current_torque_estimate_only_after_full_push():
         teacher.pressure_error(1.0, 0.0, evidence)
 
 
+def test_windowed_servo_uses_current_torque_estimates_and_discards_a_clock_gap():
+    teacher = teacher_fixture(windowed_pressure_feedback=True, settling_force_n=0.05)
+    dt = teacher.dt
+    for k, value in enumerate([1, 0, 0, 0, 0, 0, 0]):
+        t = k * dt
+        observation = SimpleNamespace(time_s=t, interval_normal_estimate_n=value)
+        result = teacher.pressure_error(t, 0, observation)
+        assert result == pytest.approx(0.05 - (1 / (k + 1) if k < 6 else 0))
+        assert teacher.pressure_error(t, 0, observation) == result
+    observation = SimpleNamespace(time_s=1, interval_normal_estimate_n=0.01)
+    assert teacher.pressure_error(1, 0, observation) == pytest.approx(0.04)
+    with pytest.raises(ValueError, match="current_pressure"):
+        teacher.pressure_error(1 + dt, 0, observation)
+
+
 @pytest.mark.parametrize("force_error", [-0.5, 0, 0.5])
 def test_settling_admittance_preserves_full_push_and_transports_the_loaded_hand(force_error):
     options = dict(

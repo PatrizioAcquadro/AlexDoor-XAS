@@ -43,6 +43,7 @@ class SensorA1Teacher:
         hold_ramp_s=0.0,
         push_pace_deg_s=None,
         limit_pressure_rate=False,
+        windowed_pressure_feedback=False,
         transport_surface_motion=False,
         settling_force_n=None,
         use_settling_admittance=False,
@@ -86,6 +87,7 @@ class SensorA1Teacher:
         if self.push_pace is not None:
             self.push_speed_floor *= min(1.0, self.push_pace / setup.angular_speed)
         self.limit_pressure_rate = limit_pressure_rate
+        self.windowed_pressure_feedback = windowed_pressure_feedback
         self.transport_surface_motion = transport_surface_motion
         if settling_force_n is not None and not (
             setup.loaded_force_n < settling_force_n <= setup.contact_load_guard_n
@@ -117,6 +119,7 @@ class SensorA1Teacher:
         self.best_angle = self.progress_time = self.park = None
         self.push_origin_angle = None
         self.pressure = 0.0
+        self.pressure_readings = deque()
         self.contact_tangent = np.zeros(3)
         self.contact_rotation = np.eye(3)
         self.loaded_frame = None
@@ -346,6 +349,14 @@ class SensorA1Teacher:
         return float(np.clip((self.hold_goal - angle) / band, 0, 1)) if band else 1.0
 
     def pressure_error(self, now, drive, evidence):
+        if self.windowed_pressure_feedback:
+            push = self.setup.push_force_n or self.setup.contact_load_guard_n
+            hold = (
+                self.settling_force_n
+                if self.settling_force_n is not None
+                else self.setup.hold_force_n
+            )
+            return hold + drive * (push - hold) - self.observed_mean_pressure(now, evidence)
         lower = self.contact.mean_normal_force(now, self.dt)
         if lower is None:
             raise ValueError("teacher_missing_current_pressure")
@@ -360,6 +371,27 @@ class SensorA1Teacher:
         # Blend from the supported push to regulation of the actual requested
         # light preload. Contact confirmation still uses its conservative bound.
         return drive * (push_force - lower) + (1 - drive) * (self.settling_force_n - estimate)
+
+    def observed_mean_pressure(self, now, evidence):
+        estimate = evidence.interval_normal_estimate_n
+        if (
+            estimate is None
+            or not np.isfinite([now, evidence.time_s, estimate]).all()
+            or abs(evidence.time_s - now) > 1e-9
+        ):
+            raise ValueError("teacher_missing_current_pressure_estimate")
+        history = self.pressure_readings
+        if history and now == history[-1][0]:
+            if estimate != history[-1][1]:
+                raise ValueError("different_pressure_at_same_time")
+        else:
+            if history and abs(now - history[-1][0] - self.dt) > 1e-9:
+                history.clear()
+            history.append((now, estimate))
+        start = max(now - self.contact.config.force_window_s, history[0][0] - self.dt)
+        while len(history) > 1 and history[0][0] <= start:
+            history.popleft()
+        return sum((t - max(t - self.dt, start)) * v for t, v in history) / (now - start)
 
     def stable_hold(self, now, angle):
         if self.retained_opening_hold and self.hold_angles:

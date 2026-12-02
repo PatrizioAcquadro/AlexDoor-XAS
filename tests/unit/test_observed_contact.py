@@ -1149,3 +1149,23 @@ def test_servo_pressure_uses_only_latest_covered_interval():
     assert m.mean_normal_force(0.1, 1 / 60) == 0
     assert m.mean_normal_force(0.1 + 1 / 60, 1 / 60) is None
     assert m.mean_normal_force(0.1, 0.2) is None
+
+
+def test_unilateral_contact_window_preserves_proved_compression_and_refuses_unloaded_motion():
+    m = monitor()
+    m.config = replace(m.config, unilateral_normal_force=True, force_on_n=0.03, force_off_n=0.02)
+    establish(m)
+    for tick in range(1, 8):
+        args = list(inputs(1.2 + tick / 60, force=0.1))
+        t = args[0]
+        bounds = (-0.09, -0.09, -0.09, 0.12)
+        samples = tuple((t - (4 - i) / 240, t - (3 - i) / 240, v) for i, v in enumerate(bounds))
+        args[3] = replace(args[3], normal_samples=samples)
+        evidence = m.update(*args)
+        assert evidence.status == "contact"
+    assert evidence.normal_force_lower_n == pytest.approx(0.03)
+    assert m.mean_normal_force(t, 0.1) < 0
+    for tick in range(8, 16):
+        evidence = m.update(*inputs(1.2 + tick / 60, force=0))
+    assert evidence.status == "lost"
+    assert evidence.reason == "contact_load_lost_or_uncertain"
