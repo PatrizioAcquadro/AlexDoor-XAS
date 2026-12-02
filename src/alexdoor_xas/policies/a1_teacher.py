@@ -49,6 +49,8 @@ class SensorA1Teacher:
         use_settling_admittance=False,
         match_settling_normal=False,
         match_push_normal=False,
+        anchored_release=False,
+        delivered_arm_target=None,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -105,6 +107,10 @@ class SensorA1Teacher:
             raise ValueError("Matching settling travel requires an observed opening goal")
         self.match_settling_normal = match_settling_normal
         self.match_push_normal = match_push_normal
+        if anchored_release and not callable(delivered_arm_target):
+            raise ValueError("Anchored release requires acknowledged arm targets")
+        self.anchored_release = anchored_release
+        self.delivered_arm_target = delivered_arm_target
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -124,6 +130,7 @@ class SensorA1Teacher:
         self.contact_rotation = np.eye(3)
         self.loaded_frame = None
         self.start_tool = None
+        self.release_anchor = self.release_normal = self.release_preload = None
         self.approach_error = np.inf
         self.approach_progress_time = None
         self.hold_angles = deque()
@@ -221,10 +228,15 @@ class SensorA1Teacher:
             offset = self.pressure
             settling = self.phase == "hold" or (self.hold_entry is not None and pressure_drive < 1)
             if settling and self.stable_hold(now, angle) and self.phase == "hold":
+                if self.anchored_release:
+                    self.release_anchor = ObjectFrame(delivered.origin.copy(), delivered.rot.copy())
+                    self.release_normal = normal.copy()
+                    self.release_preload = float(np.clip(elastic, 0.0, self.setup.compression_m))
                 self.transition("release", now)
         if self.phase == "release":
             u = min(1.0, (now - self.phase_start) / self.setup.release_s)
-            offset = self.pressure * (1 - u) - self.setup.precontact_m * u
+            if not self.anchored_release:
+                offset = self.pressure * (1 - u) - self.setup.precontact_m * u
             if (
                 u == 1
                 and evidence is not None
@@ -232,13 +244,16 @@ class SensorA1Teacher:
                 and len(evidence.finger_separation_intervals_m) == 2
                 and min(lo for lo, _ in evidence.finger_separation_intervals_m) >= 0.01
             ):
-                self.park = q.copy()
+                self.park = self.delivered_arm_target() if self.anchored_release else q.copy()
                 self.transition("stabilize", now)
         if self.phase == "stabilize":
             return (self.park - q)[None]
         # Damped differential IK uses only the calibrated URDF and measured q.
-        goal = panel.origin + panel.rot @ self.contact_tangent + normal * offset
-        orientation = self.wrist_orientation(panel.rot)
+        if self.phase == "release" and self.anchored_release:
+            goal, orientation = self.anchored_withdrawal(now - self.phase_start + self.dt)
+        else:
+            goal = panel.origin + panel.rot @ self.contact_tangent + normal * offset
+            orientation = self.wrist_orientation(panel.rot)
         if self.phase in ("push", "hold"):
             bound = patch.pose_support.position_bound_m if self.resolve_tangent else 0.0
             goal, orientation = self.loaded_pose(delivered, goal, orientation, normal, bound)
@@ -270,6 +285,17 @@ class SensorA1Teacher:
             low, high = self.step_bounds(q)
             step = self.correct_normal_step(step, low, high, axis, residual)
         return step[None]
+
+    def anchored_withdrawal(self, elapsed):
+        """Remove elastic preload and withdraw along the normal observed at handoff."""
+
+        def blend(duration):
+            u = np.clip(elapsed / duration, 0.0, 1.0)
+            return u * u * (3 - 2 * u)
+
+        travel = self.release_preload * blend(self.contact.config.force_window_s)
+        travel += self.setup.precontact_m * blend(self.setup.release_s)
+        return self.release_anchor.origin - travel * self.release_normal, self.release_anchor.rot
 
     def wrist_orientation(self, panel_rotation):
         if not self.follow_normal or self.loaded_frame is None:

@@ -296,6 +296,30 @@ def test_loaded_rgbd_updates_retain_pressure_and_spread_tangential_corrections()
     np.testing.assert_allclose(rot, orientation, atol=1e-8)
 
 
+@pytest.mark.parametrize("preload", [0.0, 0.0015, 0.003])
+def test_anchored_release_unloads_once_and_finishes_straight_with_the_same_wrist(preload):
+    teacher = teacher_fixture(anchored_release=True, delivered_arm_target=lambda: np.zeros(7))
+    rotation = Rotation.from_euler("zyx", [0.8, -0.02, 0.1]).as_matrix()
+    origin = np.array([0.2, 0.23, 1.09])
+    axis = np.array([np.cos(0.79), np.sin(0.79), 0])
+    teacher.release_anchor = ObjectFrame(origin.copy(), rotation.copy())
+    teacher.release_normal = axis
+    teacher.release_preload = preload
+    retreats = []
+    for t in (0, teacher.dt, 0.1, teacher.setup.release_s, teacher.setup.release_s + 1):
+        position, wrist = teacher.anchored_withdrawal(t)
+        back = (origin - position) @ axis
+        np.testing.assert_allclose(position, origin - back * axis)
+        np.testing.assert_array_equal(wrist, rotation)
+        retreats.append(back)
+    assert retreats[0] == 0 < retreats[1] < retreats[2]
+    assert retreats[2] >= preload
+    assert retreats[3] == pytest.approx(teacher.setup.precontact_m + preload)
+    assert retreats[4] == retreats[3]
+    teacher.reset()
+    assert teacher.release_anchor is None and teacher.release_normal is None
+
+
 def test_loaded_tangent_tracks_only_resolved_motion_without_altering_pressure():
     teacher = teacher_fixture()
     prior = ObjectFrame(np.zeros(3), np.eye(3))

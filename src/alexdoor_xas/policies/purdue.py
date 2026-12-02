@@ -319,12 +319,18 @@ class PurdueIO:
         q[:7] = array(target)[0]
         return self.tool_fk(q, self.calibration)
 
+    def delivered_arm_target(self):
+        """Seven acknowledged arm setpoints in policy joint order."""
+        from alexdoor_xas.recording.b1_runtime import array
+
+        return array(self.env.targets)[0, self.env.arm_ids].copy()
+
     def delivered_target_pose(self):
         """FK of the rest target actually held by the actuators, not measured pose."""
         from alexdoor_xas.recording.b1_runtime import array
 
         q = array(self.env.capture.sample.joint_position)[0].copy()
-        q[:7] = array(self.env.targets)[0, self.env.arm_ids]
+        q[:7] = self.delivered_arm_target()
         return self.tool_fk(q, self.calibration)
 
     def execute(self, command):
