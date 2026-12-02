@@ -38,6 +38,8 @@ With `anchored_release`, the demonstrator starts withdrawal from the last acknow
 
 With `trapezoidal_withdrawal`, the anchored target accelerates away from the panel over the force observation window, cruises, then decelerates to the same endpoint. For a short release each ramp occupies at most half the available time. This sustains target retreat when the initial elastic deflection has unloaded and geometric separation is still uncertain. Per-command withdrawal, collision and force checks remain active.
 
+The observed pilot checks the configured `perception_models` directory on the executing host before camera inspection. Fleet recipes can use a project-relative directory so that each worker locates its installed weights.
+
 The demonstrator recipe can set `withdrawal_s` to vary the duration of the retreat. It defaults to the scene setup’s release duration. The independent reference and task evaluator continue to use the scene setup. At the end of the retreat, measured separation of both fingertips is still required to enter stabilization.
 
 For reachable contact selection, the geometry recipe can set `material_zone_preference` to `nearest_to_parked_tool`. Selection uses encoder FK and ranks measured surface points with clearance for both fingertip faces. Existing independent-view requirements still apply. The teacher uses the configured contact ramp and push load.

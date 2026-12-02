@@ -1111,6 +1111,9 @@ def observed_pilot_runtime(
     from alexdoor_xas.recording.b1_runtime import camera_calibration
 
     config = json.loads(Path(config_path).read_text())
+    model_root = Path(config["perception_models"])
+    if not model_root.is_dir():
+        raise FileNotFoundError(f"Missing observed pilot perception model directory: {model_root}")
     if "stop_stiffness" in config and not np.array_equal(
         config["stop_stiffness"], env.cfg.stop_stiffness
     ):
@@ -1203,7 +1206,7 @@ def observed_pilot_runtime(
     synchronous = geometry_clock == "synchronous_simulation"
     geometry = session_provider(
         live_recipe,
-        config["perception_models"],
+        model_root,
         calibration,
         Path(output) / "perception",
         replay=False,
