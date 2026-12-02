@@ -51,6 +51,7 @@ class SensorA1Teacher:
         match_push_normal=False,
         anchored_release=False,
         delivered_arm_target=None,
+        trapezoidal_withdrawal=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -110,6 +111,9 @@ class SensorA1Teacher:
         if anchored_release and not callable(delivered_arm_target):
             raise ValueError("Anchored release requires acknowledged arm targets")
         self.anchored_release = anchored_release
+        if trapezoidal_withdrawal and not anchored_release:
+            raise ValueError("Trapezoidal withdrawal requires an anchored release")
+        self.trapezoidal_withdrawal = trapezoidal_withdrawal
         self.delivered_arm_target = delivered_arm_target
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
@@ -293,8 +297,23 @@ class SensorA1Teacher:
             u = np.clip(elapsed / duration, 0.0, 1.0)
             return u * u * (3 - 2 * u)
 
-        travel = self.release_preload * blend(self.contact.config.force_window_s)
-        travel += self.setup.precontact_m * blend(self.setup.release_s)
+        window = self.contact.config.force_window_s
+        duration = self.setup.release_s
+        if self.trapezoidal_withdrawal:
+            # Integrate a trapezoidal velocity profile, reaching cruise speed
+            # as the stored preload finishes unloading.
+            ramp = min(window, duration / 2)
+            t = np.clip(elapsed, 0.0, duration)
+            if t < ramp:
+                area = t**2 / (2 * ramp)
+            elif t > duration - ramp:
+                area = duration - ramp - (duration - t) ** 2 / (2 * ramp)
+            else:
+                area = t - ramp / 2
+            progress = area / (duration - ramp)
+        else:
+            progress = blend(duration)
+        travel = self.release_preload * blend(window) + self.setup.precontact_m * progress
         return self.release_anchor.origin - travel * self.release_normal, self.release_anchor.rot
 
     def wrist_orientation(self, panel_rotation):

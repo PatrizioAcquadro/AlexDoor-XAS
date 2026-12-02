@@ -297,8 +297,15 @@ def test_loaded_rgbd_updates_retain_pressure_and_spread_tangential_corrections()
 
 
 @pytest.mark.parametrize("preload", [0.0, 0.0015, 0.003])
-def test_anchored_release_unloads_once_and_finishes_straight_with_the_same_wrist(preload):
-    teacher = teacher_fixture(anchored_release=True, delivered_arm_target=lambda: np.zeros(7))
+@pytest.mark.parametrize("trapezoidal", [False, True])
+def test_anchored_release_unloads_once_and_finishes_straight_with_the_same_wrist(
+    preload, trapezoidal
+):
+    teacher = teacher_fixture(
+        anchored_release=True,
+        delivered_arm_target=lambda: np.zeros(7),
+        trapezoidal_withdrawal=trapezoidal,
+    )
     rotation = Rotation.from_euler("zyx", [0.8, -0.02, 0.1]).as_matrix()
     origin = np.array([0.2, 0.23, 1.09])
     axis = np.array([np.cos(0.79), np.sin(0.79), 0])
@@ -316,6 +323,13 @@ def test_anchored_release_unloads_once_and_finishes_straight_with_the_same_wrist
     assert retreats[2] >= preload
     assert retreats[3] == pytest.approx(teacher.setup.precontact_m + preload)
     assert retreats[4] == retreats[3]
+    if trapezoidal:
+        window = teacher.contact.config.force_window_s
+        cruise = teacher.setup.precontact_m / (teacher.setup.release_s - window)
+        for t in (window, teacher.setup.release_s / 2):
+            before, _ = teacher.anchored_withdrawal(t)
+            after, _ = teacher.anchored_withdrawal(t + teacher.dt)
+            assert (before - after) @ axis == pytest.approx(cruise * teacher.dt)
     teacher.reset()
     assert teacher.release_anchor is None and teacher.release_normal is None
 
