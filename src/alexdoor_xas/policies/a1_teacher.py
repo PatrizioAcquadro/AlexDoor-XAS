@@ -68,6 +68,9 @@ class SensorA1Teacher:
         ):
             raise ValueError("Observed push pacing requires a positive rate and an opening goal")
         self.push_pace = None if push_pace_deg_s is None else np.deg2rad(push_pace_deg_s)
+        self.push_speed_floor = setup.precontact_m / setup.approach_s
+        if self.push_pace is not None:
+            self.push_speed_floor *= min(1.0, self.push_pace / setup.angular_speed)
         self.limit_pressure_rate = limit_pressure_rate
         self.transport_surface_motion = transport_surface_motion
         if settling_force_n is not None and not (
@@ -177,8 +180,10 @@ class SensorA1Teacher:
             if not loaded:
                 raise ValueError("teacher_lost_observed_load")
             drive = self.opening_drive(now, angle)
+            pressure_drive = self.goal_drive(angle)
             normal_weight = (
-                drive * self.match_push_normal + (1 - drive) * self.match_settling_normal
+                pressure_drive * self.match_push_normal
+                + (1 - pressure_drive) * self.match_settling_normal
             )
             delivered = self.delivered_target_pose()
             elastic = float((delivered.origin - tool.origin) @ normal)
@@ -190,7 +195,7 @@ class SensorA1Teacher:
             # longer window still independently confirms or rejects contact.
             self.pressure = float((tool.origin - panel.origin) @ normal) + self.loaded_advance(
                 elastic,
-                self.pressure_error(now, drive, evidence),
+                self.pressure_error(now, pressure_drive, evidence),
                 normal_speed,
                 compliance,
                 pushing=self.phase == "push",
@@ -312,23 +317,31 @@ class SensorA1Teacher:
         else:
             remaining = self.hold_goal - angle
             if remaining > 0 and not stalled:
-                band = self.setup.angular_speed * self.hold_ramp_s
-                return min(pace_drive, remaining / band) if band else pace_drive
+                return min(pace_drive, self.goal_drive(angle))
             if remaining > tolerance:
                 raise ValueError("teacher_stalled_before_observed_opening_goal")
         self.transition("hold", now)
         return 0.0
+
+    def goal_drive(self, angle):
+        """Blend pushing into holding only as the observed panel reaches its task goal."""
+        if self.phase == "hold":
+            return 0.0
+        band = self.setup.angular_speed * self.hold_ramp_s
+        return float(np.clip((self.hold_goal - angle) / band, 0, 1)) if band else 1.0
 
     def pressure_error(self, now, drive, evidence):
         lower = self.contact.mean_normal_force(now, self.dt)
         if lower is None:
             raise ValueError("teacher_missing_current_pressure")
         push_force = self.setup.push_force_n or self.setup.contact_load_guard_n
-        if self.settling_force_n is None or drive == 1.0:
+        if self.settling_force_n is None or (drive == 1.0 and self.push_pace is None):
             return self.setup.hold_force_n + drive * (push_force - self.setup.hold_force_n) - lower
         estimate = evidence.interval_normal_estimate_n
         if estimate is None or not np.isfinite(estimate) or abs(evidence.time_s - now) > 1e-9:
             raise ValueError("teacher_missing_current_pressure_estimate")
+        if self.push_pace is not None:
+            return self.settling_force_n + drive * (push_force - self.settling_force_n) - estimate
         # Blend from the supported push to regulation of the actual requested
         # light preload. Contact confirmation still uses its conservative bound.
         return drive * (push_force - lower) + (1 - drive) * (self.settling_force_n - estimate)
@@ -349,20 +362,21 @@ class SensorA1Teacher:
         # reverse it as pressure builds. The cap is relative to measured FK.
         # Under confirmed support the encoder-measured hand speed tracks the
         # normal motion of the contacting surface, including inertial coasting.
-        speed = (
-            max(normal_speed, self.setup.precontact_m / self.setup.approach_s)
-            if pushing
-            else normal_speed
-        )
+        speed = max(normal_speed, self.push_speed_floor) if pushing else normal_speed
         # When following a moving surface, taper only the extra pushing pace.
         # The encoders still measure motion of the loaded hand during settling.
-        transport = normal_speed if self.transport_surface_motion else 0.0
+        transport = (
+            normal_speed if self.transport_surface_motion or self.push_pace is not None else 0.0
+        )
         speed = transport + motion_fraction * (speed - transport)
         # J K^-1 J^T converts observed force error to a rest-position change.
         # Apply that change over the measurement window, without integrating
         # the same filtered force error as a full correction on every tick.
         gain = -np.expm1(-self.dt / self.contact.config.force_window_s) * compliance
-        if self.use_settling_admittance:
+        if self.push_pace is not None:
+            # Pacing changes forward drive. A coasting panel still needs loaded contact.
+            gain = self.dt * self.setup.normal_admittance_m_n_s
+        elif self.use_settling_admittance:
             # Per-tick displacement per newton. At the observed goal the
             # probe's admittance regulates preload relative to the moving hand.
             hold_gain = self.dt * self.setup.normal_admittance_m_n_s

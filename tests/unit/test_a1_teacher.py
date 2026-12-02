@@ -194,6 +194,37 @@ def test_observed_pace_tracks_panel_rotation_and_keeps_the_actual_hold_goal():
         teacher_fixture(hold_goal_deg=45, push_pace_deg_s=0)
 
 
+def test_paced_coasting_preserves_push_preload_and_scales_the_starting_speed():
+    teacher = teacher_fixture(
+        hold_goal_deg=45, hold_ramp_s=3, push_pace_deg_s=0.5, settling_force_n=0.03
+    )
+    teacher.contact.mean_normal_force = lambda now, duration: 0.025
+    teacher.transition("push", 0)
+    teacher.best_angle, teacher.progress_time = 0, 0
+    teacher.opening_drive(0, 0)
+    angle = np.deg2rad(2)
+    drive = teacher.opening_drive(1, angle)
+    assert drive == 0 and teacher.goal_drive(angle) == 1
+    demand = teacher.setup.push_force_n or teacher.setup.contact_load_guard_n
+    evidence = SimpleNamespace(time_s=1.0, interval_normal_estimate_n=0.04)
+    error = teacher.pressure_error(1.0, teacher.goal_drive(angle), evidence)
+    assert error == pytest.approx(demand - 0.04)
+    step = teacher.loaded_advance(0, error, 0.003, 0.1, pushing=True, motion_fraction=drive)
+    assert step == pytest.approx(
+        teacher.dt * (0.003 + teacher.setup.normal_admittance_m_n_s * error)
+    )
+    nominal = teacher.setup.precontact_m / teacher.setup.approach_s
+    assert teacher.loaded_advance(0, 0, 0, 0.1, pushing=True) == pytest.approx(
+        teacher.dt * nominal * teacher.push_pace / teacher.setup.angular_speed
+    )
+    near_goal = teacher.hold_goal - 0.5 * teacher.setup.angular_speed * teacher.hold_ramp_s
+    assert teacher.goal_drive(near_goal) == pytest.approx(0.5)
+    teacher.transition("hold", 2)
+    assert teacher.pressure_error(
+        1.0, teacher.goal_drive(teacher.hold_goal), evidence
+    ) == pytest.approx(-0.01)
+
+
 def test_stall_within_observed_resolution_can_hold_and_legacy_stall_still_works():
     for options, angle in (({"hold_goal_deg": 45.0}, 44.8), ({}, 30.0)):
         teacher = teacher_fixture(**options)
