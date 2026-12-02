@@ -7,12 +7,33 @@ import h5py
 import numpy as np
 
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+from alexdoor_xas.assets.purdue import ARM_JOINTS
 from alexdoor_xas.qualification.stop import a1_stop_windows_passed
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup, retained_opening_ready
 from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.rollout import SCHEMA
 
 PURPOSE = "sensor_only_a1_demonstration"
+
+
+def demonstration_prefix_actions(source, metadata, case, command_count):
+    """Recover the teacher's applied A1 deltas after ordinary inspection for a diagnostic."""
+    path = Path(source.filename)
+    if path.name != "rollout.hdf5" or any(
+        metadata.get(key) != case[key] for key in ("condition", "seed")
+    ):
+        raise ValueError("Teacher prefix requires the same condition and reset seed")
+    _, eligible = review_demonstration(path.parent)
+    commands = source["commands"]
+    start = int(np.flatnonzero(commands["kind"][:] == 1)[0])
+    end = start + command_count
+    if end >= len(eligible) or not eligible[start:end].all():
+        raise ValueError("Teacher prefix contains unavailable or ineligible applied commands")
+    rows = slice(start, end + 1)
+    indices = [metadata["joint_names"].index(name) for name in ARM_JOINTS]
+    targets = commands["joint_target"][rows][:, indices]
+    measured = source["control/joint_position"][rows, :7]
+    return commands["time_s"][rows], targets - measured
 
 
 def review_demonstration(directory):

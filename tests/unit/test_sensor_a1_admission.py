@@ -4,8 +4,36 @@ import h5py
 import numpy as np
 import pytest
 
+from alexdoor_xas.assets.purdue import ARM_JOINTS
 from alexdoor_xas.recording.b1 import PHASES
-from alexdoor_xas.recording.sensor_a1 import PURPOSE, review_demonstration
+from alexdoor_xas.recording.sensor_a1 import (
+    PURPOSE,
+    demonstration_prefix_actions,
+    review_demonstration,
+)
+
+
+def test_demonstration_prefix_uses_named_arm_targets_after_inspection(tmp_path, monkeypatch):
+    names = ["NECK_Y", *reversed(ARM_JOINTS)]
+    meta = dict(joint_names=names, condition="dim", seed=7)
+    eligible = np.array([False, True, True, False, True])
+    monkeypatch.setattr(
+        "alexdoor_xas.recording.sensor_a1.review_demonstration", lambda path: (meta, eligible)
+    )
+    targets = np.arange(40).reshape(5, 8)
+    measured = np.arange(45).reshape(5, 9) * 2
+    with h5py.File(tmp_path / "rollout.hdf5", "w") as source:
+        source["commands/kind"] = [0, 1, 1, 1, 1]
+        source["commands/time_s"] = np.arange(5) / 60
+        source["commands/joint_target"] = targets
+        source["control/joint_position"] = measured
+        times, actions = demonstration_prefix_actions(source, meta, meta, 2)
+        np.testing.assert_allclose(times, np.arange(1, 4) / 60)
+        np.testing.assert_equal(actions[:2], targets[1:3, 7:0:-1] - measured[1:3, :7])
+        with pytest.raises(ValueError, match="ineligible"):
+            demonstration_prefix_actions(source, meta, meta, 3)
+        with pytest.raises(ValueError, match="seed"):
+            demonstration_prefix_actions(source, meta, dict(meta, seed=8), 2)
 
 
 @pytest.mark.parametrize("ramp_hold", [False, True])

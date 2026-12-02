@@ -991,6 +991,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         depth_interval_m=(env.capture.near_m, env.capture.far_m),
         recipe=args.recipe,
     )
+    case = json.loads((args.output / "runtime.json").read_text())
     teacher = args.mode == "demonstrate"
     a1_recipe = (
         json.loads(args.operational_recipe.read_text())
@@ -1095,21 +1096,28 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             import h5py
 
             from alexdoor_xas.policies.act.execution import DiagnosticA1Prefix
+            from alexdoor_xas.recording.sensor_a1 import PURPOSE, demonstration_prefix_actions
 
             with h5py.File(args.reference_prefix_recording, "r") as source:
                 metadata = json.loads(source["metadata"].attrs["episode"])
                 if (
                     not bool(source.attrs.get("complete", False))
-                    or bool(source.attrs.get("full_task_eligible", True))
                     or metadata["asset_id"] != args.asset_id
                     or metadata.get("sim_dt") != env.cfg.sim.dt
                 ):
                     raise ValueError("Prefix requires a complete matched diagnostic source")
-                times = source["commands/time_s"][:]
-                targets = source["commands/joint_target"][:]
-                measured = source["observations/joint_position"][: len(times), :7]
+                if metadata.get("purpose") == PURPOSE:
+                    times, actions = demonstration_prefix_actions(
+                        source, metadata, case, args.reference_prefix_commands
+                    )
+                else:
+                    if bool(source.attrs.get("full_task_eligible", True)):
+                        raise ValueError("Prefix requires a diagnostic source")
+                    times = source["commands/time_s"][:]
+                    targets = source["commands/joint_target"][:]
+                    actions = targets - source["observations/joint_position"][: len(times), :7]
                 diagnostic_prefix = DiagnosticA1Prefix(
-                    times, targets - measured, args.reference_prefix_commands, io.dt
+                    times, actions, args.reference_prefix_commands, io.dt
                 )
             if protocol["rollout_max_ticks"] <= args.reference_prefix_commands:
                 raise ValueError("Phase budget must include actual ACT commands after the prefix")
@@ -1183,7 +1191,6 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     from alexdoor_xas.policies.temporal import TemporalConfig
 
     normal_learned = not (teacher or args.intermediate_state or reference_mode or prefix_mode)
-    case = json.loads((args.output / "runtime.json").read_text())
     recording = RolloutWriter(
         args.output / "rollout.hdf5",
         dict(
