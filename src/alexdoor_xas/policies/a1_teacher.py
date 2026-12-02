@@ -10,7 +10,11 @@ from alexdoor_xas.action.frames import ObjectFrame
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.observations import observation_columns
-from alexdoor_xas.qualification.synthetic_probe import contact_ramp_offset, retained_opening_ready
+from alexdoor_xas.qualification.synthetic_probe import (
+    contact_ramp_offset,
+    hold_entry_angle,
+    retained_opening_ready,
+)
 
 
 class SensorA1Teacher:
@@ -35,6 +39,7 @@ class SensorA1Teacher:
         follow_normal=False,
         hold_goal_deg=None,
         retained_opening_hold=False,
+        count_hold_ramp=False,
         hold_ramp_s=0.0,
         push_pace_deg_s=None,
         limit_pressure_rate=False,
@@ -66,6 +71,11 @@ class SensorA1Teacher:
         if retained_opening_hold and self.hold_goal is None:
             raise ValueError("A retained opening requires an observed task goal")
         self.retained_opening_hold = retained_opening_hold
+        if count_hold_ramp and not (retained_opening_hold and hold_ramp_s > 0):
+            raise ValueError("Counting the hold ramp requires retained opening and a positive ramp")
+        self.hold_entry = (
+            hold_entry_angle(self.hold_goal, setup, hold_ramp_s) if count_hold_ramp else None
+        )
         self.hold_ramp_s = hold_ramp_s
         if push_pace_deg_s is not None and (
             self.hold_goal is None or not np.isfinite(push_pace_deg_s) or push_pace_deg_s <= 0
@@ -206,7 +216,8 @@ class SensorA1Teacher:
                 motion_fraction=1.0 if self.hold_goal is None else drive,
             )
             offset = self.pressure
-            if self.phase == "hold" and self.stable_hold(now, angle):
+            settling = self.phase == "hold" or (self.hold_entry is not None and pressure_drive < 1)
+            if settling and self.stable_hold(now, angle) and self.phase == "hold":
                 self.transition("release", now)
         if self.phase == "release":
             u = min(1.0, (now - self.phase_start) / self.setup.release_s)
@@ -363,6 +374,7 @@ class SensorA1Teacher:
                 self.hold_goal - np.deg2rad(self.setup.tie_deg),
                 self.setup,
                 self.dt,
+                entry_angle=self.hold_entry,
             )
         return now - self.hold_angles[0][0] >= self.setup.hold_settle_s - 1e-8 and np.ptp(
             [a for _, a in self.hold_angles]

@@ -213,16 +213,27 @@ def contact_ramp_offset(elapsed_s, setup):
     return -setup.precontact_m + (setup.precontact_m + compression) * fraction
 
 
-def retained_opening_ready(angles, minimum_angle, setup, dt):
+def hold_entry_angle(goal, setup, ramp_s):
+    """Earliest opening covered by the configured ramp within one hold interval."""
+    if not np.isfinite(ramp_s) or ramp_s < 0:
+        raise ValueError("Expected a nonnegative finite hold ramp")
+    return goal - max(
+        np.deg2rad(setup.tie_deg), setup.angular_speed * min(ramp_s, setup.hold_settle_s)
+    )
+
+
+def retained_opening_ready(angles, minimum_angle, setup, dt, *, entry_angle=None):
     """Keep a usable opening under load, with slow panel motion at withdrawal."""
     count = round(setup.hold_settle_s / dt)
     recent = round(setup.stabilization_window_s / dt)
     if len(angles) < count or not 1 <= recent < count:
         return False
     window = np.asarray(angles)[-count:]
+    tail = window[-(recent + 1) :]
     return bool(
-        np.min(window) >= minimum_angle
-        and np.ptp(window[-(recent + 1) :]) <= np.deg2rad(setup.tie_deg)
+        np.min(window) >= (minimum_angle if entry_angle is None else entry_angle)
+        and np.min(tail) >= minimum_angle
+        and np.ptp(tail) <= np.deg2rad(setup.tie_deg)
     )
 
 

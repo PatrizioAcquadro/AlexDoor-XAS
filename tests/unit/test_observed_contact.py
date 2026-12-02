@@ -1093,9 +1093,9 @@ def test_complete_volume_pays_contact_projection_before_monitor(reserve_factor, 
 @pytest.mark.parametrize(
     "retreat,reclosed,expected", [(0.02, False, True), (0.0, False, False), (0.02, True, False)]
 )
-@pytest.mark.parametrize("opening_goal_deg", [None, 45.0])
+@pytest.mark.parametrize("opening_goal_deg,hold_ramp_s", [(None, 0), (45.0, 0), (45.0, 3)])
 def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
-    retreat, reclosed, expected, opening_goal_deg
+    retreat, reclosed, expected, opening_goal_deg, hold_ramp_s
 ):
     from types import SimpleNamespace
 
@@ -1108,11 +1108,21 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
     from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
     from perception_helpers import supported_patch
 
-    progress = ObservedOpening(ProbeSetup(), 1 / 60, opening_goal_deg=opening_goal_deg)
+    progress = ObservedOpening(
+        ProbeSetup(angular_speed=np.deg2rad(1)),
+        1 / 60,
+        opening_goal_deg=opening_goal_deg,
+        hold_ramp_s=hold_ramp_s,
+    )
     select = LocalContactSelection("chosen", "p", 0, "policy")
     for tick in range(351):
         now = tick / 60
         angle = 0 if reclosed and tick > 220 else min(tick / 30, 1) * 0.8
+        if hold_ramp_s and 40 <= tick <= 220:
+            # Early support during deceleration, with only the last second at target.
+            angle = np.deg2rad(42.1 + 3.0 * min((tick - 40) / 120, 1))
+        elif hold_ramp_s and tick < 40:
+            angle = 0
         rot = Rotation.from_euler("z", angle).as_matrix()
         pose = ObjectFrame(np.zeros(3), rot)
         patch = replace(supported_patch("p", now), world_pose=pose)

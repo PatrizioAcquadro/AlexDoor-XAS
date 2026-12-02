@@ -998,6 +998,12 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         else {}
     )
     retained_hold = a1_recipe.get("retained_opening_hold", False)
+    count_hold_ramp = a1_recipe.get("count_observed_hold_ramp", False)
+    hold_ramp_s = a1_recipe.get("observed_hold_ramp_s", 0.0)
+    if type(count_hold_ramp) is not bool or (
+        count_hold_ramp and not (retained_hold and hold_ramp_s > 0)
+    ):
+        raise ValueError("Counting the hold ramp requires retained opening and a positive ramp")
     if type(retained_hold) is not bool or (
         retained_hold and not a1_recipe.get("observed_hold_goal_deg")
     ):
@@ -1031,7 +1037,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             follow_normal=teacher_recipe.get("follow_loaded_normal", False),
             hold_goal_deg=teacher_recipe.get("observed_hold_goal_deg"),
             retained_opening_hold=retained_hold,
-            hold_ramp_s=teacher_recipe.get("observed_hold_ramp_s", 0.0),
+            count_hold_ramp=count_hold_ramp,
+            hold_ramp_s=hold_ramp_s,
             push_pace_deg_s=teacher_recipe.get("observed_push_pace_deg_s"),
             limit_pressure_rate=teacher_recipe.get("limit_loaded_pressure_rate", False),
             transport_surface_motion=teacher_recipe.get("transport_loaded_surface_motion", False),
@@ -1539,6 +1546,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             setup,
             io.dt,
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
+            hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
         )
     delayed_geometry = (
         geometry is not None and case.get("geometry_clock") == "measured_processing_delay"

@@ -9,7 +9,7 @@ from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
 
-def teacher_fixture(**options):
+def teacher_fixture(setup=None, **options):
     monitor = SimpleNamespace(config=SimpleNamespace(force_window_s=0.1))
     return SensorA1Teacher(
         None,
@@ -17,7 +17,7 @@ def teacher_fixture(**options):
         None,
         np.eye(4),
         monitor,
-        ProbeSetup(),
+        ProbeSetup() if setup is None else setup,
         1 / 60,
         (-np.ones(7), np.ones(7)),
         None,
@@ -135,6 +135,26 @@ def test_retained_opening_allows_slow_outward_motion_but_restarts_after_missing_
     assert not teacher.stable_hold(4, np.deg2rad(48))
     for i in range(1, 181):
         assert not teacher.stable_hold(4 + i / 60, np.deg2rad(38))
+
+
+@pytest.mark.parametrize(
+    "initial,final,ready", [(42.1, 45, True), (40, 45, False), (42.1, 44.4, False)]
+)
+def test_supported_ramp_counts_only_with_a_settled_goal_at_withdrawal(initial, final, ready):
+    teacher = teacher_fixture(
+        setup=ProbeSetup(angular_speed=np.deg2rad(1)),
+        hold_goal_deg=45,
+        retained_opening_hold=True,
+        hold_ramp_s=3,
+        count_hold_ramp=True,
+    )
+    for tick in range(180):
+        angle = initial + (final - initial) * min(tick / 149, 1)
+        decision = teacher.stable_hold(tick / 60, np.deg2rad(angle))
+        if tick < 179:
+            assert not decision
+    assert decision is ready
+    assert not teacher.stable_hold(4, np.deg2rad(final))
 
 
 @pytest.mark.parametrize("force_error", [-2.0, 2.0])

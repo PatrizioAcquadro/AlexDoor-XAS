@@ -5,19 +5,24 @@ from collections import deque
 import numpy as np
 
 from alexdoor_xas.perception.contracts import validate_local_contact
-from alexdoor_xas.qualification.synthetic_probe import retained_opening_ready
+from alexdoor_xas.qualification.synthetic_probe import hold_entry_angle, retained_opening_ready
 
 
 class ObservedOpening:
     """Recognize loaded opening, hold, withdrawal and settling using sensor evidence."""
 
-    def __init__(self, setup, control_dt, *, opening_goal_deg=None):
+    def __init__(self, setup, control_dt, *, opening_goal_deg=None, hold_ramp_s=0.0):
         self.setup = setup
         self.dt = control_dt
         if opening_goal_deg is not None and not setup.tie_deg < opening_goal_deg < 180:
             raise ValueError("Invalid observed opening goal")
         self.minimum_opening = (
             None if opening_goal_deg is None else np.deg2rad(opening_goal_deg - setup.tie_deg)
+        )
+        self.hold_entry = (
+            None
+            if opening_goal_deg is None
+            else hold_entry_angle(np.deg2rad(opening_goal_deg), setup, hold_ramp_s)
         )
         self.hold = deque()
         self.tail = deque()
@@ -57,7 +62,12 @@ class ObservedOpening:
             or not np.isfinite(contact.time_s)
             or abs(contact.time_s - now) > 1e-8
             or abs(angle) <= self.setup.orientation_tolerance
-            or (self.minimum_opening is not None and abs(angle) < self.minimum_opening)
+            or (self.hold_entry is not None and abs(angle) < self.hold_entry)
+            or (
+                self.minimum_opening is not None
+                and contact.status != "contact"
+                and abs(angle) < self.minimum_opening
+            )
         ):
             self.hold.clear()
             self.tail.clear()
@@ -77,7 +87,11 @@ class ObservedOpening:
             ) <= np.deg2rad(self.setup.tie_deg)
             if self.minimum_opening is not None:
                 ready = retained_opening_ready(
-                    np.abs(angles), self.minimum_opening, self.setup, self.dt
+                    np.abs(angles),
+                    self.minimum_opening,
+                    self.setup,
+                    self.dt,
+                    entry_angle=self.hold_entry,
                 )
                 self.held = ready
             if ready:
