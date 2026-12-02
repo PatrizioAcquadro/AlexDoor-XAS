@@ -77,6 +77,19 @@ def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
     assert np.all(q + step <= teacher.upper)
 
 
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_normal_correction_redistributes_at_a_joint_bound_and_preserves_infeasible_step(sign):
+    step = np.zeros(3)
+    hi = np.array([0.001, 0.005, 0.002])
+    axis = np.array([1.0, 1.0, 0.0])
+    apply = SensorA1Teacher.correct_normal_step
+    np.testing.assert_allclose(
+        apply(step, -hi, hi, axis, sign * 0.005), sign * np.array([0.001, 0.004, 0.0])
+    )
+    np.testing.assert_array_equal(apply(step, -hi, hi, axis, sign * 0.008), step)
+    np.testing.assert_array_equal(apply(step, -hi, hi, axis, 0.0), step)
+
+
 def test_encoder_drift_backdrives_to_planning_range_under_rate_limit():
     teacher = teacher_fixture()
     limit = teacher.setup.max_joint_speed * teacher.dt

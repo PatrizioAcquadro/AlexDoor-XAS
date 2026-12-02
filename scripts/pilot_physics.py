@@ -1015,6 +1015,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             transport_surface_motion=teacher_recipe.get("transport_loaded_surface_motion", False),
             settling_force_n=teacher_recipe.get("estimated_settling_force_n"),
             use_settling_admittance=teacher_recipe.get("use_settling_admittance", False),
+            match_settling_normal=teacher_recipe.get("match_settling_normal", False),
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

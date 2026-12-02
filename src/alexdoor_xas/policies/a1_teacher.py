@@ -39,6 +39,7 @@ class SensorA1Teacher:
         transport_surface_motion=False,
         settling_force_n=None,
         use_settling_admittance=False,
+        match_settling_normal=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -74,6 +75,9 @@ class SensorA1Teacher:
                 "Settling admittance requires a force demand and observed opening goal"
             )
         self.use_settling_admittance = use_settling_admittance
+        if match_settling_normal and self.hold_goal is None:
+            raise ValueError("Matching settling travel requires an observed opening goal")
+        self.match_settling_normal = match_settling_normal
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -219,7 +223,15 @@ class SensorA1Teacher:
         ]
         j = jacobian[0].detach().cpu().numpy()
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
-        return self.joint_step(j, q, error)[None]
+        step = self.joint_step(j, q, error)
+        if self.match_settling_normal and self.phase in ("push", "hold") and drive < 1:
+            target, target_jac = self.chain.forward(self.chain.array(q + step)[None])
+            world_target = self.root @ target[0].detach().cpu().numpy()
+            axis = normal @ self.root[:3, :3] @ target_jac[0, :3].detach().cpu().numpy()
+            residual = (1 - drive) * (normal @ (goal - world_target[:3, 3]))
+            low, high = self.step_bounds(q)
+            step = self.correct_normal_step(step, low, high, axis, residual)
+        return step[None]
 
     def wrist_orientation(self, panel_rotation):
         if not self.follow_normal or self.loaded_frame is None:
@@ -343,12 +355,37 @@ class SensorA1Teacher:
             )
         )
 
+    def step_bounds(self, q):
+        limit = self.setup.max_joint_speed * self.dt
+        return np.clip(self.lower - q, -limit, limit), np.clip(self.upper - q, -limit, limit)
+
+    @staticmethod
+    def correct_normal_step(step, lo, hi, axis, residual):
+        """Smallest joint correction for a feasible linearized normal displacement."""
+        direction = np.sign(residual) * axis
+        lower, upper = lo - step, hi - step
+        available = direction @ np.where(direction > 0, upper, lower)
+        if residual == 0 or available < abs(residual):
+            return step
+        delta = np.zeros_like(step)
+        free = np.flatnonzero(direction)
+        # Pin joints that reach a bound and distribute the residual across the rest.
+        while free.size:
+            row = direction[free]
+            proposed = row * ((abs(residual) - direction @ delta) / (row @ row))
+            bounded = np.clip(proposed, lower[free], upper[free])
+            pinned = proposed != bounded
+            if not pinned.any():
+                delta[free] = proposed
+                break
+            delta[free[pinned]] = bounded[pinned]
+            free = free[~pinned]
+        return np.clip(step + delta, lo, hi)
+
     def joint_step(self, jacobian, q, error):
         # Use redundant motion to keep the arm in the measured load domain.
         # Near a boundary, the other joints remain free to track the hand.
-        limit = self.setup.max_joint_speed * self.dt
-        lo = np.clip(self.lower - q, -limit, limit)
-        hi = np.clip(self.upper - q, -limit, limit)
+        lo, hi = self.step_bounds(q)
         center = (self.lower + self.upper) / 2
         preferred = np.clip(self.setup.centering_gain * self.dt * (center - q), lo, hi)
         damping = self.setup.ik_damping
