@@ -860,6 +860,7 @@ def run_probe(
     campaign=None,
     task_hold=None,
     diagnostic_hold_s=None,
+    diagnostic_goal_deg=None,
     controller=None,
     full_cycle_correction=None,
     rotate_at_withdrawal=False,
@@ -877,6 +878,12 @@ def run_probe(
         raise ValueError(
             "Extended hold requires an ordinary independent reference and its full hold"
         )
+    if diagnostic_goal_deg is not None and not (
+        diagnostic_hold_s is not None and 0 < diagnostic_goal_deg < 180
+    ):
+        raise ValueError("A reference opening goal requires an extended hold and a valid angle")
+    goal_angle = None if diagnostic_goal_deg is None else np.deg2rad(diagnostic_goal_deg)
+    stable_goal_hold = False
     chain, gripper_ids, root_p, root_r = prepare_probe(
         env,
         door,
@@ -1621,11 +1628,19 @@ def run_probe(
                     # Saturation alone cannot prove the required pose is unreachable.
                     failure = "solver_tracking_stall"
                     break
+                if (
+                    goal_angle is not None
+                    and window.current is not None
+                    and window.current >= goal_angle
+                ):
+                    reason = "diagnostic_opening_hold"
+                    break
             else:
                 failure = "timeout"
         held_angle = None
         if failure is None and family != "A":
             held = SustainedAngle(setup.sustain_s)
+            goal_window = deque(maxlen=round(setup.hold_settle_s / dt))
             initial_lead = hold_initial_lead(reference, state[0], reference_step, setup.lead_angle)
             missing_time = 0.0
             for tick in range(round(hold_budget_s / dt)):
@@ -1657,6 +1672,16 @@ def run_probe(
                     env.stop_motion()
                 if failure:
                     break
+                if goal_angle is not None:
+                    if state[6] and traces[-1]["physical_safe"] and state[0] >= goal_angle:
+                        goal_window.append(state[0])
+                    else:
+                        goal_window.clear()
+                    if len(goal_window) == goal_window.maxlen and np.ptp(goal_window) <= np.deg2rad(
+                        setup.tie_deg
+                    ):
+                        stable_goal_hold = True
+                        break
                 if task_hold is not None:
                     from alexdoor_xas.qualification.collection_phase import opening_hold_complete
 
@@ -2118,5 +2143,11 @@ def run_probe(
         )
         result["recovery_completed"] = bool(recovered and result["passed"])
         result["passed"] = bool(result["passed"] and recovered)
+    if diagnostic_goal_deg is not None:
+        result.update(
+            diagnostic_goal_deg=diagnostic_goal_deg, diagnostic_stable_hold=stable_goal_hold
+        )
+        if result["passed"] and not stable_goal_hold:
+            result.update(passed=False, stop_reason="diagnostic_stable_hold_not_reached")
     write_probe_artifacts(output, result, traces, raw, images)
     return result

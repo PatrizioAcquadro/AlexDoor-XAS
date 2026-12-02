@@ -142,6 +142,11 @@ def run_pilot(argv, runtime):
         help="Extend only the independent reference hold; retain the setup's push planning horizon",
     )
     parser.add_argument(
+        "--diagnostic-goal-deg",
+        type=float,
+        help="Start the reference hold at this supported opening and release after a stable window",
+    )
+    parser.add_argument(
         "--temporal-act", action="store_true", help="Native causal temporal ACT A1 checkpoint"
     )
     parser.add_argument(
@@ -195,6 +200,8 @@ def run_pilot(argv, runtime):
     args = parser.parse_args(argv)
     if args.diagnostic_hold_s is not None and args.mode != "reference-trial":
         parser.error("--diagnostic-hold-s requires reference-trial")
+    if args.diagnostic_goal_deg is not None and args.diagnostic_hold_s is None:
+        parser.error("--diagnostic-goal-deg requires --diagnostic-hold-s")
     if args.mode in ("demonstrate", "reference-trial"):
         if not args.operational_recipe or any(
             (
@@ -560,6 +567,7 @@ def run_pilot(argv, runtime):
                 capture_evidence=False,
                 inspection=inspection,
                 diagnostic_hold_s=args.diagnostic_hold_s,
+                diagnostic_goal_deg=args.diagnostic_goal_deg,
             )
             if args.mode == "reference-trial":
                 scope = (

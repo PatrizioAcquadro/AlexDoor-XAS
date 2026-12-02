@@ -70,6 +70,8 @@ For the independent probe, `maintain_hold_lead` retains the material-following l
 
 In `reference-trial`, `--diagnostic-hold-s` extends the measured hold without changing the configured push tracking and reachability forecasts. The original setup stays in `runtime.json` and `hold_duration_budget_s` records the diagnostic budget in the result. Reference pairing excludes this diagnostic scope.
 
+Adding `--diagnostic-goal-deg` starts the diagnostic hold when the current supported push window reaches the specified opening, or earlier if the existing tracking guards require it. Intentional release can begin as soon as a full `hold_settle_s` window stays valid, above the goal, and within `tie_deg` of angular excursion. If this window never occurs the diagnostic fails. All contact, physical, release and stop outcomes remain in the report.
+
 ## Prospective evaluation of a selected temporal A1 policy
 
 In the pilot protocol each condition can specify `door_translation_xy_m`, `door_mass_scale`, `door_hinge_damping` and `lighting_scale`. Translation moves the frame, panel, attached handle and fixed world anchor before physics starts. Matched physical references include the applied translation and dynamics. The actor receives their effects through its sensors.
