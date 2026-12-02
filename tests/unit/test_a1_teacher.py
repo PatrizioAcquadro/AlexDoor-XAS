@@ -298,13 +298,15 @@ def test_loaded_rgbd_updates_retain_pressure_and_spread_tangential_corrections()
 
 @pytest.mark.parametrize("preload", [0.0, 0.0015, 0.003])
 @pytest.mark.parametrize("trapezoidal", [False, True])
+@pytest.mark.parametrize("distance", [None, 0.04])
 def test_anchored_release_unloads_once_and_finishes_straight_with_the_same_wrist(
-    preload, trapezoidal
+    preload, trapezoidal, distance
 ):
     teacher = teacher_fixture(
         anchored_release=True,
         delivered_arm_target=lambda: np.zeros(7),
         trapezoidal_withdrawal=trapezoidal,
+        withdrawal_distance_m=distance,
     )
     rotation = Rotation.from_euler("zyx", [0.8, -0.02, 0.1]).as_matrix()
     origin = np.array([0.2, 0.23, 1.09])
@@ -321,17 +323,28 @@ def test_anchored_release_unloads_once_and_finishes_straight_with_the_same_wrist
         retreats.append(back)
     assert retreats[0] == 0 < retreats[1] < retreats[2]
     assert retreats[2] >= preload
-    assert retreats[3] == pytest.approx(teacher.setup.precontact_m + preload)
+    travel = teacher.setup.precontact_m if distance is None else distance
+    assert retreats[3] == pytest.approx(travel + preload)
     assert retreats[4] == retreats[3]
     if trapezoidal:
         window = teacher.contact.config.force_window_s
-        cruise = teacher.setup.precontact_m / (teacher.setup.release_s - window)
+        cruise = travel / (teacher.setup.release_s - window)
         for t in (window, teacher.setup.release_s / 2):
             before, _ = teacher.anchored_withdrawal(t)
             after, _ = teacher.anchored_withdrawal(t + teacher.dt)
             assert (before - after) @ axis == pytest.approx(cruise * teacher.dt)
     teacher.reset()
     assert teacher.release_anchor is None and teacher.release_normal is None
+
+
+@pytest.mark.parametrize("anchored,distance", [(False, 0.04), (True, 0), (True, np.nan)])
+def test_invalid_withdrawal_distance(anchored, distance):
+    with pytest.raises(ValueError, match="Withdrawal distance"):
+        teacher_fixture(
+            anchored_release=anchored,
+            delivered_arm_target=lambda: np.zeros(7),
+            withdrawal_distance_m=distance,
+        )
 
 
 def test_loaded_tangent_tracks_only_resolved_motion_without_altering_pressure():

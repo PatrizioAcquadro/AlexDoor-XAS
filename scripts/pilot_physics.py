@@ -1054,6 +1054,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             anchored_release=teacher_recipe.get("anchored_release", False),
             delivered_arm_target=io.delivered_arm_target,
             trapezoidal_withdrawal=teacher_recipe.get("trapezoidal_withdrawal", False),
+            withdrawal_distance_m=teacher_recipe.get("withdrawal_distance_m"),
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

@@ -52,6 +52,7 @@ class SensorA1Teacher:
         anchored_release=False,
         delivered_arm_target=None,
         trapezoidal_withdrawal=False,
+        withdrawal_distance_m=None,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -114,6 +115,15 @@ class SensorA1Teacher:
         if trapezoidal_withdrawal and not anchored_release:
             raise ValueError("Trapezoidal withdrawal requires an anchored release")
         self.trapezoidal_withdrawal = trapezoidal_withdrawal
+        if withdrawal_distance_m is not None and (
+            not anchored_release
+            or not np.isfinite(withdrawal_distance_m)
+            or withdrawal_distance_m <= 0
+        ):
+            raise ValueError("Withdrawal distance requires a positive length and anchored release")
+        self.withdrawal_distance = (
+            setup.precontact_m if withdrawal_distance_m is None else withdrawal_distance_m
+        )
         self.delivered_arm_target = delivered_arm_target
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
@@ -313,7 +323,7 @@ class SensorA1Teacher:
             progress = area / (duration - ramp)
         else:
             progress = blend(duration)
-        travel = self.release_preload * blend(window) + self.setup.precontact_m * progress
+        travel = self.release_preload * blend(window) + self.withdrawal_distance * progress
         return self.release_anchor.origin - travel * self.release_normal, self.release_anchor.rot
 
     def wrist_orientation(self, panel_rotation):
