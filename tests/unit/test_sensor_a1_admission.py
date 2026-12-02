@@ -8,8 +8,12 @@ from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.sensor_a1 import PURPOSE, review_demonstration
 
 
-def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path):
+@pytest.mark.parametrize("ramp_hold", [False, True])
+def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, ramp_hold):
     phases = ("inspect", "approach", "contact", "push", "push", "hold", "release", "stabilize")
+    if ramp_hold:
+        phases = (*phases[:3], *(("push",) * 180), *phases[-2:])
+        (tmp_path / "runtime.json").write_text(json.dumps(dict(setup={}, control_dt=1 / 60)))
     n = len(phases)
     active = np.arange(n) > 0
     times = np.arange(n + 1) / 60
@@ -33,6 +37,13 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path):
         runner=dict(reason="observed_task_complete", control_steps=int(active.sum())),
         physical_evaluation=score,
     )
+    if ramp_hold:
+        score.update(
+            hold_criterion="retained_opening",
+            hold_valid=True,
+            retained_through_release=True,
+            expert_reference_deg=50.0,
+        )
     with h5py.File(tmp_path / "rollout.hdf5", "x") as file:
         file.attrs.update(schema="b1.policy_rollout.v1", complete=True)
         meta = file.create_group("metadata")
@@ -65,7 +76,8 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path):
                         time_s=t,
                         learned_command=False,
                         reference_command=bool(i > 1),
-                        valid_contact=i in (3, 5, 6),
+                        valid_contact=3 <= i <= n - 2 if ramp_hold else i in (3, 5, 6),
+                        opening_angle_rad=np.deg2rad(45.0),
                         physical_violations=[],
                     )
                 ),
@@ -74,7 +86,18 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path):
     path = tmp_path / "report.json"
     path.write_text(json.dumps(report))
     _, eligible = review_demonstration(tmp_path)
-    assert eligible.tolist() == [False, True, True, False, True, True, True, True]
+    if ramp_hold:
+        assert eligible.tolist() == active.tolist()
+        trace = tmp_path / "evaluator-control-state.jsonl"
+        rows = list(map(json.loads, trace.read_text().splitlines()))
+        for changed in (dict(valid_contact=False), dict(opening_angle_rad=np.deg2rad(39))):
+            perturbed = rows.copy()
+            perturbed[-4] = perturbed[-4] | changed
+            trace.write_text("".join(json.dumps(row) + "\n" for row in perturbed))
+            with pytest.raises(ValueError, match="Incomplete physical hold"):
+                review_demonstration(tmp_path)
+    else:
+        assert eligible.tolist() == [False, True, True, False, True, True, True, True]
     for change in (
         dict(scope="frozen_arm_expert_with_inspection"),
         dict(demonstration_qualified=False),

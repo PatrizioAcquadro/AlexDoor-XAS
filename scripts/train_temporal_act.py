@@ -166,6 +166,7 @@ def main():
         focus_episode_ids=list(train.focus_episode_ids),
         batch_size=args.batch_size,
         training_episode_ids=list(selected_ids),
+        development_episode_ids=[e.builder.episode_id for e in dev.episodes],
         normalization_fit_episode_ids=list(stats.train_episode_ids),
         final_test_opened=False,
         learned_success=False,
@@ -231,7 +232,9 @@ def main():
                         for i in range(args.diagnostic_batches)
                     ),
                     torch.device("cuda"),
-                ),
+                )
+                if dev.episodes
+                else None,
             )
         finally:
             restore_rng_states(rng)

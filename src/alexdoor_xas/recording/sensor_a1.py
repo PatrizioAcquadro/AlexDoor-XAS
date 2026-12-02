@@ -8,6 +8,7 @@ import numpy as np
 
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.qualification.stop import a1_stop_windows_passed
+from alexdoor_xas.qualification.synthetic_probe import ProbeSetup, retained_opening_ready
 from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.rollout import SCHEMA
 
@@ -78,11 +79,29 @@ def review_demonstration(directory):
         for name in ("approach", "contact", "push", "hold", "release", "stabilize")
     ]
     active_stage = stage[active]
-    if (
-        not len(active_stage)
-        or list(active_stage[np.r_[True, np.diff(active_stage) != 0]]) != order
-    ):
+    transitions = (
+        active_stage[np.r_[True, np.diff(active_stage) != 0]].tolist() if active.any() else []
+    )
+    ramp_hold = (
+        transitions == [phase for phase in order if phase != PHASES.index("hold")]
+        and score.get("hold_criterion") == "retained_opening"
+        and score.get("hold_valid") is True
+        and score.get("retained_through_release") is True
+    )
+    if transitions != order and not ramp_hold:
         raise ValueError("Missing ordinary full-cycle phase coverage")
+    if ramp_hold:
+        runtime = json.loads((directory / "runtime.json").read_text())
+        setup, dt = ProbeSetup(**runtime["setup"]), float(runtime["control_dt"])
+        if not np.isfinite(dt) or dt <= 0:
+            raise ValueError("Invalid pre-release control period")
+        release = int(np.flatnonzero(active & (stage == PHASES.index("release")))[0])
+        start = release - round(setup.hold_settle_s / dt)
+        if start < 0 or not np.all(
+            active[start:release] & (stage[start:release] == PHASES.index("push"))
+        ):
+            raise ValueError("Missing continuous pre-release push")
+        angles = []
     eligible = active.copy()
     loaded = np.zeros(len(active), bool)
     with (directory / "evaluator-control-state.jsonl").open() as file:
@@ -96,6 +115,18 @@ def review_demonstration(directory):
                     raise ValueError("Evaluator action source differs from the applied command")
                 eligible[k] &= not row["physical_violations"]
                 loaded[k] = row["valid_contact"]
+                if ramp_hold and start <= k < release:
+                    angles.append(row["opening_angle_rad"])
+    if ramp_hold:
+        held = slice(start, release)
+        if not (
+            (eligible[held] & loaded[held]).all()
+            and np.allclose(np.diff(state[start : release + 1]), dt, rtol=0, atol=1e-9)
+            and retained_opening_ready(
+                angles, np.deg2rad(0.8 * score["expert_reference_deg"]), setup, dt
+            )
+        ):
+            raise ValueError("Incomplete physical hold during pre-release push")
     contact = stage == PHASES.index("contact")
     eligible[contact] &= ~np.maximum.accumulate(loaded[contact]) | loaded[contact]
     carrying = np.isin(stage, [PHASES.index("push"), PHASES.index("hold")])

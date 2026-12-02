@@ -130,7 +130,7 @@ class TemporalTrainingSet:
                 self.focus[i] = dict(
                     initiation=initiation, **{name: record["strata"][name] for name in required}
                 )
-        if not self.episodes:
+        if not self.episodes and split == "train":
             raise ValueError("Empty split")
 
     def batch(self, seed, *, batch_size=32, stats=None):
