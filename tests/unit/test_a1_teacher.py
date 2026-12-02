@@ -127,6 +127,16 @@ def test_teacher_holds_until_observed_opening_settles():
     assert held
 
 
+def test_retained_opening_allows_slow_outward_motion_but_restarts_after_missing_support():
+    teacher = teacher_fixture(hold_goal_deg=45, retained_opening_hold=True)
+    for i in range(179):
+        assert not teacher.stable_hold(i / 60, np.deg2rad(45 + 0.8 * i / 60))
+    assert teacher.stable_hold(179 / 60, np.deg2rad(45 + 0.8 * 179 / 60))
+    assert not teacher.stable_hold(4, np.deg2rad(48))
+    for i in range(1, 181):
+        assert not teacher.stable_hold(4 + i / 60, np.deg2rad(38))
+
+
 @pytest.mark.parametrize("force_error", [-2.0, 2.0])
 def test_pressure_spikes_bound_relative_trim_while_transport_tracks_moving_surface(force_error):
     teacher = teacher_fixture(limit_pressure_rate=True, transport_surface_motion=True)

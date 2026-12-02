@@ -10,7 +10,7 @@ from alexdoor_xas.action.frames import ObjectFrame
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.observations import observation_columns
-from alexdoor_xas.qualification.synthetic_probe import contact_ramp_offset
+from alexdoor_xas.qualification.synthetic_probe import contact_ramp_offset, retained_opening_ready
 
 
 class SensorA1Teacher:
@@ -34,6 +34,7 @@ class SensorA1Teacher:
         resolve_acquisition_tangent=False,
         follow_normal=False,
         hold_goal_deg=None,
+        retained_opening_hold=False,
         hold_ramp_s=0.0,
         push_pace_deg_s=None,
         limit_pressure_rate=False,
@@ -62,6 +63,9 @@ class SensorA1Teacher:
         ):
             raise ValueError("Invalid observed opening ramp duration")
         self.hold_goal = None if hold_goal_deg is None else np.deg2rad(hold_goal_deg)
+        if retained_opening_hold and self.hold_goal is None:
+            raise ValueError("A retained opening requires an observed task goal")
+        self.retained_opening_hold = retained_opening_hold
         self.hold_ramp_s = hold_ramp_s
         if push_pace_deg_s is not None and (
             self.hold_goal is None or not np.isfinite(push_pace_deg_s) or push_pace_deg_s <= 0
@@ -347,9 +351,19 @@ class SensorA1Teacher:
         return drive * (push_force - lower) + (1 - drive) * (self.settling_force_n - estimate)
 
     def stable_hold(self, now, angle):
+        if self.retained_opening_hold and self.hold_angles:
+            if abs(now - self.hold_angles[-1][0] - self.dt) > 1e-8:
+                self.hold_angles.clear()
         self.hold_angles.append((now, angle))
         while now - self.hold_angles[0][0] > self.setup.hold_settle_s + 1e-8:
             self.hold_angles.popleft()
+        if self.retained_opening_hold:
+            return retained_opening_ready(
+                [a for _, a in self.hold_angles],
+                self.hold_goal - np.deg2rad(self.setup.tie_deg),
+                self.setup,
+                self.dt,
+            )
         return now - self.hold_angles[0][0] >= self.setup.hold_settle_s - 1e-8 and np.ptp(
             [a for _, a in self.hold_angles]
         ) <= np.deg2rad(self.setup.tie_deg)

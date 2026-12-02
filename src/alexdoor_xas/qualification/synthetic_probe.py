@@ -213,6 +213,19 @@ def contact_ramp_offset(elapsed_s, setup):
     return -setup.precontact_m + (setup.precontact_m + compression) * fraction
 
 
+def retained_opening_ready(angles, minimum_angle, setup, dt):
+    """Keep a usable opening under load, with slow panel motion at withdrawal."""
+    count = round(setup.hold_settle_s / dt)
+    recent = round(setup.stabilization_window_s / dt)
+    if len(angles) < count or not 1 <= recent < count:
+        return False
+    window = np.asarray(angles)[-count:]
+    return bool(
+        np.min(window) >= minimum_angle
+        and np.ptp(window[-(recent + 1) :]) <= np.deg2rad(setup.tie_deg)
+    )
+
+
 class SustainedAngle:
     """Lower angle in a contiguous valid-contact window, with real timestamps."""
 

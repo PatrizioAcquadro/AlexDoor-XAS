@@ -60,6 +60,51 @@ def test_complete_controlled_hold_and_commanded_release_pass():
     assert result["contact_losses"] == 0
 
 
+@pytest.mark.parametrize(
+    "rate,retreat,reclose,intent,expected",
+    [
+        (0.8, 0.02, False, True, True),
+        (1.5, 0.02, False, True, False),
+        (0.8, 0.0, False, True, False),
+        (0.8, 0.02, True, True, False),
+        (0.8, 0.02, False, False, False),
+    ],
+)
+def test_retained_opening_requires_slow_exit_actual_withdrawal_and_clearance(
+    rate, retreat, reclose, intent, expected
+):
+    score = PilotEvaluation(
+        ProbeSetup(),
+        50,
+        1 / 60,
+        prescribed_material=False,
+        require_stabilization=True,
+        retained_opening_hold=True,
+    )
+    for tick in range(1, 401):
+        withdrawing = tick > 205
+        angle = 45 + rate * min(tick, 205) / 60
+        if reclose and tick == 230:
+            angle = 39
+        x = -min(1.0, max(0, tick - 207) / 20) * retreat
+        score.update(
+            row(
+                tick / 60,
+                opening_angle_rad=np.deg2rad(angle),
+                panel_normal=[1, 0, 0],
+                tool_position=[x, 0, 0],
+                door_speed_rad_s=0.0,
+                actual_joint_speed_peak_rad_s=0.0,
+                release_phase=withdrawing and intent,
+                commanded_withdrawal=withdrawing,
+                native_force_n=[0, 0] if tick > 210 else [1, 1],
+                native_gap_m=[None, None] if tick > 210 else [0, 0],
+                surface_separation_m=0.02 if withdrawing else 0.0,
+            )
+        )
+    assert score.result()["task_success"] is expected
+
+
 def test_free_coasting_cannot_supply_controlled_opening_or_hold():
     score = PilotEvaluation(ProbeSetup(), 50.0, 1 / 60)
     for tick in range(1, 211):

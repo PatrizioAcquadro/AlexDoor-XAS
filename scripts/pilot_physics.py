@@ -992,6 +992,18 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         recipe=args.recipe,
     )
     teacher = args.mode == "demonstrate"
+    a1_recipe = (
+        json.loads(args.operational_recipe.read_text())
+        if (teacher or args.temporal_act) and args.operational_recipe is not None
+        else {}
+    )
+    retained_hold = a1_recipe.get("retained_opening_hold", False)
+    if type(retained_hold) is not bool or (
+        retained_hold and not a1_recipe.get("observed_hold_goal_deg")
+    ):
+        raise ValueError(
+            "Retained opening requires a boolean selection and an observed opening goal"
+        )
     if teacher:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA
         from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
@@ -1002,7 +1014,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         binding = observer.binding
         # Plan within the existing calibrated loaded range, allowing the same
         # one-step motion and stopping travel checked independently at dispatch.
-        teacher_recipe = json.loads(args.operational_recipe.read_text())
+        teacher_recipe = a1_recipe
         policy = SensorA1Teacher(
             binding,
             robot,
@@ -1018,6 +1030,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             resolve_acquisition_tangent=teacher_recipe.get("resolve_acquisition_tangent", False),
             follow_normal=teacher_recipe.get("follow_loaded_normal", False),
             hold_goal_deg=teacher_recipe.get("observed_hold_goal_deg"),
+            retained_opening_hold=retained_hold,
             hold_ramp_s=teacher_recipe.get("observed_hold_ramp_s", 0.0),
             push_pace_deg_s=teacher_recipe.get("observed_push_pace_deg_s"),
             limit_pressure_rate=teacher_recipe.get("limit_loaded_pressure_rate", False),
@@ -1243,6 +1256,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             reference["theta_expert_d"],
             io.dt,
             prescribed_material=not (args.temporal_act or teacher),
+            retained_opening_hold=retained_hold,
             **score_options,
         )
 
@@ -1331,6 +1345,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             )
             if material_evaluation is not None:
                 material_evaluation.update(physical)
+            if retained_hold and teacher:
+                physical["release_phase"] = pending["stage"] in (
+                    PHASES.index("release"),
+                    PHASES.index("stabilize"),
+                )
             peak_force = max(peak_force, max(physical["native_force_n"]))
             independent.update(evaluation.update(physical) if evaluation is not None else physical)
         evaluator_states.write(json.dumps(json_safe(independent), allow_nan=False) + "\n")
@@ -1516,7 +1535,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     if args.temporal_act or teacher:
         from alexdoor_xas.policies.observed_a1 import ObservedOpening
 
-        runner.observed_opening = ObservedOpening(setup, io.dt)
+        runner.observed_opening = ObservedOpening(
+            setup,
+            io.dt,
+            opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
+        )
     delayed_geometry = (
         geometry is not None and case.get("geometry_clock") == "measured_processing_delay"
     )

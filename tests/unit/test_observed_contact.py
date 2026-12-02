@@ -1093,8 +1093,9 @@ def test_complete_volume_pays_contact_projection_before_monitor(reserve_factor, 
 @pytest.mark.parametrize(
     "retreat,reclosed,expected", [(0.02, False, True), (0.0, False, False), (0.02, True, False)]
 )
+@pytest.mark.parametrize("opening_goal_deg", [None, 45.0])
 def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
-    retreat, reclosed, expected
+    retreat, reclosed, expected, opening_goal_deg
 ):
     from types import SimpleNamespace
 
@@ -1107,7 +1108,7 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
     from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
     from perception_helpers import supported_patch
 
-    progress = ObservedOpening(ProbeSetup(), 1 / 60)
+    progress = ObservedOpening(ProbeSetup(), 1 / 60, opening_goal_deg=opening_goal_deg)
     select = LocalContactSelection("chosen", "p", 0, "policy")
     for tick in range(351):
         now = tick / 60

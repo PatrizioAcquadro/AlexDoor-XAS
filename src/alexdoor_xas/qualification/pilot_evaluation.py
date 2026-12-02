@@ -5,7 +5,11 @@ from collections import deque
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from alexdoor_xas.qualification.synthetic_probe import ContactLoad, SustainedAngle
+from alexdoor_xas.qualification.synthetic_probe import (
+    ContactLoad,
+    SustainedAngle,
+    retained_opening_ready,
+)
 
 
 class PilotEvaluation:
@@ -24,6 +28,7 @@ class PilotEvaluation:
         native_samples=2,
         require_stabilization=False,
         prescribed_material=True,
+        retained_opening_hold=False,
     ):
         if not np.isfinite(expert_degrees) or expert_degrees <= 0:
             raise ValueError("Missing frozen matched expert reference")
@@ -32,6 +37,9 @@ class PilotEvaluation:
         self.native_samples = native_samples
         self.require_stabilization = require_stabilization
         self.prescribed_material = prescribed_material
+        self.retained_opening_hold = retained_opening_hold
+        self.retained_through_release = True
+        self.withdrawal_origin = self.withdrawal_normal = None
         self.stabilized = False
         self.release_time = None
         self.tail = deque(maxlen=round(setup.stabilization_window_s / control_dt))
@@ -96,19 +104,47 @@ class PilotEvaluation:
         # Active, physically loaded material tracking remains controlled contact;
         # uncommanded or unloaded coasting never contributes to this window.
         self.window.update(t, angle, valid)
+        withdrawing = commanded and row["commanded_withdrawal"]
+        if self.retained_opening_hold and self.release_attempted and not self.released and loaded:
+            # An unloading command can reverse before the hand actually withdraws.
+            if not self.was_loaded or not (withdrawing or row.get("release_phase", False)):
+                self.contact_losses += int(not self.was_loaded)
+                self.release_attempted = self.hold_valid = False
+        previous_hold = self.hold_valid
         if valid and angle >= self.required_angle:
             self.hold_start = t - self.dt if self.hold_start is None else self.hold_start
             self.hold_angles.append(angle)
             if t - self.hold_start >= self.setup.hold_settle_s - 1e-9:
-                if self.prescribed_material or np.ptp(self.hold_angles) <= np.deg2rad(
-                    self.setup.tie_deg
+                if self.retained_opening_hold and not self.release_attempted:
+                    self.hold_valid = retained_opening_ready(
+                        self.hold_angles, self.required_angle, self.setup, self.dt
+                    )
+                elif not self.retained_opening_hold and (
+                    self.prescribed_material
+                    or np.ptp(self.hold_angles) <= np.deg2rad(self.setup.tie_deg)
                 ):
                     self.hold_valid = True
         else:
             self.hold_start = None
             self.hold_angles.clear()
-        withdrawing = commanded and row["commanded_withdrawal"]
-        self.release_attempted |= self.hold_valid and self.was_loaded and withdrawing
+        if self.retained_opening_hold:
+            if not self.release_attempted:
+                if (
+                    previous_hold
+                    and self.was_loaded
+                    and withdrawing
+                    and row.get("release_phase", True)
+                ):
+                    self.release_attempted = True
+                    self.hold_valid = True
+                    self.withdrawal_origin = np.asarray(self.last_row["tool_position"])
+                    self.withdrawal_normal = np.asarray(row["panel_normal"])
+                elif not valid or angle < self.required_angle:
+                    self.hold_valid = False
+            if self.release_attempted and angle < self.required_angle:
+                self.retained_through_release = False
+        else:
+            self.release_attempted |= self.hold_valid and self.was_loaded and withdrawing
         released_now = bool(
             self.hold_valid
             and self.release_attempted
@@ -119,6 +155,10 @@ class PilotEvaluation:
             and row["applied_tracking_error_m"] is not None
             and row["applied_tracking_error_m"] <= self.setup.position_tolerance
             and not row["physical_violations"]
+            and (
+                not self.retained_opening_hold
+                or (self.withdrawal_origin - row["tool_position"]) @ self.withdrawal_normal >= 0.01
+            )
         )
         if self.released and loaded:
             self.violations.add("recontact_after_release")
@@ -168,9 +208,10 @@ class PilotEvaluation:
             and self.released
             and not self.violations
             and self.contact_losses == 0
+            and self.retained_through_release
             and (not self.require_stabilization or self.stabilized)
         )
-        return dict(
+        score = dict(
             task_success=bool(self.learned_commands and not self.reference_commands and complete),
             reference_cycle_success=bool(
                 self.reference_commands and not self.learned_commands and complete
@@ -190,6 +231,14 @@ class PilotEvaluation:
             peak_native_force_n=self.peak_force_n,
             physical_violations=sorted(self.violations),
         )
+        if self.retained_opening_hold:
+            score.update(
+                hold_criterion="retained_opening",
+                retained_through_release=self.retained_through_release
+                if self.release_attempted
+                else None,
+            )
+        return score
 
 
 def physical_row(
@@ -248,6 +297,7 @@ def physical_row(
             (float(np.max(abs(s.dq))) for s in env.load_samples), default=0.0
         ),
         tool_position=position.tolist(),
+        panel_normal=None if separation is None else normal.tolist(),
         native_force_n=force,
         native_gap_m=gaps,
         physical_violations=sorted(set(violations)),

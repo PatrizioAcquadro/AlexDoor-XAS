@@ -5,14 +5,20 @@ from collections import deque
 import numpy as np
 
 from alexdoor_xas.perception.contracts import validate_local_contact
+from alexdoor_xas.qualification.synthetic_probe import retained_opening_ready
 
 
 class ObservedOpening:
     """Recognize loaded opening, hold, withdrawal and settling using sensor evidence."""
 
-    def __init__(self, setup, control_dt):
+    def __init__(self, setup, control_dt, *, opening_goal_deg=None):
         self.setup = setup
         self.dt = control_dt
+        if opening_goal_deg is not None and not setup.tie_deg < opening_goal_deg < 180:
+            raise ValueError("Invalid observed opening goal")
+        self.minimum_opening = (
+            None if opening_goal_deg is None else np.deg2rad(opening_goal_deg - setup.tie_deg)
+        )
         self.hold = deque()
         self.tail = deque()
         self.reset()
@@ -51,6 +57,7 @@ class ObservedOpening:
             or not np.isfinite(contact.time_s)
             or abs(contact.time_s - now) > 1e-8
             or abs(angle) <= self.setup.orientation_tolerance
+            or (self.minimum_opening is not None and abs(angle) < self.minimum_opening)
         ):
             self.hold.clear()
             self.tail.clear()
@@ -65,11 +72,15 @@ class ObservedOpening:
             while self.hold and now - self.hold[0][0] > self.setup.hold_settle_s + 1e-8:
                 self.hold.popleft()
             angles = [a for _, a in self.hold]
-            if (
-                now - self.hold[0][0] >= self.setup.hold_settle_s - self.dt - 1e-8
-                and abs(angle) > self.setup.orientation_tolerance
-                and np.ptp(angles) <= np.deg2rad(self.setup.tie_deg)
-            ):
+            ready = now - self.hold[0][0] >= self.setup.hold_settle_s - self.dt - 1e-8 and np.ptp(
+                angles
+            ) <= np.deg2rad(self.setup.tie_deg)
+            if self.minimum_opening is not None:
+                ready = retained_opening_ready(
+                    np.abs(angles), self.minimum_opening, self.setup, self.dt
+                )
+                self.held = ready
+            if ready:
                 self.held = True
                 self.held_tool = tool.origin.copy()
         else:
