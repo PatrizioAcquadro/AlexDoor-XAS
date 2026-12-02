@@ -1024,6 +1024,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             settling_force_n=teacher_recipe.get("estimated_settling_force_n"),
             use_settling_admittance=teacher_recipe.get("use_settling_admittance", False),
             match_settling_normal=teacher_recipe.get("match_settling_normal", False),
+            match_push_normal=teacher_recipe.get("match_push_normal", False),
         )
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA

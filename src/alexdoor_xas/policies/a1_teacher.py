@@ -40,6 +40,7 @@ class SensorA1Teacher:
         settling_force_n=None,
         use_settling_admittance=False,
         match_settling_normal=False,
+        match_push_normal=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -78,6 +79,7 @@ class SensorA1Teacher:
         if match_settling_normal and self.hold_goal is None:
             raise ValueError("Matching settling travel requires an observed opening goal")
         self.match_settling_normal = match_settling_normal
+        self.match_push_normal = match_push_normal
         self.delivered_target_pose = delivered_target_pose
         self.joint_stiffness = np.asarray(joint_stiffness, dtype=float)
         if self.joint_stiffness.shape != (7,) or not (
@@ -135,6 +137,7 @@ class SensorA1Teacher:
             and abs(evidence.time_s - now) < 1e-8
         )
         offset = -self.setup.precontact_m
+        normal_weight = 0.0
         if self.phase == "approach":
             goal = panel.origin + normal * offset
             error = max(
@@ -165,6 +168,9 @@ class SensorA1Teacher:
             if not loaded:
                 raise ValueError("teacher_lost_observed_load")
             drive = self.opening_drive(now, angle)
+            normal_weight = (
+                drive * self.match_push_normal + (1 - drive) * self.match_settling_normal
+            )
             delivered = self.delivered_target_pose()
             elastic = float((delivered.origin - tool.origin) @ normal)
             linear = self.root[:3, :3] @ jacobian[0, :3].detach().cpu().numpy()
@@ -224,11 +230,11 @@ class SensorA1Teacher:
         j = jacobian[0].detach().cpu().numpy()
         j = np.concatenate((self.root[:3, :3] @ j[:3], self.root[:3, :3] @ j[3:]))
         step = self.joint_step(j, q, error)
-        if self.match_settling_normal and self.phase in ("push", "hold") and drive < 1:
+        if normal_weight > 0 and self.phase in ("push", "hold"):
             target, target_jac = self.chain.forward(self.chain.array(q + step)[None])
             world_target = self.root @ target[0].detach().cpu().numpy()
             axis = normal @ self.root[:3, :3] @ target_jac[0, :3].detach().cpu().numpy()
-            residual = (1 - drive) * (normal @ (goal - world_target[:3, 3]))
+            residual = normal_weight * (normal @ (goal - world_target[:3, 3]))
             low, high = self.step_bounds(q)
             step = self.correct_normal_step(step, low, high, axis, residual)
         return step[None]
