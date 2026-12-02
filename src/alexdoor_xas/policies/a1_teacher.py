@@ -31,6 +31,7 @@ class SensorA1Teacher:
         joint_stiffness,
         *,
         resolve_tangent=False,
+        resolve_acquisition_tangent=False,
         follow_normal=False,
         hold_goal_deg=None,
         hold_ramp_s=0.0,
@@ -47,6 +48,7 @@ class SensorA1Teacher:
         self.root = np.asarray(root_world)
         self.contact, self.setup, self.dt = contact, setup, dt
         self.resolve_tangent = resolve_tangent
+        self.resolve_acquisition_tangent = resolve_acquisition_tangent
         self.follow_normal = follow_normal
         if hold_goal_deg is not None and not 0 < hold_goal_deg < 180:
             raise ValueError("Expected an observed opening goal between zero and 180 degrees")
@@ -198,6 +200,14 @@ class SensorA1Teacher:
         if self.phase in ("push", "hold"):
             bound = patch.pose_support.position_bound_m if self.resolve_tangent else 0.0
             goal, orientation = self.loaded_pose(delivered, goal, orientation, normal, bound)
+        elif self.phase == "contact" and self.resolve_acquisition_tangent:
+            goal, orientation = self.loaded_pose(
+                self.delivered_target_pose(),
+                goal,
+                orientation,
+                normal,
+                patch.pose_support.position_bound_m,
+            )
         if self.phase == "approach":
             u = min(1.0, (now - self.phase_start + self.dt) / self.setup.approach_s)
             blend = u * u * (3 - 2 * u)
@@ -224,9 +234,9 @@ class SensorA1Teacher:
         return rotation @ self.loaded_frame @ self.contact_rotation
 
     def loaded_pose(self, previous, goal, orientation, normal, position_bound_m=0.0):
-        # A new RGB-D frame can shift the estimated material tangentially while
-        # the fingers are loaded. Move the acknowledged setpoint continuously
-        # over the force observation window. Normal pressure keeps its own loop.
+        # A new RGB-D frame can shift the estimated contact point sideways.
+        # Slew from the acknowledged target over the force observation window.
+        # The normal component follows the acquisition ramp or pressure command.
         alpha = -np.expm1(-self.dt / self.contact.config.force_window_s)
         delta = goal - previous.origin
         along = normal * (normal @ delta)
