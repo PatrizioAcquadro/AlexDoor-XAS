@@ -967,7 +967,7 @@ def replay(env, args, protocol):
 
 def rollout(env, args, protocol, robot, setup, inspection, split):
     """Run learned commands with observed geometry and actual-motion admission."""
-    from dataclasses import asdict
+    from dataclasses import asdict, replace
     from types import SimpleNamespace
 
     import numpy as np
@@ -1021,13 +1021,16 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         # Plan within the existing calibrated loaded range, allowing the same
         # one-step motion and stopping travel checked independently at dispatch.
         teacher_recipe = a1_recipe
+        teacher_setup = replace(
+            setup, release_s=teacher_recipe.get("withdrawal_s", setup.release_s)
+        )
         policy = SensorA1Teacher(
             binding,
             robot,
             io.tool_fk.chain,
             io.calibration["root_world"],
             io.safety.checks.contact_monitor,
-            setup,
+            teacher_setup,
             io.dt,
             motion.planning_bounds,
             io.delivered_target_pose,
