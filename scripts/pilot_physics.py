@@ -137,6 +137,11 @@ def run_pilot(argv, runtime):
     parser.add_argument("--space", choices=("A1_joint_delta", "A2_ee_delta"))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument(
+        "--diagnostic-hold-s",
+        type=float,
+        help="Extend only the independent reference hold; retain the setup's push planning horizon",
+    )
+    parser.add_argument(
         "--temporal-act", action="store_true", help="Native causal temporal ACT A1 checkpoint"
     )
     parser.add_argument(
@@ -188,6 +193,8 @@ def run_pilot(argv, runtime):
         help="Historical recipe identity; must agree with the protocol and checkpoint",
     )
     args = parser.parse_args(argv)
+    if args.diagnostic_hold_s is not None and args.mode != "reference-trial":
+        parser.error("--diagnostic-hold-s requires reference-trial")
     if args.mode in ("demonstrate", "reference-trial"):
         if not args.operational_recipe or any(
             (
@@ -552,9 +559,15 @@ def run_pilot(argv, runtime):
                 args.output / "teacher",
                 capture_evidence=False,
                 inspection=inspection,
+                diagnostic_hold_s=args.diagnostic_hold_s,
             )
             if args.mode == "reference-trial":
-                result.update(scope="independent_scoring_reference_trial", asset_id=args.asset_id)
+                scope = (
+                    "extended_hold_reference_diagnostic"
+                    if args.diagnostic_hold_s is not None
+                    else "independent_scoring_reference_trial"
+                )
+                result.update(scope=scope, asset_id=args.asset_id)
             else:
                 required = protocol["collection_required_opening_deg"][args.asset_id]
                 result.update(

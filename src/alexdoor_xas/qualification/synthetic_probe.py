@@ -859,6 +859,7 @@ def run_probe(
     intermediate=None,
     campaign=None,
     task_hold=None,
+    diagnostic_hold_s=None,
     controller=None,
     full_cycle_correction=None,
     rotate_at_withdrawal=False,
@@ -868,6 +869,14 @@ def run_probe(
 
     from alexdoor_xas.envs.door_task.door_push_purdue_env import tensor
 
+    if diagnostic_hold_s is not None and (
+        not np.isfinite(diagnostic_hold_s)
+        or diagnostic_hold_s < setup.hold_settle_s
+        or any(v is not None for v in (recorder, campaign, intermediate, controller, task_hold))
+    ):
+        raise ValueError(
+            "Extended hold requires an ordinary independent reference and its full hold"
+        )
     chain, gripper_ids, root_p, root_r = prepare_probe(
         env,
         door,
@@ -912,6 +921,8 @@ def run_probe(
         raise ValueError("Continued acquisition load requires the declared C2 pace transition")
     settle_c_hold = family == "C"
     hold_budget_s = setup.hold_settle_s * (2 if settle_c_hold else 1)
+    if diagnostic_hold_s is not None:
+        hold_budget_s = diagnostic_hold_s
     from alexdoor_xas.qualification.collection_phase import diagnostic_hold_minimum
 
     hold_minimum_s = diagnostic_hold_minimum(setup, campaign, hold_budget_s)

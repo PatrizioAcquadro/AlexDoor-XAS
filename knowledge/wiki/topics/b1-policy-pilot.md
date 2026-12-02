@@ -64,6 +64,8 @@ Physically identical lighting variants can reuse paired references when the rese
 
 For the independent probe, `maintain_hold_lead` retains the material-following lead at push exit while the pressure loop regulates support. The default position hold blends that lead away. Both repeats and their scored robot trial must use the same setup.
 
+In `reference-trial`, `--diagnostic-hold-s` extends the measured hold without changing the configured push tracking and reachability forecasts. The original setup stays in `runtime.json` and `hold_duration_budget_s` records the diagnostic budget in the result. Reference pairing excludes this diagnostic scope.
+
 ## Prospective evaluation of a selected temporal A1 policy
 
 In the pilot protocol each condition can specify `door_translation_xy_m`, `door_mass_scale`, `door_hinge_damping` and `lighting_scale`. Translation moves the frame, panel, attached handle and fixed world anchor before physics starts. Matched physical references include the applied translation and dynamics. The actor receives their effects through its sensors.

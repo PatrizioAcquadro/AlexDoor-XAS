@@ -257,6 +257,12 @@ def test_matching_reference_pair_checks_independent_starts_and_backend(tmp_path)
             (path / f"{name}.json").write_text(json.dumps(value))
     reference = matched_reference(a, b)
     assert reference["theta_expert_d"] == 50
+    (b / "report.json").write_text(
+        json.dumps(dict(trial, scope="extended_hold_reference_diagnostic"))
+    )
+    with pytest.raises(ValueError, match="Incomplete independent reference trial"):
+        matched_reference(a, b)
+    (b / "report.json").write_text(json.dumps(trial))
     runtime = dict(
         physics_profile="steel",
         evaluation_tier="LIGHT",
