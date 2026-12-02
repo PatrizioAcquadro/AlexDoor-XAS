@@ -5,7 +5,7 @@ requirements, and Git owns ordinary implementation and attempt history.
 
 | Period | Milestone | Canonical record |
 |---|---|---|
-| 2026-12-01–02 | Three sensor-only Steel demonstrations opened D2 and stabilized with more than 35 mm clearance across dim and nominal lighting. The two-demonstration ACT checkpoint reached contact in dim and bright light with zero controlled opening. The next checkpoint trained on all three sources. | [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
+| 2026-12-01–02 | Three sensor-only Steel demonstrations opened D2 and stabilized with more than 35 mm clearance across dim and nominal lighting. ACT trained on all three demonstrations and produced 0.96°–1.10° of controlled opening across three lights. All three autonomous trials stopped during the first push. | [[experiments/policy-pilot-results#Sensor-only A1 simulation]] |
 | 2026-11-23 | D3 independent RGB-D, competing-edge controls and finite-volume replay kept the ordinary nominal gated. D4 native prefix timing improved with all 601 motion decisions preserved and both stop intervals verified. | [[experiments/observed-cycle-collection#Independent D3 views and material identity]], [[experiments/observed-cycle-collection#D4 collection timing]] |
 | 2026-11-23 | D4 and the paired gantry benchmark moved to upstream Newton Steel. The native camera and safe interruption were verified. | [[topics/paired-physics-benchmarks]], [[experiments/observed-cycle-collection#Native OVRTX D4-N]] |
 | 2026-11-13–16 | Standard native Steel/Warp collection and door qualification commissioned. The second guarded D4 Steel nominal stopped during push and passed its safety stop. | [[topics/purdue-b1-robot-and-contact]], [[experiments/observed-cycle-collection]] |
