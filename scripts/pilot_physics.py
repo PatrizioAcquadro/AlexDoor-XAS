@@ -155,6 +155,11 @@ def run_pilot(argv, runtime):
         help="Use a second learned A1 checkpoint after 0.30 s of observed contact",
     )
     parser.add_argument(
+        "--release-checkpoint",
+        type=Path,
+        help="Learned joint withdrawal after a sensor-confirmed held opening",
+    )
+    parser.add_argument(
         "--reference-recording",
         type=Path,
         help="Diagnostic A1 command replay through the same operational checks; no learned success",
@@ -278,6 +283,15 @@ def run_pilot(argv, runtime):
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     frozen = "frozen_temporal_a1" in protocol
+    if args.release_checkpoint is not None and (
+        args.mode != "rollout"
+        or not args.push_checkpoint
+        or args.teacher_after_contact_s is not None
+        or args.reference_recording
+    ):
+        parser.error(
+            "Learned withdrawal requires ordinary temporal A1 execution and a push checkpoint"
+        )
     if args.push_checkpoint is not None and (
         not args.temporal_act
         or args.intermediate_state
@@ -1321,6 +1335,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             family=args.family,
             checkpoint=str(args.checkpoint),
             **({"push_checkpoint": str(args.push_checkpoint)} if args.push_checkpoint else {}),
+            **(
+                {"release_checkpoint": str(args.release_checkpoint)}
+                if args.release_checkpoint
+                else {}
+            ),
             action_space=policy.action_space,
             binding=binding.to_dict(),
             robot_asset=robot.to_dict(),
@@ -1658,6 +1677,12 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
         )
+    if args.release_checkpoint is not None:
+        from alexdoor_xas.policies.joint_release import JointRelease
+
+        if not retained_hold:
+            raise ValueError("Learned withdrawal requires an observed retained-opening goal")
+        runner.joint_release = JointRelease(args.release_checkpoint)
     delayed_geometry = (
         geometry is not None and case.get("geometry_clock") == "measured_processing_delay"
     )
@@ -1776,6 +1801,15 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         family=args.family,
         action_space=policy.action_space,
         checkpoint=str(args.checkpoint),
+        **(
+            dict(
+                release_checkpoint=str(args.release_checkpoint),
+                release_switch_time_s=runner.joint_release.started_s,
+                release_park_time_s=runner.joint_release.parked_s,
+            )
+            if args.release_checkpoint
+            else {}
+        ),
         **(
             dict(push_checkpoint=str(args.push_checkpoint), push_switch_time_s=push_switch_time_s)
             if args.push_checkpoint

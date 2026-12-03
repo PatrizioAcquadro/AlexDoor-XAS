@@ -295,6 +295,7 @@ class B1Runner:
             raise ValueError("Inference-only pilot requires an explicit pilot binding")
         self.pilot_inference_only = pilot_inference_only
         self.admission_source = admission_source
+        self.joint_release = None
         self.observed_opening = observed_opening
         self.source_options = dict(
             temporal_ensemble=temporal_ensemble, n_action_steps=n_action_steps
@@ -312,6 +313,8 @@ class B1Runner:
         self.adapter.reset()
         if self.observed_opening is not None:
             self.observed_opening.reset()
+        if self.joint_release is not None:
+            self.joint_release.reset()
         self.observer.reset()
         self.policy.reset(seed)
         self.source = self.policy.chunk_source(lambda obs: obs.features, **self.source_options)
@@ -402,7 +405,13 @@ class B1Runner:
                 if validate := getattr(self.policy, "validate_observation", None):
                     validate(observation)
                 row = None
-                if self.policy.action_space == A4_OBJ_CENTRIC_CHUNK:
+                if self.joint_release is not None:
+                    row = self.joint_release.action(
+                        observation, self.observed_opening, self.io, self.policy.binding
+                    )
+                if row is not None:
+                    self.pending.clear()
+                elif self.policy.action_space == A4_OBJ_CENTRIC_CHUNK:
                     if self.adapter.motion is None:
                         # Replan at each segment boundary, never average discrete stages.
                         row = self.source(observation)[0]
