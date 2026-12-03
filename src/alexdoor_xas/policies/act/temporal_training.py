@@ -133,16 +133,17 @@ class TemporalTrainingSet:
         if not self.episodes and split == "train":
             raise ValueError("Empty split")
 
-    def batch(self, seed, *, batch_size=32, stats=None):
-        if batch_size < 4 or batch_size % 4:
-            raise ValueError("Batch size must be a positive multiple of four")
-        if self.focus and batch_size % 8:
-            raise ValueError("Half-batch focus requires a multiple of eight")
+    def batch(self, seed, *, batch_size=32, stats=None, windows_per_draw=4):
+        if windows_per_draw not in (1, 4) or batch_size <= 0 or batch_size % windows_per_draw:
+            raise ValueError("Batch size must contain whole draws of one or four windows")
+        draws = batch_size // windows_per_draw
+        if self.focus and draws % 2:
+            raise ValueError("Half-batch focus requires an even number of draws")
         rng = np.random.default_rng(seed)
         selections = defaultdict(list)
         doors = list(self.doors)
-        for block in range(batch_size // 4):
-            if self.focus and block < batch_size // 8:
+        for block in range(draws):
+            if self.focus and block < draws // 2:
                 index = int(rng.choice(list(self.focus)))
                 strata = self.focus[index]
                 name = list(strata)[int(rng.integers(len(strata)))]
@@ -152,7 +153,7 @@ class TemporalTrainingSet:
                 name = list(door)[int(rng.integers(len(door)))]
                 index = int(rng.choice(door[name]))
                 rows = self.records[index]["strata"][name]
-            selections[index].extend(rng.choice(rows, 4).tolist())
+            selections[index].extend(rng.choice(rows, windows_per_draw).tolist())
         batch = mixed_temporal_batch((self.episodes[i], rows) for i, rows in selections.items())
         return normalize_temporal_batch(batch, stats) if stats is not None else batch
 

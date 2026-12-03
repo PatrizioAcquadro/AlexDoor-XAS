@@ -89,6 +89,13 @@ def main():
     parser.add_argument("--updates", type=int, default=128)
     parser.add_argument("--save-every", type=int, default=128)
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument(
+        "--windows-per-draw",
+        type=int,
+        choices=(1, 4),
+        default=4,
+        help="Training windows sharing one door, phase and source draw",
+    )
     parser.add_argument("--wall-seconds", type=float, default=900)
     parser.add_argument("--normalization", type=Path)
     parser.add_argument("--resume", type=Path)
@@ -165,6 +172,7 @@ def main():
         recipe=train.recipe,
         focus_episode_ids=list(train.focus_episode_ids),
         batch_size=args.batch_size,
+        windows_per_draw=args.windows_per_draw,
         training_episode_ids=list(selected_ids),
         development_episode_ids=[e.builder.episode_id for e in dev.episodes],
         normalization_fit_episode_ids=list(stats.train_episode_ids),
@@ -246,7 +254,12 @@ def main():
             if args.stop_file is not None and args.stop_file.exists():
                 break
             begin = time.monotonic()
-            batch = train.batch(args.seed * 1000000 + step, batch_size=args.batch_size, stats=stats)
+            batch = train.batch(
+                args.seed * 1000000 + step,
+                batch_size=args.batch_size,
+                stats=stats,
+                windows_per_draw=args.windows_per_draw,
+            )
             tensors = _to_device(collate_torch(batch), torch.device("cuda"))
             model.train()
             prediction, mu, logvar = model(tensors["obs"], tensors["actions"], tensors["is_pad"])

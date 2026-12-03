@@ -57,6 +57,13 @@ def test_door_sampling_ignores_duration_and_preserves_source_rows(request, tmp_p
             set(rows) <= ({250} if identity == "short" else set(range(230, 299)))
             for identity, rows in selected
         )
+        counts_per_batch = []
+        for seed in range(32):
+            selected.clear()
+            data.batch(seed, batch_size=8, windows_per_draw=1)
+            assert sum(len(rows) for _, rows in selected) == 8
+            counts_per_batch.append(sum(len(rows) for name, rows in selected if name == "short"))
+        assert any(count % 4 for count in counts_per_batch)
         with pytest.raises(ValueError, match="sealed"):
             temporal_training.TemporalTrainingSet(manifest, split="test")
     finally:
@@ -151,7 +158,7 @@ def test_half_batch_focus_retains_broad_data_and_admitted_sequence_starts(
         assert counts["episode2"] and counts["episode3"]
         assert all(set(rows) <= set(range(230, 299)) for _, rows in selected)
         assert data.recipe == "primary-nominal-critical-v2"
-        with pytest.raises(ValueError, match="multiple of eight"):
+        with pytest.raises(ValueError, match="even number of draws"):
             data.batch(0, batch_size=4)
     finally:
         data.close()
