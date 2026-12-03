@@ -37,6 +37,7 @@ class SensorA1Teacher:
         resolve_tangent=False,
         resolve_acquisition_tangent=False,
         follow_normal=False,
+        align_contact_normal=False,
         hold_goal_deg=None,
         retained_opening_hold=False,
         count_hold_ramp=False,
@@ -64,6 +65,7 @@ class SensorA1Teacher:
         self.resolve_tangent = resolve_tangent
         self.resolve_acquisition_tangent = resolve_acquisition_tangent
         self.follow_normal = follow_normal
+        self.align_contact_normal = align_contact_normal
         if hold_goal_deg is not None and not 0 < hold_goal_deg < 180:
             raise ValueError("Expected an observed opening goal between zero and 180 degrees")
         if (
@@ -188,6 +190,11 @@ class SensorA1Teacher:
         self.contact_tangent = panel.point_from_world(delivered.origin)
         self.contact_tangent[0] = 0.0
         self.contact_rotation = panel.rot.T @ delivered.rot
+        if self.align_contact_normal:
+            # Correct the inherited tilt in panel coordinates without twisting
+            # the wrist. loaded_pose slews toward this goal from the last target.
+            swing = self.normal_rotation(self.contact_rotation[:, 0], np.array([1.0, 0.0, 0.0]))
+            self.contact_rotation = swing @ self.contact_rotation
         self.loaded_frame = panel.rot.copy()
         self.best_angle, self.progress_time = angle, now
         self.transition("push", now)
@@ -346,11 +353,14 @@ class SensorA1Teacher:
         # A plane normal determines two wrist degrees of freedom. Transport
         # the loaded wrist by their shortest rotation, preserving its roll.
         old, new = self.loaded_frame[:, 0], panel_rotation[:, 0]
+        return self.normal_rotation(old, new) @ self.loaded_frame @ self.contact_rotation
+
+    @staticmethod
+    def normal_rotation(old, new):
         quaternion = np.r_[np.cross(old, new), 1.0 + old @ new]
         if np.linalg.norm(quaternion) <= 1e-8:
             raise ValueError("teacher_ambiguous_panel_normal_reversal")
-        rotation = Rotation.from_quat(quaternion).as_matrix()
-        return rotation @ self.loaded_frame @ self.contact_rotation
+        return Rotation.from_quat(quaternion).as_matrix()
 
     def loaded_pose(self, previous, goal, orientation, normal, position_bound_m=0.0):
         # A new RGB-D frame can shift the estimated contact point sideways.

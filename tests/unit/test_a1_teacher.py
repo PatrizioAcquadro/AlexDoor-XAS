@@ -376,3 +376,22 @@ def test_loaded_wrist_tracks_the_measured_normal_independently_of_in_plane_rotat
         teacher.wrist_orientation(initial @ Rotation.from_euler("z", np.pi).as_matrix())
     teacher.reset()
     np.testing.assert_allclose(teacher.wrist_orientation(noisy_basis), noisy_basis)
+
+
+@pytest.mark.parametrize("tilt", [-0.06, 0.0, 0.06])
+def test_contact_alignment_removes_tilt_preserving_roll_and_slews_the_first_command(tilt):
+    panel = ObjectFrame(np.array([0.1, -0.2, 0.3]), Rotation.from_euler("z", 0.6).as_matrix())
+    roll = Rotation.from_euler("x", 0.3).as_matrix()
+    delivered = ObjectFrame(
+        panel.origin, panel.rot @ Rotation.from_euler("y", tilt).as_matrix() @ roll
+    )
+    for align in (False, True):
+        teacher = teacher_fixture(align_contact_normal=align)
+        teacher.delivered_target_pose = lambda: delivered
+        teacher.begin_push(panel, 0, 1)
+        goal = teacher.wrist_orientation(panel.rot)
+        np.testing.assert_allclose(goal, panel.rot @ roll if align else delivered.rot, atol=1e-12)
+        _, command = teacher.loaded_pose(delivered, delivered.origin, goal, panel.rot[:, 0])
+        step = Rotation.from_matrix(command @ delivered.rot.T).magnitude()
+        alpha = -np.expm1(-teacher.dt / teacher.contact.config.force_window_s)
+        assert step == pytest.approx(alpha * abs(tilt) if align else 0)
