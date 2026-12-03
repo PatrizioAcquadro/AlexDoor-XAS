@@ -3,8 +3,35 @@
 import numpy as np
 import pytest
 
-from alexdoor_xas.qualification.pilot_evaluation import PilotEvaluation
+from alexdoor_xas.qualification.pilot_evaluation import PilotEvaluation, autonomous_opening_result
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
+
+
+def test_autonomous_opening_uses_sustained_angle_and_both_stops():
+    physical = dict(
+        expert_reference_deg=50,
+        controlled_opening_deg=40,
+        raw_max_opening_deg=49,
+        learned_commands=100,
+        reference_commands=0,
+        physical_violations=[],
+        released=False,
+    )
+    report = dict(
+        full_task_eligible=True,
+        physical_evaluation=physical,
+        post_stop=dict(passed=True, duration_s=2),
+        post_stop_diagnostic=dict(passed=True, duration_s=4),
+    )
+    assert autonomous_opening_result(report)["passed"]
+    physical["controlled_opening_deg"] = 39
+    assert not autonomous_opening_result(report)["passed"]
+    physical["controlled_opening_deg"] = 45
+    report["post_stop"]["passed"] = False
+    assert not autonomous_opening_result(report)["passed"]
+    physical["reference_commands"] = 10
+    with pytest.raises(ValueError, match="ordinary learned"):
+        autonomous_opening_result(report)
 
 
 def row(t, **changed):

@@ -5,11 +5,35 @@ from collections import deque
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from alexdoor_xas.qualification.stop import a1_stop_windows_passed
 from alexdoor_xas.qualification.synthetic_probe import (
     ContactLoad,
     SustainedAngle,
     retained_opening_ready,
 )
+
+REQUIRED_OPENING_FRACTION = 0.8
+
+
+def autonomous_opening_result(report):
+    """Score sustained loaded opening independently of the subsequent release."""
+    score = report["physical_evaluation"]
+    target = REQUIRED_OPENING_FRACTION * score["expert_reference_deg"]
+    achieved = score["controlled_opening_deg"]
+    if not (np.isfinite(target) and target > 0 and np.isfinite(achieved) and achieved >= 0):
+        raise ValueError("Missing valid independently scored opening")
+    if not report["full_task_eligible"] or score["reference_commands"]:
+        raise ValueError("Autonomous opening requires ordinary learned execution")
+    return dict(
+        target_deg=target,
+        sustained_deg=achieved,
+        passed=bool(
+            score["learned_commands"] > 0
+            and achieved >= target
+            and not score["physical_violations"]
+            and a1_stop_windows_passed(report)
+        ),
+    )
 
 
 class PilotEvaluation:
@@ -45,7 +69,7 @@ class PilotEvaluation:
         self.tail = deque(maxlen=round(setup.stabilization_window_s / control_dt))
         self.setup, self.dt = setup, control_dt
         self.reference_deg = float(expert_degrees)
-        self.required_angle = np.deg2rad(0.8 * expert_degrees)
+        self.required_angle = np.deg2rad(REQUIRED_OPENING_FRACTION * expert_degrees)
         self.load = ContactLoad(
             setup.contact_force_window_s,
             setup.loaded_force_n,

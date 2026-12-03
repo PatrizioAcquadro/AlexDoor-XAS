@@ -133,6 +133,37 @@ class ObservedContactTakeover:
         return self.teacher.propose(observation)
 
 
+class ContactPushPolicy:
+    """Select learned pushing at the first replan after sustained sensor contact."""
+
+    contact_duration_s = 0.30
+
+    def __init__(self, policy, monitor):
+        self.policy, self.monitor = policy, monitor
+        self.contact_since = self.switch_time_s = None
+
+    def reset(self, episode_id, generation):
+        self.contact_since = self.switch_time_s = None
+        self.policy.reset(episode_id, generation)
+
+    def observe(self, now):
+        evidence = self.monitor.result
+        if (
+            evidence is None
+            or evidence.status != "contact"
+            or not abs(evidence.time_s - now) < 1e-8
+        ):
+            self.contact_since = None
+        elif self.contact_since is None:
+            self.contact_since = now
+
+    def select(self, now):
+        if self.switch_time_s is None and self.contact_since is not None:
+            if now - self.contact_since >= self.contact_duration_s - 1e-8:
+                self.switch_time_s = now
+        return self.switch_time_s is not None
+
+
 class TemporalA1Execution:
     def __init__(
         self,
@@ -145,6 +176,7 @@ class TemporalA1Execution:
         startup=None,
         diagnostic_prefix=None,
         contact_takeover=None,
+        contact_push=None,
     ):
         cfg = observations.config
         if (
@@ -177,6 +209,17 @@ class TemporalA1Execution:
         if contact_takeover is not None and (startup is not None or diagnostic_prefix is not None):
             raise ValueError("Contact takeover requires an unassisted ordinary start")
         self.contact_takeover = contact_takeover
+        if contact_push is not None and (
+            startup is not None
+            or diagnostic_prefix is not None
+            or contact_takeover is not None
+            or contact_push.policy.config.model_contract() != cfg.model_contract()
+            or (contact_push.policy.chunk_size, contact_push.policy.n_action_steps) != (12, 6)
+        ):
+            raise ValueError(
+                "Learned contact switch requires compatible ordinary-start A1 policies"
+            )
+        self.contact_push = contact_push
         self.reference_command = False
         self.policy, self.binding, self.robot_asset = policy, binding, robot_asset
         self.observations, self.reuse = observations, bool(reuse)
@@ -192,6 +235,8 @@ class TemporalA1Execution:
             self.contact_takeover.reset()
         self.snapshot = None
         self.policy.reset(self.observations.episode_id, self.observations.generation)
+        if self.contact_push is not None:
+            self.contact_push.reset(self.observations.episode_id, self.observations.generation)
 
     def validate_observation(self, observation):
         # Called on EVERY executed row, including rows pending from a chunk.
@@ -204,6 +249,14 @@ class TemporalA1Execution:
         self.snapshot = snapshot
         if self.contact_takeover is not None:
             self.contact_takeover.observe(observation)
+        if self.contact_push is not None:
+            self.contact_push.observe(observation.time_s)
+
+    def predict(self, snapshot, *, now_s, reuse):
+        policy = self.policy
+        if self.contact_push is not None and self.contact_push.select(now_s):
+            policy = self.contact_push.policy
+        return policy.predict(snapshot, now_s=now_s, reuse=reuse)
 
     def chunk_source(self, observe, *, temporal_ensemble=False, n_action_steps=None):
         if temporal_ensemble or n_action_steps not in (None, 6):
@@ -224,9 +277,7 @@ class TemporalA1Execution:
                     return prefix
             self.reference_command = False
             snapshot = self.observations.build(observation.time_s)
-            chunk = np.asarray(
-                self.policy.predict(snapshot, now_s=observation.time_s, reuse=self.reuse)
-            )
+            chunk = np.asarray(self.predict(snapshot, now_s=observation.time_s, reuse=self.reuse))
             if chunk.shape != (12, 7) or not np.isfinite(chunk).all():
                 raise ValueError("Invalid temporal A1 action chunk")
             return chunk[:6].copy()
@@ -279,6 +330,7 @@ def temporal_a1_runner(
     startup=None,
     diagnostic_prefix=None,
     contact_takeover=None,
+    push_checkpoint=None,
 ):
     """Load a compatible checkpoint and explicitly opt into temporal A1 execution.
 
@@ -302,6 +354,12 @@ def temporal_a1_runner(
     policy = TemporalActPolicy.from_checkpoint(
         checkpoint, config=config, runtime_asset=io.robot_asset, device=device
     )
+    contact_push = None
+    if push_checkpoint is not None:
+        push_policy = TemporalActPolicy.from_checkpoint(
+            push_checkpoint, config=config, runtime_asset=io.robot_asset, device=device
+        )
+        contact_push = ContactPushPolicy(push_policy, io.safety.checks.contact_monitor)
     observations = IncrementalObservationBuilder(
         config, episode_id=episode_id, feedback_contract=feedback_contract
     )
@@ -314,6 +372,7 @@ def temporal_a1_runner(
         startup=startup,
         diagnostic_prefix=diagnostic_prefix,
         contact_takeover=contact_takeover,
+        contact_push=contact_push,
     )
     return B1Runner(
         execution,

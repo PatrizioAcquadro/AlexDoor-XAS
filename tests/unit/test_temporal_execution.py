@@ -9,7 +9,11 @@ import pytest
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.perception.admission import ActionAdmission, admit_action
 from alexdoor_xas.perception.contracts import OPERATIONAL_V1
-from alexdoor_xas.policies.act.execution import TemporalA1Execution, TemporalIngressObserver
+from alexdoor_xas.policies.act.execution import (
+    ContactPushPolicy,
+    TemporalA1Execution,
+    TemporalIngressObserver,
+)
 from alexdoor_xas.policies.act.temporal import TemporalActPolicy
 from alexdoor_xas.policies.common.b1_contract import PILOT_SCHEMA, PilotBinding
 from alexdoor_xas.policies.observations import B1Observer, FeatureBlock, VisualEncoding
@@ -198,6 +202,32 @@ def test_saved_events_order_six_of_twelve_replan_current_q_and_reset(replay_runn
     assert not any(execution.observations.rows.values())
     assert runner.run(max_ticks=7).control_steps == 7
     np.testing.assert_array_equal([c.value for c in io.commands], expected[:7])
+
+
+def test_learned_push_switch_requires_fresh_continuous_contact_and_resets(replay_runner):
+    _, _, approach, execution, _, _ = replay_runner
+    push = PredictionFixture(approach.config)
+    monitor = SimpleNamespace(result=None)
+    selector = ContactPushPolicy(push, monitor)
+    execution.contact_push = selector
+    execution.reset()
+    sent = []
+    for name, model in (("approach", approach), ("push", push)):
+        model.predict = lambda snapshot, *, now_s, reuse, label=name: sent.append(label)
+    for tick in range(43):
+        now = tick / 60
+        monitor.result = SimpleNamespace(
+            status="separated" if tick == 40 else "contact",
+            time_s=now if tick != 12 else now - 0.1,
+        )
+        selector.observe(now)
+        if tick % 6 == 0:
+            execution.predict({}, now_s=now, reuse=False)
+    assert sent == ["approach"] * 6 + ["push"] * 2
+    assert selector.switch_time_s == 36 / 60
+    assert not execution.reference_command
+    execution.reset()
+    assert selector.switch_time_s is None and not selector.select(1)
 
 
 def test_stale_current_state_stops_pending_chunk_before_replan(replay_runner):

@@ -150,6 +150,11 @@ def run_pilot(argv, runtime):
         "--temporal-act", action="store_true", help="Native causal temporal ACT A1 checkpoint"
     )
     parser.add_argument(
+        "--push-checkpoint",
+        type=Path,
+        help="Use a second learned A1 checkpoint after 0.30 s of observed contact",
+    )
+    parser.add_argument(
         "--reference-recording",
         type=Path,
         help="Diagnostic A1 command replay through the same operational checks; no learned success",
@@ -273,6 +278,18 @@ def run_pilot(argv, runtime):
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     frozen = "frozen_temporal_a1" in protocol
+    if args.push_checkpoint is not None and (
+        not args.temporal_act
+        or args.intermediate_state
+        or args.reference_prefix_recording
+        or args.teacher_after_contact_s is not None
+        or args.teacher_at_approach_gap_m is not None
+        or frozen
+        or protocol.get("a1_development_selection")
+    ):
+        parser.error(
+            "Learned contact switching requires an ordinary, unfrozen temporal ACT rollout"
+        )
     declared = (
         protocol.get("evaluation_panel", protocol.get("episodes", ()))
         if frozen or args.mode in ("rollout", "demonstrate")
@@ -840,6 +857,14 @@ def run_pilot(argv, runtime):
             result["passed"] = bool(result["passed"] and result["safety_stop_passed"])
             if "intermediate_phase_success" in result:
                 result["intermediate_phase_success"] &= result["safety_stop_passed"]
+        if (
+            args.temporal_act
+            and result.get("full_task_eligible")
+            and result.get("physical_evaluation")
+        ):
+            from alexdoor_xas.qualification.pilot_evaluation import autonomous_opening_result
+
+            result["autonomous_opening"] = autonomous_opening_result(result)
         if args.mode == "demonstrate":
             result["demonstration_qualified"] = bool(
                 result["passed"] and result["recording_complete"]
@@ -1189,6 +1214,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             startup=startup,
             diagnostic_prefix=diagnostic_prefix,
             contact_takeover=takeover,
+            push_checkpoint=args.push_checkpoint,
         )
         observer, policy = runner.observer, runner.policy
     else:
@@ -1294,6 +1320,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             control_dt=io.dt,
             family=args.family,
             checkpoint=str(args.checkpoint),
+            **({"push_checkpoint": str(args.push_checkpoint)} if args.push_checkpoint else {}),
             action_space=policy.action_space,
             binding=binding.to_dict(),
             robot_asset=robot.to_dict(),
@@ -1560,11 +1587,13 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
 
     io.hold_step = measured_hold
     observer.update = measured_update
-    prediction_policy = policy.policy if args.temporal_act else policy
+    prediction_policy = policy
     predict, prediction_ms = (None if teacher or reference_mode else prediction_policy.predict), []
     replan_times, replan_wall_times, image_ages, state_ages = [], [], [], []
+    push_switch_time_s = None
 
     def measured_predict(features, **options):
+        nonlocal push_switch_time_s
         # Preserve the actual causal vector before inference, even if it fails.
         # These diagnostic files never feed the policy, admission or controller.
         first = not prediction_ms
@@ -1596,6 +1625,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             )
         begin = perf_counter()
         chunk = predict(features, **options)
+        if args.push_checkpoint is not None:
+            push_switch_time_s = policy.contact_push.switch_time_s
         prediction_ms.append((perf_counter() - begin) * 1000)
         if args.temporal_act:
             now = float(features["decision_time_s"])
@@ -1745,6 +1776,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         family=args.family,
         action_space=policy.action_space,
         checkpoint=str(args.checkpoint),
+        **(
+            dict(push_checkpoint=str(args.push_checkpoint), push_switch_time_s=push_switch_time_s)
+            if args.push_checkpoint
+            else {}
+        ),
         scope=(
             "sensor_only_a1_demonstration"
             if teacher

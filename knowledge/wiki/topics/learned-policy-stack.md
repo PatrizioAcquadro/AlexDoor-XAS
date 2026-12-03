@@ -102,3 +102,9 @@ The active B1 path uses the family tensor trainers directly; the unused
 `train_model` dispatch wrapper is retired. Training and checkpoint contracts are unchanged.
 
 The A1/A2 pilot runs the family trainers on recorded data. Temporal ACT-A1 has a separate self-contained checkpoint and rejects incompatible robot or preprocessing contracts. See [[b1-policy-pilot]] for the commands and [[../experiments/policy-pilot-results]] for measured outcomes.
+
+## Sensor-only A1 approach and push
+
+For an ordinary temporal ACT rollout, `--checkpoint` supplies the initial policy and the optional `--push-checkpoint` supplies a second learned policy. Both use the current four-second sensor history, their own training normalization and the same six-command execution interval. After 0.30 s of continuous fresh contact evidence, the next replan selects the push checkpoint for the remainder of that episode. The runtime records both checkpoint paths and the first push query time. Each joint command receives the usual motion and load checks.
+
+Scored ordinary rollouts also report `autonomous_opening` with the target angle, sustained angle and opening verdict. The full-cycle verdict additionally covers withdrawal and stabilization. [[experiments/a1-contact-plateau#Ordinary-start door opening]]

@@ -2,6 +2,22 @@
 
 The eleven-source ACT checkpoint at 9,728 updates completed 0/5 ordinary starts. Three trials sustained 38.69°–41.79° of controlled opening. Two lost support near 1°. Each had zero fingertip force over the final 24 physics samples. This investigation compares each failure with a successful teacher at its lighting and placement, then tests what the same frozen policy predicts on successful sensor histories. All results are from the D2 training door in Steel. [[policy-pilot-results#Sensor-only A1 simulation]]
 
+## Ordinary-start door opening
+
+The primary outcome for opening a door is the angle sustained under valid physical contact from an ordinary start. The existing door-specific target is 80% of the matched reference angle, sustained for 0.5 s, with no physical violations and both stop checks passing. The whole-cycle score also requires hold, withdrawal and stabilization. The simulator supplies independent measurements after execution. The acting policy only receives sensor histories.
+
+| Eleven-source ACT at 9,728 updates | Sustained opening | Opening target | Reached target |
+|---|---:|---:|---|
+| Nominal | 38.81° | 40.70° | No |
+| Dim | 38.69° | 40.70° | No |
+| Bright | 1.06° | 40.70° | No |
+| Nominal, −10 mm | 1.18° | 40.22° | No |
+| Bright, +10 mm | 41.79° | 41.50° | Yes |
+
+One of five ordinary trials reached the opening target and zero completed the whole cycle. These are five individual runs on the D2 training door. All used learned A1 commands throughout. Ten-source ACT sustained approximately 34–35° in four of its five conditions. The newer sixteen- and seventeen-source checkpoints both regressed to 0° on the nominal approach.
+
+The next ordinary-start comparison uses the eleven-source midpoint for approach and the sixteen-source checkpoint for pushing. The first replan after 0.30 s of continuous observed contact selects the second network. Each network uses the same live sensor history and produces seven joint deltas. The five original conditions and an additional soft-light −10 mm trial were submitted. `autonomous-opening-dec03.json` records the opening results for the midpoint and the prospective run identities.
+
 ## Where the trajectories diverge
 
 | Measurement | Result | Interpretation |
