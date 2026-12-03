@@ -37,10 +37,18 @@ class JointRelease:
         self.anchor = self.park = self.started_s = self.parked_s = None
 
     def next_target(self, acknowledged, dt):
+        if self.park is not None:
+            return self.park
         progress = float((acknowledged - self.anchor) @ self.axis)
         speed = np.array([np.interp(progress, self.knots, v) for v in self.velocity.T])
         remaining = max(0.0, self.knots[-1] - progress)
-        return acknowledged + speed * min(dt, remaining / (speed @ self.axis))
+        time_to_end = remaining / (speed @ self.axis)
+        if time_to_end <= dt:
+            # Hold the demonstrated endpoint. A single clear depth sample can occur
+            # well before this point and may not persist across subsequent frames.
+            self.park = acknowledged + speed * time_to_end
+            return self.park
+        return acknowledged + speed * dt
 
     def action(self, observation, opening, io, binding):
         now = observation.time_s
@@ -57,9 +65,8 @@ class JointRelease:
                 return None
             self.anchor = acknowledged.copy()
             self.started_s = now
-        if self.park is None and opening.separated_at is not None:
-            self.park = acknowledged.copy()
-            self.parked_s = now
         measured = observation_columns(observation.features, binding)["joint_position"][:7]
-        target = self.next_target(acknowledged, io.dt) if self.park is None else self.park
+        target = self.next_target(acknowledged, io.dt)
+        if self.park is not None and self.parked_s is None:
+            self.parked_s = now
         return target - measured

@@ -8,7 +8,9 @@ from alexdoor_xas.assets.purdue import ARM_JOINTS
 from alexdoor_xas.policies.joint_release import JointRelease
 
 
-def test_release_uses_acknowledged_targets_and_holds_after_observed_clearance(tmp_path):
+def test_release_continues_through_first_observed_clearance_and_holds_the_learned_endpoint(
+    tmp_path,
+):
     axis = [1.0, 0, 0, 0, 0, 0, 0]
     model = dict(
         joint_names=ARM_JOINTS,
@@ -36,14 +38,18 @@ def test_release_uses_acknowledged_targets_and_holds_after_observed_clearance(tm
     np.testing.assert_allclose(
         policy.action(observation, opening, io, binding), ack + 0.1 * np.array(axis)
     )
-    ack[0] += 0.48
-    np.testing.assert_allclose(
-        policy.action(observation, opening, io, binding), ack + 0.02 * np.array(axis)
-    )
     contact.status = "separated"
     opening.separated_at = 1.0
-    park = ack.copy()
+    ack[0] += 0.2
+    np.testing.assert_allclose(
+        policy.action(observation, opening, io, binding), ack + 0.1 * np.array(axis)
+    )
+    assert policy.park is None
+    opening.separated_at = None
+    ack[0] += 0.28
+    park = ack + 0.02 * np.array(axis)
     np.testing.assert_allclose(policy.action(observation, opening, io, binding), park)
+    assert policy.parked_s == observation.time_s
     ack[:] = 0.4
     observation.features[:7] = 0.3
     np.testing.assert_allclose(policy.action(observation, opening, io, binding), park - 0.3)
