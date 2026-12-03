@@ -608,9 +608,10 @@ class ObservedBackground(CommonWorkspace):
                 if optical[:, 2].min() <= enlarged:
                     continue
                 corners = (optical[:, None, :] + enlarged * signs).reshape(-1, 3)
-                uv = corners @ k.T
-                uv = uv[:, :2] / uv[:, 2, None]
-                lo, hi = np.floor(uv.min(0)).astype(int) - 1, np.ceil(uv.max(0)).astype(int) + 1
+                x, y, z = (corners @ k.T).T
+                u, v = x / z, y / z
+                lo = np.floor([u.min(), v.min()]).astype(int) - 1
+                hi = np.ceil([u.max(), v.max()]).astype(int) + 1
                 depth = view["depth_m"][..., 0]
                 h, w = depth.shape
                 if (lo < 0).any() or hi[0] >= w or hi[1] >= h:

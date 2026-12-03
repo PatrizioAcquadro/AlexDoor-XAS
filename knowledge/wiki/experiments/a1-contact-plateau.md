@@ -22,6 +22,12 @@ In nominal and dim light, the contact switch occurred at 37.0 s. Each rollout ex
 
 At −10 mm in nominal light, the switch occurred at 37.1 s. Sustained opening rose from 1.18° with the midpoint alone to 40.21° with the switched policy. It pushed the door to 40.64° and remained above the matched 40.22° target for 0.483 s of consecutive valid-contact samples. The required window was 0.500 s. The recorded opening verdict is a miss, with a 0.010° shortfall in sustained angle. The wrist-alignment guard stopped the trial while the fingertips were still loaded. Both stops passed and the evaluator recorded no physical violations.
 
+## Steel evaluation time
+
+The nominal contact-switch trial took 24 min 16 s after simulator setup for 81.88 s of simulated motion and stopping. The 3,041 checks on proposed arm movements took 12 min 50 s. Updating sensor observations took 3 min 57 s. The 507 policy predictions took 2.48 s total.
+
+A live profile identified the camera projection used to check the arm's swept volume against recorded depth. Computing horizontal and vertical pixel bounds separately keeps every projected corner. A CPU replay used five robot volumes at each of three recorded nominal states (31, 37.5 and 69 s), plus two deliberately out-of-view queries. Median time for all 17 queries fell from 1.004 s to 0.401 s across three runs per version. All 15 clearances and both unknown results matched exactly. This measures the geometry query. The matched full-rollout comparison runs on Blackwell. Measurements are in `outputs/evidence/a1-sensor-policy-20261201/act-opening-wall-time-dec03.json`.
+
 ## Where the trajectories diverge
 
 | Measurement | Result | Interpretation |
