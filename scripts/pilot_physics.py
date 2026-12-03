@@ -282,7 +282,6 @@ def run_pilot(argv, runtime):
         not args.temporal_act
         or args.intermediate_state
         or args.reference_prefix_recording
-        or args.teacher_after_contact_s is not None
         or args.teacher_at_approach_gap_m is not None
         or frozen
         or protocol.get("a1_development_selection")

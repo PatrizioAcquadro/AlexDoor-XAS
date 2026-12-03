@@ -212,7 +212,10 @@ class TemporalA1Execution:
         if contact_push is not None and (
             startup is not None
             or diagnostic_prefix is not None
-            or contact_takeover is not None
+            or (
+                contact_takeover is not None
+                and not isinstance(contact_takeover, ObservedContactTakeover)
+            )
             or contact_push.policy.config.model_contract() != cfg.model_contract()
             or (contact_push.policy.chunk_size, contact_push.policy.n_action_steps) != (12, 6)
         ):
@@ -265,7 +268,9 @@ class TemporalA1Execution:
         def source(observation):
             if self.snapshot is None or self.snapshot["decision_time_s"] != observation.time_s:
                 raise ValueError("Validate current temporal observations before replanning")
-            if self.contact_takeover is not None:
+            if self.contact_takeover is not None and (
+                self.contact_push is None or self.contact_push.switch_time_s is not None
+            ):
                 correction = self.contact_takeover.chunk(observation)
                 if correction is not None:
                     self.reference_command = True

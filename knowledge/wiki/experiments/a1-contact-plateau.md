@@ -24,6 +24,8 @@ At −10 mm in nominal light, the switch occurred at 37.1 s. Sustained opening r
 
 The bright +10 mm run sustained 38.34° against a 41.50° target. Observed wrist alignment triggered the stop. A separate workstation repeat at −10 mm in soft light sustained 7.69° against a 40.22° target. Its load estimator lacked a sufficiently well-defined door edge in the sensor observations. Both trials used learned commands throughout, ended with fingertip contact and passed both stop checks. Neither completed a withdrawal.
 
+Across the five lighting and placement conditions, the switched learner reached 35° with 2.11°–2.86° of measured tool-to-panel tilt. The corresponding qualified demonstrations reached the same opening with 0.18°–0.53° of tilt. At 38°, the learner range was 2.93°–3.69° and the teacher range was 0.33°–1.17°. These comparisons use the first valid loaded crossing in each run. The measurements in `switched-push-matched-wrist-dec03.json` motivate collecting sensor-teacher corrections while the learner is still in contact, before its wrist-alignment stop.
+
 ## Steel evaluation time
 
 The nominal contact-switch trial took 24 min 16 s after simulator setup for 81.88 s of simulated motion and stopping. The 3,041 checks on proposed arm movements took 12 min 50 s. Updating sensor observations took 3 min 57 s. The 507 policy predictions took 2.48 s total.

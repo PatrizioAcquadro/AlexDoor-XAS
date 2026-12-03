@@ -447,6 +447,49 @@ def test_teacher_takeover_waits_for_continuous_load_and_labels_only_corrective_r
         assert corrections == [54, 55, 56]
 
 
+def test_teacher_labels_begin_after_both_learned_policies_execute(replay_runner):
+    from alexdoor_xas.policies.act.execution import ObservedContactTakeover
+
+    runner, io, approach, previous, _, _ = replay_runner
+    monitor = SimpleNamespace(result=None)
+
+    def observe_panel(obs):
+        monitor.result = SimpleNamespace(status="contact", time_s=obs.time_s)
+        return SimpleNamespace(world_pose=None), 0.0
+
+    teacher = SimpleNamespace(
+        reset=lambda: None,
+        observe_panel=observe_panel,
+        has_contact=lambda now: monitor.result.time_s == now,
+        begin_push=lambda *args: None,
+        propose=lambda obs: np.zeros((1, 7)),
+    )
+    push = PredictionFixture(approach.config)
+    execution = TemporalA1Execution(
+        approach,
+        previous.binding,
+        previous.robot_asset,
+        previous.observations,
+        contact_push=ContactPushPolicy(push, monitor),
+        contact_takeover=ObservedContactTakeover(teacher, 0.4),
+    )
+    runner.policy = runner.observer.execution = execution
+    apply = io.execute
+    actors = []
+
+    def record(command):
+        actors.append(
+            "teacher" if execution.reference_command else "push" if push.calls else "approach"
+        )
+        apply(command)
+
+    io.execute = record
+    for _ in range(2):
+        actors.clear()
+        assert runner.run(max_ticks=26).control_steps == 26
+        assert actors == ["approach"] * 18 + ["push"] * 6 + ["teacher"] * 2
+
+
 def test_approach_takeover_requires_two_current_separated_fingers_and_stays_with_teacher():
     from alexdoor_xas.policies.act.execution import ObservedApproachTakeover
 

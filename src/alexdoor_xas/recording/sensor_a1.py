@@ -75,6 +75,7 @@ def review_demonstration(directory, *, allow_corrections=False):
                 and meta.get("full_task_eligible") is False
                 and meta.get("checkpoint") not in (None, "", "None")
                 and meta["checkpoint"] == report.get("checkpoint")
+                and meta.get("push_checkpoint") == report.get("push_checkpoint")
                 and meta.get("teacher_at_approach_gap_m") == approach_gap
                 and outcome.get("passed") is False
                 and not score["reference_cycle_success"]
