@@ -38,6 +38,7 @@ class SensorA1Teacher:
         resolve_acquisition_tangent=False,
         follow_normal=False,
         align_contact_normal=False,
+        loaded_wrist_rate_rad_s=None,
         hold_goal_deg=None,
         retained_opening_hold=False,
         count_hold_ramp=False,
@@ -66,6 +67,11 @@ class SensorA1Teacher:
         self.resolve_acquisition_tangent = resolve_acquisition_tangent
         self.follow_normal = follow_normal
         self.align_contact_normal = align_contact_normal
+        if loaded_wrist_rate_rad_s is not None and (
+            not np.isfinite(loaded_wrist_rate_rad_s) or loaded_wrist_rate_rad_s <= 0
+        ):
+            raise ValueError("Loaded wrist rate must be finite and positive")
+        self.loaded_wrist_rate_rad_s = loaded_wrist_rate_rad_s
         if hold_goal_deg is not None and not 0 < hold_goal_deg < 180:
             raise ValueError("Expected an observed opening goal between zero and 180 degrees")
         if (
@@ -381,7 +387,13 @@ class SensorA1Teacher:
             tangent[:] = 0.0
         position = previous.origin + along + alpha * tangent
         arc = Rotation.from_matrix(orientation @ previous.rot.T).as_rotvec()
-        return position, Rotation.from_rotvec(alpha * arc).as_matrix() @ previous.rot
+        step = alpha * arc
+        if self.phase in ("push", "hold") and self.loaded_wrist_rate_rad_s is not None:
+            limit = self.loaded_wrist_rate_rad_s * self.dt
+            angle = np.linalg.norm(step)
+            if angle > limit:
+                step *= limit / angle
+        return position, Rotation.from_rotvec(step).as_matrix() @ previous.rot
 
     def opening_drive(self, now, angle):
         """Use the observed rotation from the initial panel normal throughout push and hold."""

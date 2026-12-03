@@ -26,6 +26,25 @@ def teacher_fixture(setup=None, **options):
     )
 
 
+@pytest.mark.parametrize("phase", ["push", "hold", "contact"])
+def test_loaded_wrist_slew_preserves_translation_and_only_limits_loaded_rotation(phase):
+    teacher = teacher_fixture(loaded_wrist_rate_rad_s=np.deg2rad(2))
+    baseline = teacher_fixture()
+    teacher.phase = baseline.phase = phase
+    previous = ObjectFrame(np.zeros(3), np.eye(3))
+    goal = np.array([0.001, 0.002, 0.003])
+    normal = previous.rot[:, 0]
+    for target_deg in (0, 0.02, 1.3):
+        orientation = Rotation.from_euler("y", target_deg, degrees=True).as_matrix()
+        expected, original = baseline.loaded_pose(previous, goal, orientation, normal)
+        position, result = teacher.loaded_pose(previous, goal, orientation, normal)
+        np.testing.assert_allclose(position, expected)
+        step = Rotation.from_matrix(original).magnitude()
+        if phase in ("push", "hold"):
+            step = min(step, teacher.dt * np.deg2rad(2))
+        np.testing.assert_allclose(Rotation.from_matrix(result).as_rotvec(), [0, step, 0])
+
+
 def test_settling_servo_blends_current_torque_estimate_only_after_full_push():
     teacher = teacher_fixture(settling_force_n=0.05)
     teacher.contact.mean_normal_force = lambda now, duration: 0.025

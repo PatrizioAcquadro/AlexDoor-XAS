@@ -1097,6 +1097,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             resolve_acquisition_tangent=teacher_recipe.get("resolve_acquisition_tangent", False),
             follow_normal=teacher_recipe.get("follow_loaded_normal", False),
             align_contact_normal=teacher_recipe.get("align_contact_normal", False),
+            loaded_wrist_rate_rad_s=teacher_recipe.get("loaded_wrist_rate_rad_s"),
             hold_goal_deg=teacher_recipe.get("observed_hold_goal_deg"),
             retained_opening_hold=retained_hold,
             count_hold_ramp=count_hold_ramp,
