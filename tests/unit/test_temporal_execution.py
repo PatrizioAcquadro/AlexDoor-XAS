@@ -417,6 +417,37 @@ def test_teacher_takeover_waits_for_continuous_load_and_labels_only_corrective_r
         assert corrections == [54, 55, 56]
 
 
+def test_approach_takeover_requires_two_current_separated_fingers_and_stays_with_teacher():
+    from alexdoor_xas.policies.act.execution import ObservedApproachTakeover
+
+    changes = []
+    evidence = SimpleNamespace(time_s=1.0, status="separated", finger_separation_intervals_m=())
+    teacher = SimpleNamespace(
+        reset=lambda: None,
+        contact=SimpleNamespace(result=evidence),
+        transition=lambda phase, now: changes.append((phase, now)),
+        propose=lambda obs: "teacher",
+    )
+    takeover = ObservedApproachTakeover(teacher, 0.06)
+    obs = SimpleNamespace(time_s=1.0)
+    good = ((0.021, 0.050), (0.023, 0.060))
+    evidence.finger_separation_intervals_m = good
+    assert takeover.chunk(obs) is None  # An actual ACT prefix is required.
+    for intervals in (good[:1], (good[0], (0.02, 0.061)), (good[0], (-0.001, 0.045))):
+        evidence.finger_separation_intervals_m = intervals
+        assert takeover.chunk(obs) is None
+    evidence.finger_separation_intervals_m = good
+    obs.time_s = 1.1
+    assert takeover.chunk(obs) is None
+    evidence.time_s, evidence.status = 1.1, "contact"
+    assert takeover.chunk(obs) is None
+    evidence.status = "separated"
+    assert takeover.chunk(obs) == "teacher"
+    evidence.status = "contact"
+    assert takeover.chunk(obs) == "teacher"
+    assert changes == [("approach", 1.1)]
+
+
 def test_diagnostic_prefix_rejects_bad_clock_and_discards_future_teacher_commands():
     from alexdoor_xas.policies.act.execution import DiagnosticA1Prefix
 

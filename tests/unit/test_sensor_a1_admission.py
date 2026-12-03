@@ -146,13 +146,17 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, r
             review_demonstration(tmp_path)
 
 
-def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(tmp_path):
+@pytest.mark.parametrize("approach_gap,learned", [(None, 2), (0.06, 1)])
+def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
+    tmp_path, approach_gap, learned
+):
     active, report, path = write_completed_demonstration(tmp_path, ramp_hold=True)
     report.update(
         scope=TAKEOVER,
         checkpoint="model.pt",
         full_task_eligible=False,
-        policy_commands=2,
+        policy_commands=learned,
+        teacher_at_approach_gap_m=approach_gap,
         sensor_teacher=False,
         demonstration_qualified=False,
     )
@@ -160,28 +164,33 @@ def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(tmp_p
     score.update(
         reference_cycle_success=False,
         mixed_cycle_success=True,
-        learned_commands=2,
-        reference_commands=int(active.sum()) - 2,
+        learned_commands=learned,
+        reference_commands=int(active.sum()) - learned,
     )
     path.write_text(json.dumps(report))
     with h5py.File(tmp_path / "rollout.hdf5", "r+") as f:
         group = f["metadata"].attrs
         meta = json.loads(group["episode"])
-        meta.update(purpose=TAKEOVER, checkpoint="model.pt", full_task_eligible=False)
+        meta.update(
+            purpose=TAKEOVER,
+            checkpoint="model.pt",
+            full_task_eligible=False,
+            teacher_at_approach_gap_m=approach_gap,
+        )
         group["episode"] = json.dumps(meta)
         group["outcome"] = json.dumps(
             dict(passed=False, termination="observed_task_complete", physical_evaluation=score)
         )
-        f["commands/learned"][1:3] = True
+        f["commands/learned"][1 : learned + 1] = True
     trace = tmp_path / "evaluator-control-state.jsonl"
     rows = [json.loads(s) for s in trace.read_text().splitlines()]
-    for row in rows[2:4]:
+    for row in rows[2 : learned + 2]:
         row.update(learned_command=True, reference_command=False)
     trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
     with pytest.raises(ValueError):
         review_demonstration(tmp_path)
     _, eligible = review_demonstration(tmp_path, allow_corrections=True)
-    np.testing.assert_array_equal(eligible, np.arange(len(active)) >= 3)
+    np.testing.assert_array_equal(eligible, np.arange(len(active)) > learned)
     rows[4].update(reference_command=False, learned_command=True)
     trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
     with pytest.raises(ValueError, match="action source"):

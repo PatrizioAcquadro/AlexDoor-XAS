@@ -58,6 +58,44 @@ class DiagnosticA1Prefix:
         return self.actions[begin : self.index].copy()
 
 
+class ObservedApproachTakeover:
+    """Hand a learned approach to the sensor teacher at a measured precontact gap."""
+
+    def __init__(self, teacher, gap_m):
+        if not np.isfinite(gap_m) or gap_m <= 0:
+            raise ValueError("Approach takeover gap must be finite and positive")
+        self.teacher, self.gap_m = teacher, gap_m
+        self.reset()
+
+    def reset(self):
+        self.teacher.reset()
+        self.active = self.started = False
+
+    def observe(self, observation):
+        if not self.active:
+            self.teacher.observe_panel(observation)
+
+    def chunk(self, observation):
+        if not self.active:
+            if not self.started:
+                self.started = True
+                return None
+            evidence = self.teacher.contact.result
+            if (
+                evidence is None
+                or evidence.status != "separated"
+                or not abs(evidence.time_s - observation.time_s) < 1e-8
+                or len(evidence.finger_separation_intervals_m) != 2
+                or not all(
+                    0 < lo <= hi <= self.gap_m for lo, hi in evidence.finger_separation_intervals_m
+                )
+            ):
+                return None
+            self.teacher.transition("approach", observation.time_s)
+            self.active = True
+        return self.teacher.propose(observation)
+
+
 class ObservedContactTakeover:
     """Run ACT until sustained measured contact, then let the sensor teacher act."""
 

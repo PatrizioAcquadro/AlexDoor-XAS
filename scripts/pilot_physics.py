@@ -164,10 +164,16 @@ def run_pilot(argv, runtime):
         type=int,
         help="Positive multiple of six staging commands, followed permanently by ACT",
     )
-    parser.add_argument(
+    takeover_trigger = parser.add_mutually_exclusive_group()
+    takeover_trigger.add_argument(
         "--teacher-after-contact-s",
         type=float,
         help="Hand control from ACT to the sensor teacher after sustained observed contact",
+    )
+    takeover_trigger.add_argument(
+        "--teacher-at-approach-gap-m",
+        type=float,
+        help="Hand over when both observed fingertip gaps fit within this precontact distance",
     )
     parser.add_argument(
         "--rollout-compression",
@@ -281,18 +287,28 @@ def run_pilot(argv, runtime):
     ]
     if len(selected) != 1 or (not frozen and selected[0]["split"] not in ("train", "development")):
         parser.error("Select one declared condition. Sealed identities require a frozen A1 panel")
-    if args.teacher_after_contact_s is not None and (
-        not args.temporal_act
+    if (
+        args.teacher_after_contact_s is not None or args.teacher_at_approach_gap_m is not None
+    ) and (
+        args.mode != "rollout"
+        or not args.temporal_act
         or args.expert_reference is None
+        or args.reference_recording
         or args.reference_prefix_recording
         or args.intermediate_state
         or frozen
         or selected[0]["split"] != "train"
-        or not math.isfinite(args.teacher_after_contact_s)
-        or args.teacher_after_contact_s < 0
+        or (
+            args.teacher_after_contact_s is not None
+            and not 0 <= args.teacher_after_contact_s < math.inf
+        )
+        or (
+            args.teacher_at_approach_gap_m is not None
+            and not 0 < args.teacher_at_approach_gap_m < math.inf
+        )
     ):
         parser.error(
-            "Teacher takeover requires ordinary train-split ACT and a nonnegative contact duration"
+            "Teacher takeover requires train-split ordinary ACT and a valid contact time or gap"
         )
     if args.mode == "replay" and (args.recording is None or args.space is None):
         parser.error("Replay needs a recording and action space")
@@ -1029,7 +1045,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         raise ValueError(
             "Retained opening requires a boolean selection and an observed opening goal"
         )
-    takeover_mode = args.teacher_after_contact_s is not None
+    takeover_mode = (
+        args.teacher_after_contact_s is not None or args.teacher_at_approach_gap_m is not None
+    )
 
     def make_sensor_teacher(binding, io, motion):
         from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
@@ -1148,11 +1166,16 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 raise ValueError("Phase budget must include actual ACT commands after the prefix")
         takeover = None
         if takeover_mode:
-            from alexdoor_xas.policies.act.execution import ObservedContactTakeover
-
-            takeover = ObservedContactTakeover(
-                make_sensor_teacher(binding, io, motion), args.teacher_after_contact_s
+            from alexdoor_xas.policies.act.execution import (
+                ObservedApproachTakeover,
+                ObservedContactTakeover,
             )
+
+            demonstrator = make_sensor_teacher(binding, io, motion)
+            if args.teacher_at_approach_gap_m is not None:
+                takeover = ObservedApproachTakeover(demonstrator, args.teacher_at_approach_gap_m)
+            else:
+                takeover = ObservedContactTakeover(demonstrator, args.teacher_after_contact_s)
         runner = temporal_a1_runner(
             args.checkpoint,
             observer,
@@ -1265,6 +1288,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             else None,
             reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
             teacher_after_contact_s=args.teacher_after_contact_s,
+            teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
             inspection=inspection,
             control_dt=io.dt,
             family=args.family,
@@ -1745,6 +1769,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
         sensor_teacher=teacher,
         teacher_after_contact_s=args.teacher_after_contact_s,
+        teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
         reference_cycle_success=(
             False if physical_result is None else physical_result["reference_cycle_success"]
         ),

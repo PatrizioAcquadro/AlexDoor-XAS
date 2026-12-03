@@ -41,6 +41,7 @@ def review_demonstration(directory, *, allow_corrections=False):
     directory = Path(directory)
     report = json.loads((directory / "report.json").read_text())
     correction = allow_corrections and report.get("scope") == TAKEOVER
+    approach_gap = report.get("teacher_at_approach_gap_m")
     ordinary = (
         report.get("scope") == PURPOSE
         and report.get("sensor_teacher") is True
@@ -74,6 +75,7 @@ def review_demonstration(directory, *, allow_corrections=False):
                 and meta.get("full_task_eligible") is False
                 and meta.get("checkpoint") not in (None, "", "None")
                 and meta["checkpoint"] == report.get("checkpoint")
+                and meta.get("teacher_at_approach_gap_m") == approach_gap
                 and outcome.get("passed") is False
                 and not score["reference_cycle_success"]
             )
@@ -126,9 +128,15 @@ def review_demonstration(directory, *, allow_corrections=False):
         PHASES.index(name)
         for name in ("approach", "contact", "push", "hold", "release", "stabilize")
     ]
-    if correction:
-        order = order[order.index(PHASES.index("push")) :]
     active_stage = stage[teacher_rows]
+    if correction:
+        if approach_gap is None:
+            order = order[order.index(PHASES.index("push")) :]
+        elif not np.isfinite(approach_gap) or approach_gap <= 0:
+            raise ValueError("Invalid measured approach trigger")
+        elif active_stage[0] == PHASES.index("contact"):
+            # An already aligned hand can begin contact acquisition on the first teacher tick.
+            order = order[1:]
     transitions = (
         active_stage[np.r_[True, np.diff(active_stage) != 0]].tolist() if teacher_rows.any() else []
     )
