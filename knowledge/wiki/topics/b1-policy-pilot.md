@@ -118,6 +118,16 @@ In `reference-trial`, `--diagnostic-hold-s` extends the measured hold without ch
 
 Adding `--diagnostic-goal-deg` starts the diagnostic hold when the current supported push window reaches the specified opening, or earlier if the existing tracking guards require it. Intentional release can begin as soon as a full `hold_settle_s` window stays valid, above the goal, and within `tie_deg` of angular excursion. If this window never occurs the diagnostic fails. All contact, physical, release and stop outcomes remain in the report.
 
+### Running the D2 A1 policy in Steel
+
+The workstation package is `outputs/evidence/a1-sensor-policy-20261201/d2-a1-policy/`. From the checkout, run the following on an available GPU. The first argument is a new recording directory. Nominal lighting is the default.
+
+```bash
+outputs/evidence/a1-sensor-policy-20261201/d2-a1-policy/run.sh /tmp/d2-a1-nominal
+```
+
+The optional second argument selects `dim`, `bright`, `nominal-y-minus5mm` or `nominal-y-plus5mm`. The package contains the three learned weights, the evaluated runner, calibration recordings, recipes and placement-specific scoring references. It uses the checkout's Steel launcher, prepared D2 door, Alex003 assets and installed perception models. `report.json` records the autonomous result, termination reason, teacher count, physical evaluation and two stop windows. See [[../experiments/a1-contact-plateau#Complete sensor-only A1 cycles on D2|the measured conditions and runner versions]].
+
 ## Prospective evaluation of a selected temporal A1 policy
 
 In the pilot protocol each condition can specify `door_translation_xy_m`, `door_mass_scale`, `door_hinge_damping` and `lighting_scale`. Translation moves the frame, panel, attached handle and fixed world anchor before physics starts. Matched physical references include the applied translation and dynamics. The actor receives their effects through its sensors.
