@@ -8,6 +8,7 @@ from alexdoor_xas.assets.purdue import ARM_JOINTS
 from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.sensor_a1 import (
     PURPOSE,
+    TAKEOVER,
     demonstration_prefix_actions,
     review_demonstration,
 )
@@ -36,8 +37,7 @@ def test_demonstration_prefix_uses_named_arm_targets_after_inspection(tmp_path, 
             demonstration_prefix_actions(source, meta, dict(meta, seed=8), 2)
 
 
-@pytest.mark.parametrize("ramp_hold", [False, True])
-def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, ramp_hold):
+def write_completed_demonstration(tmp_path, ramp_hold):
     phases = ("inspect", "approach", "contact", "push", "push", "hold", "release", "stabilize")
     if ramp_hold:
         phases = (*phases[:3], *(("push",) * 180), *phases[-2:])
@@ -113,6 +113,12 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, r
             )
     path = tmp_path / "report.json"
     path.write_text(json.dumps(report))
+    return active, report, path
+
+
+@pytest.mark.parametrize("ramp_hold", [False, True])
+def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, ramp_hold):
+    active, report, path = write_completed_demonstration(tmp_path, ramp_hold)
     _, eligible = review_demonstration(tmp_path)
     if ramp_hold:
         assert eligible.tolist() == active.tolist()
@@ -138,3 +144,45 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, r
         path.write_text(json.dumps(report | change))
         with pytest.raises(ValueError, match="qualified observed cycle"):
             review_demonstration(tmp_path)
+
+
+def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(tmp_path):
+    active, report, path = write_completed_demonstration(tmp_path, ramp_hold=True)
+    report.update(
+        scope=TAKEOVER,
+        checkpoint="model.pt",
+        full_task_eligible=False,
+        policy_commands=2,
+        sensor_teacher=False,
+        demonstration_qualified=False,
+    )
+    score = report["physical_evaluation"]
+    score.update(
+        reference_cycle_success=False,
+        mixed_cycle_success=True,
+        learned_commands=2,
+        reference_commands=int(active.sum()) - 2,
+    )
+    path.write_text(json.dumps(report))
+    with h5py.File(tmp_path / "rollout.hdf5", "r+") as f:
+        group = f["metadata"].attrs
+        meta = json.loads(group["episode"])
+        meta.update(purpose=TAKEOVER, checkpoint="model.pt", full_task_eligible=False)
+        group["episode"] = json.dumps(meta)
+        group["outcome"] = json.dumps(
+            dict(passed=False, termination="observed_task_complete", physical_evaluation=score)
+        )
+        f["commands/learned"][1:3] = True
+    trace = tmp_path / "evaluator-control-state.jsonl"
+    rows = [json.loads(s) for s in trace.read_text().splitlines()]
+    for row in rows[2:4]:
+        row.update(learned_command=True, reference_command=False)
+    trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(ValueError):
+        review_demonstration(tmp_path)
+    _, eligible = review_demonstration(tmp_path, allow_corrections=True)
+    np.testing.assert_array_equal(eligible, np.arange(len(active)) >= 3)
+    rows[4].update(reference_command=False, learned_command=True)
+    trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(ValueError, match="action source"):
+        review_demonstration(tmp_path, allow_corrections=True)

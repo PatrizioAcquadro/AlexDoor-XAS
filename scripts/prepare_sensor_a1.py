@@ -20,6 +20,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("attempts", nargs="+", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--allow-corrections",
+        action="store_true",
+        help="Also admit only the teacher suffix of a completed train-door takeover",
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     corpus = load_corpus(REPO / "datasets/doors/b1/corpus.json", REPO)
@@ -29,7 +34,7 @@ def main():
     with (args.output / "review.jsonl").open("x") as log:
         for path in args.attempts:
             try:
-                meta, mask = review_demonstration(path)
+                meta, mask = review_demonstration(path, allow_corrections=args.allow_corrections)
                 identity = meta["episode_id"]
                 door = doors[meta["asset_id"]]
                 if (
@@ -57,7 +62,14 @@ def main():
             group = "all_usable_train" if meta["split"] == "train" else "new_development"
             handoff[group].append(dict(prepared=str(destination), source_group=door["family"]))
             print(
-                json.dumps(dict(attempt=str(path), admitted=True, commands=int(mask.sum()))),
+                json.dumps(
+                    dict(
+                        attempt=str(path),
+                        purpose=meta["purpose"],
+                        admitted=True,
+                        commands=int(mask.sum()),
+                    )
+                ),
                 file=log,
                 flush=True,
             )

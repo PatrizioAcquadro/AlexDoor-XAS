@@ -22,6 +22,7 @@ from alexdoor_xas.policies.temporal import (
     gather,
     verified_feedback,
 )
+from alexdoor_xas.recording.sensor_a1 import PURPOSE, TAKEOVER
 
 LAYOUT = "b1.temporal-frames.v1"
 
@@ -167,9 +168,7 @@ def raw_streams(file, config, *, device="cuda:0", image_rows=None, legacy_synchr
             else gen[np.searchsorted(times, image_times)]
         )
         image_available = image_times.copy()
-    sensor_teacher = (
-        synchronous_rollout and metadata.get("purpose") == "sensor_only_a1_demonstration"
-    )
+    sensor_teacher = synchronous_rollout and metadata.get("purpose") in (PURPOSE, TAKEOVER)
     if image_rows is None and sensor_teacher:
         # Keep additional perception captures in the recording. ACT samples its
         # own clock from reset and can only learn from frames available online.

@@ -11,7 +11,7 @@ from alexdoor_xas.dataset.temporal import TemporalEpisode, mixed_temporal_batch
 from alexdoor_xas.policies.act.temporal import normalize_temporal_batch
 from alexdoor_xas.policies.temporal import TemporalConfig
 from alexdoor_xas.recording.b1 import PHASES
-from alexdoor_xas.recording.sensor_a1 import PURPOSE
+from alexdoor_xas.recording.sensor_a1 import PURPOSE, TAKEOVER
 
 
 def build_training_index(handoff, destination):
@@ -31,7 +31,7 @@ def build_training_index(handoff, destination):
             rows = ep.training_rows(12)
             with h5py.File(ep.file.attrs["source"], "r") as raw:
                 raw_meta = json.loads(raw["metadata"].attrs["episode"])
-                if raw_meta.get("purpose") == PURPOSE:
+                if raw_meta.get("purpose") in (PURPOSE, TAKEOVER):
                     phases = raw["commands/stage"][:]
                     names = PHASES
                     roles = np.zeros(len(phases))

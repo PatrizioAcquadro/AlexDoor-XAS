@@ -23,7 +23,7 @@ from alexdoor_xas.policies.temporal import (  # noqa: E402
     IncrementalObservationBuilder,
     TemporalConfig,
 )
-from alexdoor_xas.recording.sensor_a1 import PURPOSE  # noqa: E402
+from alexdoor_xas.recording.sensor_a1 import PURPOSE, TAKEOVER  # noqa: E402
 
 
 def verify(path, scratch=None):
@@ -31,7 +31,10 @@ def verify(path, scratch=None):
         raise RuntimeError("CUDA required for image preprocessing")
     with h5py.File(path, "r") as f:
         meta = json.loads(f["metadata"].attrs["episode"])
-        if meta.get("purpose") != PURPOSE or meta["split"] not in ("train", "development"):
+        if meta.get("purpose") not in (PURPOSE, TAKEOVER) or meta["split"] not in (
+            "train",
+            "development",
+        ):
             raise ValueError("Expected a train/development sensor demonstration attempt")
         config = TemporalConfig(**meta["observation_config"])
         streams, _, times, gen = raw_streams(f, config)

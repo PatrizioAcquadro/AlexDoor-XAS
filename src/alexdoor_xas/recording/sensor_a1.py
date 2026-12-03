@@ -14,6 +14,7 @@ from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.rollout import SCHEMA
 
 PURPOSE = "sensor_only_a1_demonstration"
+TAKEOVER = "sensor_teacher_takeover_diagnostic"
 
 
 def demonstration_prefix_actions(source, metadata, case, command_count):
@@ -36,23 +37,27 @@ def demonstration_prefix_actions(source, metadata, case, command_count):
     return commands["time_s"][rows], targets - measured
 
 
-def review_demonstration(directory):
+def review_demonstration(directory, *, allow_corrections=False):
     directory = Path(directory)
     report = json.loads((directory / "report.json").read_text())
-    if not (
+    correction = allow_corrections and report.get("scope") == TAKEOVER
+    ordinary = (
         report.get("scope") == PURPOSE
         and report.get("sensor_teacher") is True
-        and report.get("recording_complete") is True
         and report.get("demonstration_qualified") is True
+        and report.get("policy_commands") == 0
+    )
+    if not (
+        (ordinary or correction)
+        and report.get("recording_complete") is True
         and report.get("safety_stop_passed") is True
         and a1_stop_windows_passed(report)
         and report.get("runner", {}).get("reason") == "observed_task_complete"
-        and report.get("policy_commands") == 0
     ):
         raise ValueError("Requires a qualified observed cycle and both independent stops")
     score = report["physical_evaluation"]
     if not (
-        score["reference_cycle_success"]
+        score.get("mixed_cycle_success" if correction else "reference_cycle_success") is True
         and score["stabilized"]
         and score["released"]
         and not score["physical_violations"]
@@ -62,10 +67,22 @@ def review_demonstration(directory):
     with h5py.File(directory / "rollout.hdf5", "r") as raw:
         meta = json.loads(raw["metadata"].attrs["episode"])
         outcome = json.loads(raw["metadata"].attrs["outcome"])
+        if correction:
+            valid_origin = (
+                meta.get("split") == "train"
+                and report.get("full_task_eligible") is False
+                and meta.get("full_task_eligible") is False
+                and meta.get("checkpoint") not in (None, "", "None")
+                and meta["checkpoint"] == report.get("checkpoint")
+                and outcome.get("passed") is False
+                and not score["reference_cycle_success"]
+            )
+        else:
+            valid_origin = meta.get("checkpoint") in (None, "None") and outcome.get("passed")
         if not (
             raw.attrs.get("schema") == SCHEMA
             and raw.attrs.get("complete")
-            and meta.get("purpose") == PURPOSE
+            and meta.get("purpose") == report["scope"]
             and meta.get("action_space") == A1_JOINT_DELTA
             and meta.get("split") in ("train", "development")
             and meta.get("clock_semantics") == "native_synchronous_simulation"
@@ -73,8 +90,7 @@ def review_demonstration(directory):
                 meta.get(k)
                 for k in ("intermediate_state", "reference_recording", "reference_prefix_recording")
             )
-            and meta.get("checkpoint") in (None, "None")
-            and outcome.get("passed")
+            and valid_origin
             and outcome.get("termination") == "observed_task_complete"
             and outcome.get("physical_evaluation") == score
         ):
@@ -84,24 +100,37 @@ def review_demonstration(directory):
         stage = cmd["stage"][:]
         kind = cmd["kind"][:]
         active = kind == 1
+        learned = cmd["learned"][:].astype(bool)
+        teacher_rows = active & ~learned
+        if correction and not (
+            learned.any()
+            and teacher_rows.any()
+            and np.flatnonzero(learned)[-1] + 1 == np.flatnonzero(teacher_rows)[0]
+            and active[np.flatnonzero(learned)[0] :].all()
+            and learned.sum() == score["learned_commands"] == report["policy_commands"]
+        ):
+            raise ValueError("Expected one learned prefix followed by sensor-teacher corrections")
         if not (
             len(state) == len(active) + 1
             and np.allclose(cmd["time_s"][:], state[:-1], rtol=0, atol=1e-9)
             and (np.diff(state) > 0).all()
-            and not cmd["learned"][:].any()
+            and (not learned.any() or (correction and active[learned].all()))
             and not (kind[~active] != 0).any()
             and (cmd["request_width"][:][active] == 7).all()
             and np.isfinite(cmd["joint_target"][:]).all()
-            and active.sum() == score["reference_commands"] == report["runner"]["control_steps"]
+            and teacher_rows.sum() == score["reference_commands"]
+            and active.sum() == report["runner"]["control_steps"]
         ):
             raise ValueError("Invalid joint dispatch sequence")
     order = [
         PHASES.index(name)
         for name in ("approach", "contact", "push", "hold", "release", "stabilize")
     ]
-    active_stage = stage[active]
+    if correction:
+        order = order[order.index(PHASES.index("push")) :]
+    active_stage = stage[teacher_rows]
     transitions = (
-        active_stage[np.r_[True, np.diff(active_stage) != 0]].tolist() if active.any() else []
+        active_stage[np.r_[True, np.diff(active_stage) != 0]].tolist() if teacher_rows.any() else []
     )
     ramp_hold = (
         transitions == [phase for phase in order if phase != PHASES.index("hold")]
@@ -110,20 +139,20 @@ def review_demonstration(directory):
         and score.get("retained_through_release") is True
     )
     if transitions != order and not ramp_hold:
-        raise ValueError("Missing ordinary full-cycle phase coverage")
+        raise ValueError("Missing required teacher phases")
     if ramp_hold:
         runtime = json.loads((directory / "runtime.json").read_text())
         setup, dt = ProbeSetup(**runtime["setup"]), float(runtime["control_dt"])
         if not np.isfinite(dt) or dt <= 0:
             raise ValueError("Invalid pre-release control period")
-        release = int(np.flatnonzero(active & (stage == PHASES.index("release")))[0])
+        release = int(np.flatnonzero(teacher_rows & (stage == PHASES.index("release")))[0])
         start = release - round(setup.hold_settle_s / dt)
         if start < 0 or not np.all(
-            active[start:release] & (stage[start:release] == PHASES.index("push"))
+            teacher_rows[start:release] & (stage[start:release] == PHASES.index("push"))
         ):
             raise ValueError("Missing continuous pre-release push")
         angles = []
-    eligible = active.copy()
+    eligible = teacher_rows.copy()
     loaded = np.zeros(len(active), bool)
     with (directory / "evaluator-control-state.jsonl").open() as file:
         for i, (line, timestamp) in enumerate(zip(file, state, strict=True)):
@@ -132,7 +161,9 @@ def review_demonstration(directory):
                 raise ValueError("Evaluator and control clocks differ")
             if i:
                 k = i - 1
-                if row["reference_command"] != bool(active[k]) or row["learned_command"]:
+                if row["reference_command"] != bool(teacher_rows[k]) or row[
+                    "learned_command"
+                ] != bool(learned[k]):
                     raise ValueError("Evaluator action source differs from the applied command")
                 eligible[k] &= not row["physical_violations"]
                 loaded[k] = row["valid_contact"]
@@ -152,6 +183,6 @@ def review_demonstration(directory):
     eligible[contact] &= ~np.maximum.accumulate(loaded[contact]) | loaded[contact]
     carrying = np.isin(stage, [PHASES.index("push"), PHASES.index("hold")])
     eligible[carrying] &= loaded[carrying]
-    if set(stage[eligible]) != set(stage[active]):
+    if set(stage[eligible]) != set(stage[teacher_rows]):
         raise ValueError("A phase has no eligible sensor commands")
     return meta, eligible
