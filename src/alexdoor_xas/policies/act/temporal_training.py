@@ -14,6 +14,34 @@ from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.sensor_a1 import PURPOSE, TAKEOVER
 
 
+class ToolAxisImitationLoss:
+    """Match the first-order effect of executed A1 rows on the tool's pointing axis."""
+
+    def __init__(self, chain, stats, executed_rows):
+        self.chain = chain
+        self.q_mean = chain.array(stats.obs.mean[:7])
+        self.q_std = chain.array(stats.obs.std[:7])
+        self.action_std = chain.array(stats.action.std)
+        self.executed_rows = executed_rows
+
+    def __call__(self, prediction, batch):
+        import torch
+
+        with torch.no_grad():
+            q = batch["obs"]["robot"][:, -1, :7] * self.q_std + self.q_mean
+            pose, jacobian = self.chain.forward(q)
+            axis = pose[:, :3, 0]
+            # dn/dq_i = angular_axis_i x n, in the calibrated robot base frame.
+            derivative = torch.linalg.cross(jacobian[:, 3:].transpose(1, 2), axis[:, None, :])
+            scaled = derivative * self.action_std[None, :, None]
+            # Expected RMS tilt for independent unit-variance normalized joint errors.
+            scale = torch.linalg.vector_norm(scaled, dim=(1, 2)).clamp_min(1e-12)
+        error = (prediction - batch["actions"])[:, : self.executed_rows]
+        tilt = torch.linalg.vector_norm(error @ scaled, dim=-1) / scale[:, None]
+        valid = ~batch["is_pad"][:, : self.executed_rows].bool()
+        return tilt.masked_fill(~valid, 0).sum() / valid.sum().clamp_min(1)
+
+
 def build_training_index(handoff, destination):
     """Index the admitted union in place, including narrower historical controls."""
     handoff = json.loads(Path(handoff).read_text())

@@ -2,6 +2,7 @@
 """Bounded CUDA temporal ACT A1 learning with saved, resumable checkpoints."""
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -30,6 +31,7 @@ from alexdoor_xas.policies.act.temporal import (  # noqa: E402
 )
 from alexdoor_xas.policies.act.temporal_training import (  # noqa: E402
     TemporalTrainingSet,
+    ToolAxisImitationLoss,
     build_training_index,
 )
 from alexdoor_xas.policies.act.train import evaluate_l1  # noqa: E402
@@ -105,6 +107,11 @@ def main():
     )
     parser.add_argument("--wall-seconds", type=float, default=900)
     parser.add_argument("--normalization", type=Path)
+    parser.add_argument(
+        "--tool-axis-loss-urdf",
+        type=Path,
+        help="Also match demonstrated tool-axis changes over the six executed A1 rows",
+    )
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--diagnostic-batches", type=int, default=4)
     parser.add_argument(
@@ -156,6 +163,13 @@ def main():
         else fit_temporal_stats(train.episodes)
     )
     selected_ids = validate_training_sources(stats, [e.builder.episode_id for e in train.episodes])
+    tool_axis_loss = None
+    if args.tool_axis_loss_urdf is not None:
+        from alexdoor_xas.kinematics.purdue_chain import PurdueChain
+
+        if hashlib.sha256(args.tool_axis_loss_urdf.read_bytes()).hexdigest() != robot.sha256:
+            raise ValueError("Tool-axis training URDF differs from the recorded robot")
+        tool_axis_loss = ToolAxisImitationLoss(PurdueChain(args.tool_axis_loss_urdf), stats, 6)
     (args.output / "normalization.json").write_text(json.dumps(stats.to_dict(), indent=2))
     torch.manual_seed(args.seed)
     model = temporal_model(config, seed=args.seed, tracking_residual=args.tracking_residual).cuda()
@@ -186,6 +200,7 @@ def main():
         initial_step=step,
         updates_this_run=0,
         recipe=train.recipe,
+        tool_axis_imitation=tool_axis_loss is not None,
         focus_episode_ids=list(train.focus_episode_ids),
         batch_size=args.batch_size,
         windows_per_draw=args.windows_per_draw,
@@ -282,6 +297,9 @@ def main():
             model.train()
             prediction, mu, logvar = model(tensors["obs"], tensors["actions"], tensors["is_pad"])
             losses = act_loss(prediction, tensors["actions"], tensors["is_pad"], mu, logvar, 10.0)
+            if tool_axis_loss is not None:
+                losses["tool_axis"] = tool_axis_loss(prediction, tensors)
+                losses["loss"] = losses["loss"] + losses["tool_axis"]
             if not torch.isfinite(losses["loss"]):
                 raise ValueError("Nonfinite training loss")
             optimizer.zero_grad(set_to_none=True)
