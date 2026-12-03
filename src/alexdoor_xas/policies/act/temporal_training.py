@@ -84,13 +84,22 @@ def build_training_index(handoff, destination):
 
 
 class TemporalTrainingSet:
-    def __init__(self, manifest, *, split="train", data_root=None, focus_episode_ids=()):
+    def __init__(
+        self,
+        manifest,
+        *,
+        split="train",
+        data_root=None,
+        focus_episode_ids=(),
+        tracking_residual=False,
+    ):
         if split not in ("train", "development"):
             raise ValueError("Final test remains sealed")
         self.records = [
             r for r in json.loads(Path(manifest).read_text())["records"] if r["split"] == split
         ]
         self.focus_episode_ids = tuple(focus_episode_ids)
+        self.tracking_residual = tracking_residual
         selected = {r["episode_id"]: r for r in self.records}
         if self.focus_episode_ids and (
             split != "train"
@@ -155,7 +164,9 @@ class TemporalTrainingSet:
                 rows = self.records[index]["strata"][name]
             selections[index].extend(rng.choice(rows, windows_per_draw).tolist())
         batch = mixed_temporal_batch((self.episodes[i], rows) for i, rows in selections.items())
-        return normalize_temporal_batch(batch, stats) if stats is not None else batch
+        if stats is None:
+            return batch
+        return normalize_temporal_batch(batch, stats, tracking_residual=self.tracking_residual)
 
     def close(self):
         for episode in self.episodes:

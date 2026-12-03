@@ -69,7 +69,16 @@ def fit_temporal_stats(episodes):
     )
 
 
-def normalize_temporal_batch(batch, stats):
+def tracking_offset(obs):
+    """Last acknowledged joint target minus measured arm position at the query."""
+    robot = obs["robot"][..., -1, :]
+    valid = obs["robot_valid"][..., -1, :]
+    return np.where(
+        (valid[..., 0] & valid[..., 3])[..., None], robot[..., 25:32] - robot[..., :7], 0
+    )
+
+
+def normalize_temporal_batch(batch, stats, *, tracking_residual=False):
     obs = dict(batch["obs"])
     normalized = stats.obs.normalize(obs["robot"]).astype("f4")
     mask = np.concatenate(
@@ -80,7 +89,12 @@ def normalize_temporal_batch(batch, stats):
         axis=-1,
     )
     obs["robot"] = np.where(mask, normalized, 0).astype("f4")
-    return dict(batch, obs=obs, actions=stats.action.normalize(batch["actions"]).astype("f4"))
+    if tracking_residual:
+        offset = tracking_offset(batch["obs"])[..., None, :]
+        actions = (batch["actions"] - offset) / stats.action.std
+    else:
+        actions = stats.action.normalize(batch["actions"])
+    return dict(batch, obs=obs, actions=actions.astype("f4"))
 
 
 def temporal_model(config=None, *, chunk_size=12, seed=0, **model_options):
@@ -96,7 +110,7 @@ def temporal_model(config=None, *, chunk_size=12, seed=0, **model_options):
     return ACTModel(32, 7, cfg)
 
 
-def temporal_contract(config, n_action_steps):
+def temporal_contract(config, n_action_steps, *, tracking_residual=False):
     return dict(
         recipe=TEMPORAL_RECIPE,
         image_timing="static-role-minus-one-recent-relative-v1",
@@ -106,6 +120,7 @@ def temporal_contract(config, n_action_steps):
         action_space="A1_joint_delta",
         n_action_steps=n_action_steps,
         applied_semantics="controller_setpoint",
+        **({"action_reference": "query_tracking_offset"} if tracking_residual else {}),
         qualified=False,
     )
 
@@ -164,7 +179,9 @@ def save_temporal_policy(
         stats,
         dict(
             **({"training_seed": int(training_seed)} if training_seed is not None else {}),
-            temporal_contract=temporal_contract(config, n_action_steps),
+            temporal_contract=temporal_contract(
+                config, n_action_steps, tracking_residual=model.cfg.tracking_residual
+            ),
             training_episode_ids=list(validate_training_sources(stats, training_episode_ids)),
         ),
         robot_asset,
@@ -254,6 +271,8 @@ class TemporalActPolicy:
                 )
             ]
         prediction = self.model.predict(obs)[0].cpu().numpy()
+        if self.model.cfg.tracking_residual:
+            return tracking_offset(snapshot["obs"]) + prediction * self.stats.action.std
         return self.stats.action.denormalize(prediction)
 
     @classmethod
@@ -271,7 +290,8 @@ class TemporalActPolicy:
         import json
 
         if json.dumps(contract, sort_keys=True) != json.dumps(
-            temporal_contract(saved_config, steps), sort_keys=True
+            temporal_contract(saved_config, steps, tracking_residual=cfg.tracking_residual),
+            sort_keys=True,
         ):
             raise ValueError("Checkpoint temporal robot/action contract mismatch")
         assert_checkpoint_runtime_compatible(loaded.robot_asset, runtime_asset)

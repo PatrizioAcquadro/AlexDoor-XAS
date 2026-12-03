@@ -43,9 +43,11 @@ from alexdoor_xas.policies.common.training import (  # noqa: E402
 from alexdoor_xas.policies.temporal import TemporalConfig  # noqa: E402
 
 
-def load_resume(path, *, seed, stats, selected_ids, config, robot):
+def load_resume(path, *, seed, stats, selected_ids, config, robot, tracking_residual=False):
     # RNG byte states stay on CPU; load_state_dict moves the model and optimizer.
     previous = torch.load(path, map_location="cpu", weights_only=False)
+    if previous.get("tracking_residual", False) != tracking_residual:
+        raise ValueError("Resume A1 action reference mismatch")
     if previous["seed"] != seed or previous["stats"] != stats.to_dict():
         raise ValueError("Resume seed/normalization mismatch")
     source_ids = previous.get("training_episode_ids")
@@ -90,6 +92,11 @@ def main():
     parser.add_argument("--save-every", type=int, default=128)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument(
+        "--tracking-residual",
+        action="store_true",
+        help="Predict A1 corrections around the measured tracking offset at each replan",
+    )
+    parser.add_argument(
         "--windows-per-draw",
         type=int,
         choices=(1, 4),
@@ -124,9 +131,17 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(4)
     train = TemporalTrainingSet(
-        args.manifest, data_root=args.data_root, focus_episode_ids=args.focus_episode
+        args.manifest,
+        data_root=args.data_root,
+        focus_episode_ids=args.focus_episode,
+        tracking_residual=args.tracking_residual,
     )
-    dev = TemporalTrainingSet(args.manifest, split="development", data_root=args.data_root)
+    dev = TemporalTrainingSet(
+        args.manifest,
+        split="development",
+        data_root=args.data_root,
+        tracking_residual=args.tracking_residual,
+    )
     config = train.episodes[0].config
     robot = RobotAssetRef.from_dict(train.episodes[0].metadata["robot_asset"])
     for episode in (*train.episodes, *dev.episodes):
@@ -143,7 +158,7 @@ def main():
     selected_ids = validate_training_sources(stats, [e.builder.episode_id for e in train.episodes])
     (args.output / "normalization.json").write_text(json.dumps(stats.to_dict(), indent=2))
     torch.manual_seed(args.seed)
-    model = temporal_model(config, seed=args.seed).cuda()
+    model = temporal_model(config, seed=args.seed, tracking_residual=args.tracking_residual).cuda()
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-4)
     step = 0
     if args.resume:
@@ -154,6 +169,7 @@ def main():
             selected_ids=selected_ids,
             config=config,
             robot=robot,
+            tracking_residual=args.tracking_residual,
         )
         model.load_state_dict(previous["model"])
         optimizer.load_state_dict(previous["optimizer"])
@@ -173,6 +189,7 @@ def main():
         focus_episode_ids=list(train.focus_episode_ids),
         batch_size=args.batch_size,
         windows_per_draw=args.windows_per_draw,
+        tracking_residual=args.tracking_residual,
         training_episode_ids=list(selected_ids),
         development_episode_ids=[e.builder.episode_id for e in dev.episodes],
         normalization_fit_episode_ids=list(stats.train_episode_ids),
@@ -214,6 +231,7 @@ def main():
                 stats=stats.to_dict(),
                 observation_config=config.to_dict(),
                 robot_asset=robot.to_dict(),
+                tracking_residual=args.tracking_residual,
                 training_episode_ids=list(selected_ids),
             ),
         )

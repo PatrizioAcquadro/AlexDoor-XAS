@@ -98,7 +98,8 @@ def test_preparation_sampling_horizons_padding_and_train_only_stats(tmp_path):
     ep.close()
 
 
-def test_gradients_masks_cache_invalidation_and_checkpoint(tmp_path):
+@pytest.mark.parametrize("tracking_residual", [False, True])
+def test_gradients_masks_cache_invalidation_and_checkpoint(tmp_path, tracking_residual):
     assert torch.cuda.is_available(), "GPU required, do not fall back to CPU"
     cfg, ep = prepare_fixture(tmp_path)
     stats = fit_temporal_stats([ep])
@@ -111,8 +112,11 @@ def test_gradients_masks_cache_invalidation_and_checkpoint(tmp_path):
         encoder_layers=1,
         decoder_layers=1,
         dropout=0,
+        tracking_residual=tracking_residual,
     ).cuda()
-    batch = _to_device(collate_torch(normalize_temporal_batch(ep.batch([25, 26]), stats)), "cuda")
+    samples = ep.batch([25, 26])
+    encoded = normalize_temporal_batch(samples, stats, tracking_residual=tracking_residual)
+    batch = _to_device(collate_torch(encoded), "cuda")
     model.train()
     batch["obs"]["robot"].requires_grad_(True)
     before = {key: value.detach().clone() for key, value in model.state_dict().items()}
@@ -128,6 +132,24 @@ def test_gradients_masks_cache_invalidation_and_checkpoint(tmp_path):
     policy = TemporalActPolicy(model, stats)
     policy.reset(ep.builder.episode_id, 0)
     snap = ep.sample(25)
+    if tracking_residual:
+        # Inject known predictions to check the training label against physical radians
+        # at all chunk offsets, including a missing previous-target acknowledgement.
+        from unittest.mock import patch
+
+        for acknowledged in (True, False):
+            snap["obs"]["robot_valid"][-1, 3] = acknowledged
+            snap["obs"]["robot"][-1, 25:32] = np.arange(7, dtype="f4") / 100
+            raw = dict(obs=snap["obs"], actions=snap["actions"])
+            labels = normalize_temporal_batch(raw, stats, tracking_residual=True)["actions"]
+            offset = snap["obs"]["robot"][-1, 25:32] - snap["obs"]["robot"][-1, :7]
+            expected = snap["actions"] - (offset if acknowledged else 0)
+            np.testing.assert_allclose(labels * stats.action.std, expected, atol=1e-7)
+            with patch.object(
+                model, "predict", return_value=torch.tensor(labels[None], device="cuda")
+            ):
+                np.testing.assert_allclose(policy.predict(snap), snap["actions"], atol=1e-7)
+        snap = ep.sample(25)
     full = policy.predict(snap, reuse=False)
     cached = policy.predict(snap, reuse=True)
     np.testing.assert_allclose(full, cached, atol=1e-6, rtol=1e-5)

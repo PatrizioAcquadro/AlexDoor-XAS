@@ -16,6 +16,7 @@ class ActModelCfg:
     encoder_layers: int = 2
     decoder_layers: int = 2
     dropout: float = 0.1
+    tracking_residual: bool = False
 
 
 @dataclass(frozen=True)
