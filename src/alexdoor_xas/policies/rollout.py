@@ -330,6 +330,14 @@ class B1Runner:
         self.observer.reset()
         return RolloutResult(reason, steps, complete)
 
+    def motion_safety_reason(self, stage):
+        release = self.joint_release
+        if release is not None and release.started_s is not None and release.parked_s is None:
+            # Between commands the observed monitor can certify unloading, but
+            # only the dispatcher can check the next requested and applied motion.
+            return self.io.safety_reason(stage, defer_unloading_orientation=True)
+        return self.io.safety_reason(stage)
+
     def inspect(self, geometry_wait_s=0.0):
         """Use the common neck schedule and hold the parked tool through warmup."""
         startup = getattr(self.policy, "startup", None)
@@ -396,7 +404,7 @@ class B1Runner:
                 return self.stop(reason, steps)
             for _ in range(budget):
                 monitor_stage = "inspect" if self.pilot_inference_only else None
-                if reason := self.io.safety_reason(monitor_stage):
+                if reason := self.motion_safety_reason(monitor_stage):
                     return self.stop(reason, steps)
                 if isinstance(self.policy.binding, PilotBinding):
                     require_features(observation, self.policy.binding)
@@ -440,7 +448,7 @@ class B1Runner:
                 self.io.execute(command)
                 steps += 1
                 observation = self.observer.update(self.io.observe())
-                if reason := self.io.safety_reason(command.stage):
+                if reason := self.motion_safety_reason(command.stage):
                     return self.stop(reason, steps)
                 if isinstance(self.policy.binding, PilotBinding):
                     require_features(observation, self.policy.binding)

@@ -408,6 +408,43 @@ def test_physical_safety_failure_has_priority_over_observed_completion(replay_ru
     assert seen == [] and not result.predicted_complete and runner.stopped
 
 
+def test_learned_withdrawal_uses_dispatch_check_until_parking(replay_runner):
+    runner, io, *_ = replay_runner
+    release = SimpleNamespace(started_s=None, parked_s=None, reset=lambda: None)
+
+    def action(observation, *_):
+        if len(io.commands) == 1:
+            release.started_s = observation.time_s
+        if len(io.commands) == 3:
+            release.parked_s = observation.time_s
+        return None if release.started_s is None else np.zeros(7)
+
+    release.action = action
+    runner.joint_release = release
+    seen = []
+
+    def check(stage, *, defer_unloading_orientation=False):
+        if stage != "inspect":
+            seen.append((len(io.commands), defer_unloading_orientation))
+            if len(io.commands) >= 2 and not defer_unloading_orientation:
+                return "observed_contact_orientation"
+        return ""
+
+    io.safety_reason = check
+    result = runner.run(max_ticks=8)
+    assert result.reason == "observed_contact_orientation" and result.control_steps == 4
+    assert seen == [
+        (0, False),
+        (1, False),
+        (1, False),
+        (2, True),
+        (2, True),
+        (3, True),
+        (3, True),
+        (4, False),
+    ]
+
+
 def test_diagnostic_prefix_hands_off_once_with_live_ingress_and_never_calls_act_early(
     replay_runner,
 ):
