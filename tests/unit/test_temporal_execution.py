@@ -8,9 +8,14 @@ import pytest
 
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.perception.admission import ActionAdmission, admit_action
-from alexdoor_xas.perception.contracts import OPERATIONAL_V1
+from alexdoor_xas.perception.contracts import (
+    OPERATIONAL_V1,
+    LocalContactSelection,
+    LocalMaterialState,
+)
 from alexdoor_xas.policies.act.execution import (
     ContactPushPolicy,
+    ObservedTurnPush,
     TemporalA1Execution,
     TemporalIngressObserver,
 )
@@ -20,7 +25,7 @@ from alexdoor_xas.policies.observations import B1Observer, FeatureBlock, VisualE
 from alexdoor_xas.policies.rollout import B1Runner
 from alexdoor_xas.policies.temporal import IncrementalObservationBuilder, TemporalConfig
 from helpers import TEST_ROBOT_REF, NumericalIO, operational_provider
-from perception_helpers import action_inputs, operational_estimate
+from perception_helpers import action_inputs, operational_estimate, supported_patch
 
 
 class PredictionFixture:
@@ -228,6 +233,40 @@ def test_learned_push_switch_requires_fresh_continuous_contact_and_resets(replay
     assert not execution.reference_command
     execution.reset()
     assert selector.switch_time_s is None and not selector.select(1)
+
+
+def test_late_push_needs_fresh_contact_and_the_same_material(replay_runner):
+    _, _, approach, _, _, _ = replay_runner
+    early, late = PredictionFixture(approach.config), PredictionFixture(approach.config)
+    monitor = SimpleNamespace(result=None)
+    selector = ObservedTurnPush(early, late, monitor, 20)
+    selector.reset("door", 0)
+
+    def observe(t, angle, *, age=0, identity="panel"):
+        patch = supported_patch(identity, t)
+        c, s = np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))
+        rotation = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+        patch = replace(patch, world_pose=replace(patch.world_pose, rot=rotation))
+        local = LocalMaterialState(
+            0, identity, (patch,), LocalContactSelection("p", identity, t, "policy")
+        )
+        monitor.result = SimpleNamespace(status="contact", time_s=t - age)
+        selector.observe_observation(
+            SimpleNamespace(time_s=t, generation=0, estimate=SimpleNamespace(local=local))
+        )
+
+    observe(1, 0)
+    observe(1.4, 19)
+    assert selector.select(1.4) and selector.policy is early
+    observe(1.5, 23, age=0.1)
+    assert selector.select(1.5) and selector.policy is early
+    with pytest.raises(ValueError, match="Changed observed patch"):
+        observe(1.6, 24, identity="other")
+    observe(1.7, 23)
+    assert selector.select(1.7) and selector.policy is late
+    assert selector.switch_angle == pytest.approx(23)
+    selector.reset("next", 1)
+    assert selector.policy is early and selector.late_switch_s is None
 
 
 def test_stale_current_state_stops_pending_chunk_before_replan(replay_runner):

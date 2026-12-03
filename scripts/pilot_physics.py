@@ -154,6 +154,12 @@ def run_pilot(argv, runtime):
         type=Path,
         help="Use a second learned A1 checkpoint after 0.30 s of observed contact",
     )
+    parser.add_argument("--late-push-checkpoint", type=Path)
+    parser.add_argument(
+        "--late-push-turn-deg",
+        type=float,
+        help="Observed panel rotation since contact for the late learned push",
+    )
     parser.add_argument(
         "--release-checkpoint",
         type=Path,
@@ -283,6 +289,10 @@ def run_pilot(argv, runtime):
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     frozen = "frozen_temporal_a1" in protocol
+    if (args.late_push_checkpoint is None) != (args.late_push_turn_deg is None) or (
+        args.late_push_checkpoint is not None and not args.push_checkpoint
+    ):
+        parser.error("Late push requires an initial push checkpoint and observed turn")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
         or not args.push_checkpoint
@@ -1229,6 +1239,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             diagnostic_prefix=diagnostic_prefix,
             contact_takeover=takeover,
             push_checkpoint=args.push_checkpoint,
+            late_push_checkpoint=args.late_push_checkpoint,
+            late_push_turn_deg=args.late_push_turn_deg,
         )
         observer, policy = runner.observer, runner.policy
     else:
@@ -1335,6 +1347,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             family=args.family,
             checkpoint=str(args.checkpoint),
             **({"push_checkpoint": str(args.push_checkpoint)} if args.push_checkpoint else {}),
+            **(
+                dict(
+                    late_push_checkpoint=str(args.late_push_checkpoint),
+                    late_push_turn_deg=args.late_push_turn_deg,
+                )
+                if args.late_push_checkpoint
+                else {}
+            ),
             **(
                 {"release_checkpoint": str(args.release_checkpoint)}
                 if args.release_checkpoint
@@ -1801,6 +1821,18 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         family=args.family,
         action_space=policy.action_space,
         checkpoint=str(args.checkpoint),
+        **(
+            dict(
+                late_push=dict(
+                    checkpoint=str(args.late_push_checkpoint),
+                    observed_turn_trigger_deg=args.late_push_turn_deg,
+                    switch_time_s=policy.contact_push.late_switch_s,
+                    observed_turn_deg=policy.contact_push.switch_angle,
+                )
+            )
+            if args.late_push_checkpoint
+            else {}
+        ),
         **(
             dict(
                 release_checkpoint=str(args.release_checkpoint),
