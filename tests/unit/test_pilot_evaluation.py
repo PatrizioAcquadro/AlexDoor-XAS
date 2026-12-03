@@ -171,10 +171,13 @@ def test_missing_native_feedback_is_explicitly_unavailable():
         score.update(row(211 / 60, native_force_n=[], native_gap_m=[]))
 
 
-def test_reference_cycle_uses_same_requirements_and_never_counts_as_learned_success():
+@pytest.mark.parametrize("learned_prefix", [0, 30])
+def test_reference_cycle_uses_same_requirements_and_never_counts_as_learned_success(learned_prefix):
     score = PilotEvaluation(ProbeSetup(), 50.0, 1 / 60)
     for tick in range(1, 231):
-        changed = dict(learned_command=False, reference_command=True)
+        changed = dict(
+            learned_command=tick <= learned_prefix, reference_command=tick > learned_prefix
+        )
         if tick > 210:
             changed.update(
                 native_force_n=[0.0, 0.0],
@@ -185,8 +188,10 @@ def test_reference_cycle_uses_same_requirements_and_never_counts_as_learned_succ
             )
         score.update(row(tick / 60, **changed))
     result = score.result()
-    assert result["reference_cycle_success"]
-    assert result["learned_commands"] == 0 and result["reference_commands"] == 230
+    assert result["reference_cycle_success"] == (learned_prefix == 0)
+    assert result.get("mixed_cycle_success", False) == (learned_prefix > 0)
+    assert result["learned_commands"] == learned_prefix
+    assert result["reference_commands"] == 230 - learned_prefix
     assert not result["task_success"]
 
 

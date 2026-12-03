@@ -157,7 +157,7 @@ class SensorA1Teacher:
         if phase == "push":
             self.push_origin_angle = None
 
-    def propose(self, observation):
+    def observe_panel(self, observation):
         now = observation.time_s
         local = observation.estimate.local
         patch = validate_local_contact(local, now, generation=observation.generation)
@@ -173,6 +173,30 @@ class SensorA1Teacher:
         angle = np.arctan2(
             np.linalg.norm(np.cross(self.initial_normal, normal)), self.initial_normal @ normal
         )
+        return patch, angle
+
+    def has_contact(self, now):
+        evidence = self.contact.result
+        return (
+            evidence is not None
+            and evidence.status == "contact"
+            and abs(evidence.time_s - now) < 1e-8
+        )
+
+    def begin_push(self, panel, angle, now):
+        delivered = self.delivered_target_pose()
+        self.contact_tangent = panel.point_from_world(delivered.origin)
+        self.contact_tangent[0] = 0.0
+        self.contact_rotation = panel.rot.T @ delivered.rot
+        self.loaded_frame = panel.rot.copy()
+        self.best_angle, self.progress_time = angle, now
+        self.transition("push", now)
+
+    def propose(self, observation):
+        now = observation.time_s
+        patch, angle = self.observe_panel(observation)
+        panel = patch.world_pose
+        normal = panel.rot[:, 0]
         columns = observation_columns(observation.features, self.binding)
         q = columns["joint_position"][:7]
         transform, jacobian = self.chain.forward(self.chain.array(q)[None])
@@ -181,11 +205,7 @@ class SensorA1Teacher:
         if self.start_tool is None:
             self.start_tool = tool
         evidence = self.contact.result
-        loaded = (
-            evidence is not None
-            and evidence.status == "contact"
-            and abs(evidence.time_s - now) < 1e-8
-        )
+        loaded = self.has_contact(now)
         offset = -self.setup.precontact_m
         normal_weight = 0.0
         if self.phase == "approach":
@@ -205,13 +225,7 @@ class SensorA1Teacher:
         if self.phase == "contact":
             offset = contact_ramp_offset(now - self.phase_start, self.setup)
             if loaded:
-                delivered = self.delivered_target_pose()
-                self.contact_tangent = panel.point_from_world(delivered.origin)
-                self.contact_tangent[0] = 0.0
-                self.contact_rotation = panel.rot.T @ delivered.rot
-                self.loaded_frame = panel.rot.copy()
-                self.best_angle, self.progress_time = angle, now
-                self.transition("push", now)
+                self.begin_push(panel, angle, now)
             elif now - self.phase_start >= self.setup.contact_s + self.setup.stall_s:
                 raise ValueError("teacher_no_observed_contact_after_acquisition")
         if self.phase in ("push", "hold"):

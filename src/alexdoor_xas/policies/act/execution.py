@@ -58,6 +58,43 @@ class DiagnosticA1Prefix:
         return self.actions[begin : self.index].copy()
 
 
+class ObservedContactTakeover:
+    """Run ACT until sustained measured contact, then let the sensor teacher act."""
+
+    def __init__(self, teacher, delay_s):
+        if not np.isfinite(delay_s) or delay_s < 0:
+            raise ValueError("Contact takeover delay must be finite and nonnegative")
+        self.teacher, self.delay_s = teacher, delay_s
+        self.reset()
+
+    def reset(self):
+        self.teacher.reset()
+        self.contact_since = None
+        self.active = False
+
+    def observe(self, observation):
+        if self.active:
+            return
+        patch, angle = self.teacher.observe_panel(observation)
+        now = observation.time_s
+        if not self.teacher.has_contact(now):
+            self.contact_since = None
+        elif self.contact_since is None:
+            # Keep the wrist and tangential target established at first contact,
+            # before any drift during the remaining learned commands.
+            self.teacher.begin_push(patch.world_pose, angle, now)
+            self.contact_since = now
+
+    def chunk(self, observation):
+        if (
+            self.contact_since is None
+            or observation.time_s - self.contact_since < self.delay_s - 1e-8
+        ):
+            return None
+        self.active = True
+        return self.teacher.propose(observation)
+
+
 class TemporalA1Execution:
     def __init__(
         self,
@@ -69,6 +106,7 @@ class TemporalA1Execution:
         reuse=False,
         startup=None,
         diagnostic_prefix=None,
+        contact_takeover=None,
     ):
         cfg = observations.config
         if (
@@ -98,6 +136,9 @@ class TemporalA1Execution:
         ):
             raise ValueError("Observed reference prefix requires the normal temporal startup")
         self.diagnostic_prefix = diagnostic_prefix
+        if contact_takeover is not None and (startup is not None or diagnostic_prefix is not None):
+            raise ValueError("Contact takeover requires an unassisted ordinary start")
+        self.contact_takeover = contact_takeover
         self.reference_command = False
         self.policy, self.binding, self.robot_asset = policy, binding, robot_asset
         self.observations, self.reuse = observations, bool(reuse)
@@ -109,6 +150,8 @@ class TemporalA1Execution:
         self.reference_command = False
         if self.diagnostic_prefix is not None:
             self.diagnostic_prefix.reset()
+        if self.contact_takeover is not None:
+            self.contact_takeover.reset()
         self.snapshot = None
         self.policy.reset(self.observations.episode_id, self.observations.generation)
 
@@ -121,6 +164,8 @@ class TemporalA1Execution:
         snapshot = self.observations.readiness(observation.time_s)
         self.policy.validate_snapshot(snapshot, now_s=observation.time_s)
         self.snapshot = snapshot
+        if self.contact_takeover is not None:
+            self.contact_takeover.observe(observation)
 
     def chunk_source(self, observe, *, temporal_ensemble=False, n_action_steps=None):
         if temporal_ensemble or n_action_steps not in (None, 6):
@@ -129,6 +174,11 @@ class TemporalA1Execution:
         def source(observation):
             if self.snapshot is None or self.snapshot["decision_time_s"] != observation.time_s:
                 raise ValueError("Validate current temporal observations before replanning")
+            if self.contact_takeover is not None:
+                correction = self.contact_takeover.chunk(observation)
+                if correction is not None:
+                    self.reference_command = True
+                    return correction
             if self.diagnostic_prefix is not None:
                 prefix = self.diagnostic_prefix.chunk(observation.time_s)
                 if prefix is not None:
@@ -190,6 +240,7 @@ def temporal_a1_runner(
     admission_source=None,
     startup=None,
     diagnostic_prefix=None,
+    contact_takeover=None,
 ):
     """Load a compatible checkpoint and explicitly opt into temporal A1 execution.
 
@@ -224,6 +275,7 @@ def temporal_a1_runner(
         reuse=reuse,
         startup=startup,
         diagnostic_prefix=diagnostic_prefix,
+        contact_takeover=contact_takeover,
     )
     return B1Runner(
         execution,

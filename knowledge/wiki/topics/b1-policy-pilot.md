@@ -42,6 +42,8 @@ The observed pilot checks the configured `perception_models` directory on the ex
 
 The demonstrator recipe can set `withdrawal_s` to vary the duration of the retreat. It defaults to the scene setup’s release duration. The independent reference and task evaluator continue to use the scene setup. At the end of the retreat, measured separation of both fingertips is still required to enter stabilization.
 
+The training-door diagnostic `--teacher-after-contact-s` starts with the learned ACT approach. From the first confirmed contact, the sensor teacher remembers the panel frame and acknowledged hand target. Loss of measured contact restarts the timer. At the first ACT chunk boundary after the requested duration, the teacher takes over and computes one A1 command per observed tick. Each command retains its source. The independent evaluator reports a complete mixed cycle separately from autonomous and teacher-only completion.
+
 For an anchored retreat, `withdrawal_distance_m` sets the travel along the panel normal measured at release. Its default is the configured precontact distance. A longer retreat can give the sensors more clearance to confirm while the hand is parked. For the trapezoidal profile, cruise speed is `travel / (duration - ramp)`. A 40 mm retreat over 2.633 s and a 30 mm retreat over 2 s therefore have the same cruise speed with a 0.1 s ramp.
 
 For reachable contact selection, the geometry recipe can set `material_zone_preference` to `nearest_to_parked_tool`. Selection uses encoder FK and ranks measured surface points with clearance for both fingertip faces. Existing independent-view requirements still apply. The teacher uses the configured contact ramp and push load.

@@ -231,6 +231,8 @@ class PilotEvaluation:
             peak_native_force_n=self.peak_force_n,
             physical_violations=sorted(self.violations),
         )
+        if self.learned_commands and self.reference_commands:
+            score["mixed_cycle_success"] = complete
         if self.retained_opening_hold:
             score.update(
                 hold_criterion="retained_opening",

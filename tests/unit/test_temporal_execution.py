@@ -387,6 +387,36 @@ def test_diagnostic_prefix_stale_live_input_stops_before_act_and_keeps_safety(re
     assert result.control_steps == 3 and not policy.calls and io.stops == 1
 
 
+def test_teacher_takeover_waits_for_continuous_load_and_labels_only_corrective_rows(replay_runner):
+    from alexdoor_xas.policies.act.execution import ObservedContactTakeover
+
+    runner, io, _, execution, _, _ = replay_runner
+    corrections, anchors, sources = [], [], []
+    teacher = SimpleNamespace(
+        reset=lambda: None,
+        observe_panel=lambda obs: (SimpleNamespace(world_pose=None), 0.0),
+        has_contact=lambda t: round(t * 60) not in (42, 45),
+        begin_push=lambda panel, angle, now: anchors.append(round(now * 60)),
+        propose=lambda obs: corrections.append(round(obs.time_s * 60)) or np.zeros((1, 7)),
+    )
+    execution.contact_takeover = ObservedContactTakeover(teacher, delay_s=4 / 60)
+    original = io.execute
+
+    def record(command):
+        sources.append(execution.reference_command)
+        original(command)
+
+    io.execute = record
+    for _ in range(2):
+        sources.clear()
+        anchors.clear()
+        corrections.clear()
+        assert runner.run(max_ticks=15).control_steps == 15
+        assert anchors == [43, 46]
+        assert sources == [False] * 12 + [True] * 3
+        assert corrections == [54, 55, 56]
+
+
 def test_diagnostic_prefix_rejects_bad_clock_and_discards_future_teacher_commands():
     from alexdoor_xas.policies.act.execution import DiagnosticA1Prefix
 

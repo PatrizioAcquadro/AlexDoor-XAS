@@ -165,6 +165,11 @@ def run_pilot(argv, runtime):
         help="Positive multiple of six staging commands, followed permanently by ACT",
     )
     parser.add_argument(
+        "--teacher-after-contact-s",
+        type=float,
+        help="Hand control from ACT to the sensor teacher after sustained observed contact",
+    )
+    parser.add_argument(
         "--rollout-compression",
         choices=("none", "lzf", "gzip"),
         default="none",
@@ -276,6 +281,19 @@ def run_pilot(argv, runtime):
     ]
     if len(selected) != 1 or (not frozen and selected[0]["split"] not in ("train", "development")):
         parser.error("Select one declared condition. Sealed identities require a frozen A1 panel")
+    if args.teacher_after_contact_s is not None and (
+        not args.temporal_act
+        or args.expert_reference is None
+        or args.reference_prefix_recording
+        or args.intermediate_state
+        or frozen
+        or selected[0]["split"] != "train"
+        or not math.isfinite(args.teacher_after_contact_s)
+        or args.teacher_after_contact_s < 0
+    ):
+        parser.error(
+            "Teacher takeover requires ordinary train-split ACT and a nonnegative contact duration"
+        )
     if args.mode == "replay" and (args.recording is None or args.space is None):
         parser.error("Replay needs a recording and action space")
     if args.mode == "rollout" and (
@@ -1011,21 +1029,18 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         raise ValueError(
             "Retained opening requires a boolean selection and an observed opening goal"
         )
-    if teacher:
-        from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+    takeover_mode = args.teacher_after_contact_s is not None
+
+    def make_sensor_teacher(binding, io, motion):
         from alexdoor_xas.policies.a1_teacher import SensorA1Teacher
 
-        observer, io, geometry, motion, load_log, contact_log = observed_pilot_runtime(
-            env, binding, robot, setup, args.operational_recipe, args.output, A1_JOINT_DELTA
-        )
-        binding = observer.binding
         # Plan within the existing calibrated loaded range, allowing the same
         # one-step motion and stopping travel checked independently at dispatch.
         teacher_recipe = a1_recipe
         teacher_setup = replace(
             setup, release_s=teacher_recipe.get("withdrawal_s", setup.release_s)
         )
-        policy = SensorA1Teacher(
+        return SensorA1Teacher(
             binding,
             robot,
             io.tool_fk.chain,
@@ -1056,6 +1071,15 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             trapezoidal_withdrawal=teacher_recipe.get("trapezoidal_withdrawal", False),
             withdrawal_distance_m=teacher_recipe.get("withdrawal_distance_m"),
         )
+
+    if teacher:
+        from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+
+        observer, io, geometry, motion, load_log, contact_log = observed_pilot_runtime(
+            env, binding, robot, setup, args.operational_recipe, args.output, A1_JOINT_DELTA
+        )
+        binding = observer.binding
+        policy = make_sensor_teacher(binding, io, motion)
     elif args.temporal_act:
         from alexdoor_xas.action.spaces import A1_JOINT_DELTA
         from alexdoor_xas.policies.act.execution import temporal_a1_runner
@@ -1122,6 +1146,13 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 )
             if protocol["rollout_max_ticks"] <= args.reference_prefix_commands:
                 raise ValueError("Phase budget must include actual ACT commands after the prefix")
+        takeover = None
+        if takeover_mode:
+            from alexdoor_xas.policies.act.execution import ObservedContactTakeover
+
+            takeover = ObservedContactTakeover(
+                make_sensor_teacher(binding, io, motion), args.teacher_after_contact_s
+            )
         runner = temporal_a1_runner(
             args.checkpoint,
             observer,
@@ -1133,6 +1164,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             admission_source=motion,
             startup=startup,
             diagnostic_prefix=diagnostic_prefix,
+            contact_takeover=takeover,
         )
         observer, policy = runner.observer, runner.policy
     else:
@@ -1191,7 +1223,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         policy = MatchedReplay(dataset, "reference", absolute_joint_targets=absolute_targets)
     from alexdoor_xas.policies.temporal import TemporalConfig
 
-    normal_learned = not (teacher or args.intermediate_state or reference_mode or prefix_mode)
+    normal_learned = not (
+        teacher or args.intermediate_state or reference_mode or prefix_mode or takeover_mode
+    )
     recording = RolloutWriter(
         args.output / "rollout.hdf5",
         dict(
@@ -1216,6 +1250,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if teacher
             else "operational_reference_diagnostic"
             if reference_mode
+            else "sensor_teacher_takeover_diagnostic"
+            if takeover_mode
             else "observed_prefix_phase_diagnostic"
             if prefix_mode
             else "intermediate_phase_diagnostic"
@@ -1228,6 +1264,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if prefix_mode
             else None,
             reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
+            teacher_after_contact_s=args.teacher_after_contact_s,
             inspection=inspection,
             control_dt=io.dt,
             family=args.family,
@@ -1300,6 +1337,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 else np.asarray(command.value)
             )
             width, stage = len(value), policy.phase if teacher else command.stage
+            if takeover_mode and policy.reference_command:
+                stage = takeover.teacher.phase
             request[:width] = value
         # FK of the targets actually submitted, including A1. This is a robot
         # model quantity for recording/evaluation, never a replacement command.
@@ -1367,7 +1406,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             )
             if material_evaluation is not None:
                 material_evaluation.update(physical)
-            if retained_hold and teacher:
+            if retained_hold and (teacher or (takeover_mode and pending["reference"])):
                 physical["release_phase"] = pending["stage"] in (
                     PHASES.index("release"),
                     PHASES.index("stabilize"),
@@ -1588,7 +1627,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         if args.temporal_act or teacher:
             episode_passed &= result.reason == "observed_task_complete"
         phase_passed = bool(episode_passed and args.intermediate_state)
-        episode_passed &= not prefix_mode
+        episode_passed &= not (prefix_mode or takeover_mode)
         episode_passed &= not bool(args.intermediate_state)
         outcome = dict(
             passed=episode_passed,
@@ -1686,6 +1725,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if teacher
             else "operational_reference_diagnostic"
             if reference_mode
+            else "sensor_teacher_takeover_diagnostic"
+            if takeover_mode
             else "observed_prefix_phase_diagnostic"
             if prefix_mode
             else "intermediate_phase_diagnostic"
@@ -1703,6 +1744,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         reference_prefix_recording=str(args.reference_prefix_recording) if prefix_mode else None,
         reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
         sensor_teacher=teacher,
+        teacher_after_contact_s=args.teacher_after_contact_s,
         reference_cycle_success=(
             False if physical_result is None else physical_result["reference_cycle_success"]
         ),
