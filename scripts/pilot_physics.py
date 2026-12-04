@@ -1908,8 +1908,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 late_push=dict(
                     checkpoint=str(args.late_push_checkpoint),
                     observed_turn_trigger_deg=args.late_push_turn_deg,
-                    switch_time_s=policy.contact_push.late_switch_s,
-                    observed_turn_deg=policy.contact_push.switch_angle,
+                    switch_time_s=runner.late_push_switch[0],
+                    observed_turn_deg=runner.late_push_switch[1],
                 )
             )
             if args.late_push_checkpoint

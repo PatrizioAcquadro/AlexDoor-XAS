@@ -296,6 +296,7 @@ class B1Runner:
         self.pilot_inference_only = pilot_inference_only
         self.admission_source = admission_source
         self.push_switch_time_s = None
+        self.late_push_switch = (None, None)
         self.push_posture = None
         self.panel_alignment = None
         self.posture_updates = 0
@@ -317,6 +318,7 @@ class B1Runner:
     def reset(self, seed=0):
         self.pending.clear()
         self.push_switch_time_s = None
+        self.late_push_switch = (None, None)
         self.posture_updates = 0
         if self.joint_approach is not None:
             self.joint_approach.reset()
@@ -336,6 +338,11 @@ class B1Runner:
     def stop(self, reason, steps, *, complete=False):
         switch = getattr(self.policy, "contact_push", None)
         self.push_switch_time_s = None if switch is None else switch.switch_time_s
+        # Resetting the temporal observer also resets the policy selector.
+        self.late_push_switch = (
+            getattr(switch, "late_switch_s", None),
+            getattr(switch, "switch_angle", None),
+        )
         self.pending.clear()
         self.source = None
         self.io.stop()
@@ -452,7 +459,11 @@ class B1Runner:
                     row = self.joint_release.action(
                         observation, self.observed_opening, self.io, self.policy.binding
                     )
-                if row is None and self.joint_approach is not None:
+                if (
+                    row is None
+                    and self.joint_approach is not None
+                    and self.policy.contact_push.switch_time_s is None
+                ):
                     if not self.policy.contact_push.select(observation.time_s):
                         row = self.joint_approach.action(observation, self.io, self.policy.binding)
                 if row is None and self.joint_push is not None and not self.pending:

@@ -237,10 +237,11 @@ def test_learned_push_switch_requires_fresh_continuous_contact_and_resets(replay
 
 
 def test_late_push_needs_fresh_contact_and_the_same_material(replay_runner):
-    _, _, approach, _, _, _ = replay_runner
+    runner, _, approach, execution, _, _ = replay_runner
     early, late = PredictionFixture(approach.config), PredictionFixture(approach.config)
     monitor = SimpleNamespace(result=None)
     selector = ObservedTurnPush(early, late, monitor, 20)
+    execution.contact_push = selector
     selector.reset("door", 0)
 
     def observe(t, angle, *, age=0, identity="panel"):
@@ -266,8 +267,11 @@ def test_late_push_needs_fresh_contact_and_the_same_material(replay_runner):
     observe(1.7, 23)
     assert selector.select(1.7) and selector.policy is late
     assert selector.switch_angle == pytest.approx(23)
-    selector.reset("next", 1)
+    runner.stop("observed_stop", 42)
+    assert runner.late_push_switch == pytest.approx((1.7, 23))
     assert selector.policy is early and selector.late_switch_s is None
+    runner.reset()
+    assert runner.late_push_switch == (None, None)
 
 
 def test_stale_current_state_stops_pending_chunk_before_replan(replay_runner):
