@@ -166,6 +166,7 @@ def main():
         )
         cfg = probe_config(door, setup, "cuda:0")
         cfg.seed = episode["seed"]
+        cfg.dome_light_intensity *= episode.get("lighting_scale", 1.0)
         cfg.camera_mount_pitch_rad = inspection["mount_pitch_rad"]
         if args.urdf_cache_dir is not None:
             cfg.urdf_cache_dir = str(args.urdf_cache_dir.resolve())
@@ -243,7 +244,6 @@ def collect(args, env, door, setup, recipe, episode, inspection, required_openin
     from uuid import uuid4
 
     import numpy as np
-    from pxr import UsdLux
 
     from alexdoor_xas.assets.identity import RobotAssetRef
     from alexdoor_xas.envs.door_task.door_push_purdue_env import PEDESTAL
@@ -254,9 +254,6 @@ def collect(args, env, door, setup, recipe, episode, inspection, required_openin
     from alexdoor_xas.recording.guarded_teacher import GuardedTeacherRecorder
     from alexdoor_xas.recording.quality import review_native_collection
 
-    light = UsdLux.DomeLight(env.sim.stage.GetPrimAtPath("/World/Light"))
-    intensity = light.GetIntensityAttr()
-    intensity.Set(float(intensity.Get()) * episode.get("lighting_scale", 1.0))
     material, rotation = door.contact_pose(0.0, setup.contact_fraction, setup.contact_height)
     faces = [face @ rotation.T + material for face in env.push_geometry.distal_faces]
     if (

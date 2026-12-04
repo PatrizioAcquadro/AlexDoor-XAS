@@ -501,6 +501,9 @@ def run_pilot(argv, runtime):
         translation_xy_m=selected[0].get("door_translation_xy_m", (0.0, 0.0)),
     )
     cfg = probe_config(door, setup, "cuda:0")
+    # OVRTX imports scene lights when the renderer starts.
+    base_intensity = cfg.dome_light_intensity
+    cfg.dome_light_intensity = base_intensity * lighting_scale
     cfg.observed_load_feedback = True
     cfg.recover_force_only_gap = True
     cfg.measure_surface_components = True
@@ -566,12 +569,6 @@ def run_pilot(argv, runtime):
         args.output / "physical-case-start.json",
         dict(mode=args.mode, condition=condition, wall_time=time()),
     )
-    from pxr import UsdLux
-
-    light = UsdLux.DomeLight(env.sim.stage.GetPrimAtPath("/World/Light"))
-    intensity = light.GetIntensityAttr()
-    base_intensity = float(intensity.Get())
-    intensity.Set(base_intensity * lighting_scale)
     robot = RobotAssetRef(
         "purdue_alex003_full_convex_wsg32_umi_v1",
         hashlib.sha256(env.robot_urdf_path.read_bytes()).hexdigest(),
@@ -619,7 +616,7 @@ def run_pilot(argv, runtime):
                 scope="simulated_dome_light",
                 scale=lighting_scale,
                 base_intensity=base_intensity,
-                intensity=base_intensity * lighting_scale,
+                intensity=cfg.dome_light_intensity,
             ),
         ),
     )

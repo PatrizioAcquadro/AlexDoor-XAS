@@ -391,7 +391,7 @@ class DoorPushPurdueEnv(DirectRLEnv):
                 schemas.activate_contact_sensors(str(prim.GetPath()))
         self.scene.articulations["robot"] = self.robot
         spawn_door_ground(native_steel=self.cfg.native_steel)
-        light = sim_utils.DomeLightCfg(intensity=1800)
+        light = sim_utils.DomeLightCfg(intensity=self.cfg.dome_light_intensity)
         light.func("/World/Light", light)
         self.door = None
         self.panel_path = PANEL

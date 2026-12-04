@@ -20,6 +20,7 @@ class DoorPushPurdueEnvCfg(DirectRLEnvCfg):
     )
     scene = InteractiveSceneCfg(num_envs=1, env_spacing=3.0, replicate_physics=False)
     num_rerenders_on_reset = 2
+    dome_light_intensity: float = 1800.0
     reset_camera_frames: int = 8
     native_steel: bool = False
     native_renderer_cfg: object | None = None
