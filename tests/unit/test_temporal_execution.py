@@ -589,6 +589,9 @@ def test_teacher_labels_begin_after_both_learned_policies_execute(
         runner.joint_approach = SimpleNamespace(reset=lambda: None, action=lambda *_: np.zeros(7))
     apply = io.execute
     actors = []
+    aligned, paced = [], []
+    runner.panel_alignment = lambda obs, row: aligned.append(len(actors)) or row
+    runner.push_posture = lambda obs, row, ticks: paced.append(len(actors)) or row
 
     def record(command):
         actors.append(
@@ -599,8 +602,12 @@ def test_teacher_labels_begin_after_both_learned_policies_execute(
     io.execute = record
     for _ in range(2):
         actors.clear()
+        aligned.clear()
+        paced.clear()
         assert runner.run(max_ticks=26).control_steps == 26
         assert actors == ["approach"] * 18 + ["push"] * 6 + ["teacher"] * 2
+        assert aligned == list(range(24))
+        assert paced == list(range(18, 24))
         if joint_approach:
             assert not approach.calls
 

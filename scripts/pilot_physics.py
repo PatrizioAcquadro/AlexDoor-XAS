@@ -343,7 +343,6 @@ def run_pilot(argv, runtime):
                 and args.align_learned_tool in (None, "contact")
             )
         )
-        or args.teacher_after_contact_s is not None
         or args.mode != "rollout"
     ):
         parser.error("Joint posture and tool alignment feedback require a learned push rollout")

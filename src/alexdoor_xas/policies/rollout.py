@@ -479,16 +479,19 @@ class B1Runner:
                     if not self.pending:
                         self.pending.extend(self.source(observation))
                     row = self.pending.popleft()
+                learned_feedback = not getattr(self.policy, "reference_command", False) and (
+                    self.joint_release is None or self.joint_release.started_s is None
+                )
                 if (
                     self.panel_alignment is not None
+                    and learned_feedback
                     and (prefix is None or prefix.handed_off)
-                    and (self.joint_release is None or self.joint_release.started_s is None)
                 ):
                     row = self.panel_alignment(observation, row)
                 if (
                     self.push_posture is not None
+                    and learned_feedback
                     and self.loaded_policy_command(observation.time_s)
-                    and (self.joint_release is None or self.joint_release.started_s is None)
                 ):
                     adjusted = self.push_posture(
                         observation, row, self.policy.policy.n_action_steps
