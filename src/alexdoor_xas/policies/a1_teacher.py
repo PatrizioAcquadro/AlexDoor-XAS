@@ -546,9 +546,11 @@ class SensorA1Teacher:
 
     def step_bounds(self, q):
         limit = self.setup.max_joint_speed * self.dt
-        previous = q if self.delivered_arm_target is None else self.delivered_arm_target()
-        # Slew the actuator setpoint. The encoder can be several ticks away
-        # under load even when the requested setpoint has stood still.
+        previous = q
+        if self.phase in ("push", "hold") and self.delivered_arm_target is not None:
+            # Deflection can be several ticks under sustained load. In free
+            # motion the encoder-centered bound limits the requested pose error.
+            previous = self.delivered_arm_target()
         lo = previous + np.clip(self.lower - previous, -limit, limit)
         hi = previous + np.clip(self.upper - previous, -limit, limit)
         return lo - q, hi - q

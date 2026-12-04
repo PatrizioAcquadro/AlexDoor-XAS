@@ -134,10 +134,12 @@ def test_encoder_drift_backdrives_to_planning_range_under_rate_limit():
     assert np.max(np.abs(step)) <= limit
 
 
-def test_loaded_teacher_can_hold_the_previous_target_through_elastic_deflection():
+@pytest.mark.parametrize("phase", ["push", "hold"])
+def test_loaded_teacher_can_hold_the_previous_target_through_elastic_deflection(phase):
     previous = np.zeros(7)
     previous[1] = 1.0
     teacher = teacher_fixture(delivered_arm_target=lambda: previous)
+    teacher.phase = phase
     limit = teacher.setup.max_joint_speed * teacher.dt
     q = previous.copy()
     q[1] += 2 * limit
@@ -148,6 +150,8 @@ def test_loaded_teacher_can_hold_the_previous_target_through_elastic_deflection(
     np.testing.assert_allclose(
         teacher.step_bounds(previous), teacher_fixture().step_bounds(previous)
     )
+    teacher.phase = "approach"
+    np.testing.assert_allclose(teacher.step_bounds(q), teacher_fixture().step_bounds(q))
 
 
 def test_loaded_handoff_preserves_preload_and_force_feedback_can_unload():
