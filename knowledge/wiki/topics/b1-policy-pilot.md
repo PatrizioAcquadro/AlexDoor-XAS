@@ -132,6 +132,14 @@ outputs/evidence/a1-sensor-policy-20261201/d2-a1-policy/run.sh /tmp/d2-a1-nomina
 
 The optional second argument selects `dim`, `bright`, `nominal-y-minus5mm` or `nominal-y-plus5mm`. The package contains the three learned weights, the evaluated runner, calibration recordings, recipes and placement-specific scoring references. It uses the checkout's Steel launcher, prepared D2 door, Alex003 assets and installed perception models. `report.json` records the autonomous result, termination reason, teacher count, physical evaluation and two stop windows. See [[../experiments/a1-contact-plateau#Complete sensor-only A1 cycles on D2|the measured conditions and runner versions]].
 
+The loaded-posture variant uses the same three weights and a separate snapshot of the evaluated runtime. Its launcher selects any of the five conditions above, `bright-shift-y10mm` or `dim-shift-minus-y10mm`. For example:
+
+```bash
+outputs/evidence/a1-sensor-policy-20261201/feedback-control-dec03/run-d2.sh /tmp/d2-a1-dim-minus10 dim-shift-minus-y10mm
+```
+
+The launcher expects the adjacent original package for its weights, models and common calibration. It uses synchronous simulation. The current per-condition results and measured-delay limits are recorded in [[../experiments/a1-contact-plateau]].
+
 ## Prospective evaluation of a selected temporal A1 policy
 
 For camera timing diagnosis, run `scripts/replay_a1_panel_motion.py RECORDING --operational-recipe RECIPE --output NEW_DIR` through the Steel launcher on a GPU. Use a completed training or development recording on the host with its calibration, URDF and perception models. The replay timestamps a serial SAM3 and Point2Pose worker, then estimates rigid motion from the available native anchor to the current RGB-D frame using textured points on the measured panel face. GPU self-masking uses synchronized joint encoders. Every capture after inspection has an output row, including missing estimates. The fitted transform and its two component bounds are diagnostic. Live tracking, whole-arm admission and stop validation are separate requirements for dispatch.
