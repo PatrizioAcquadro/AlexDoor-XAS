@@ -118,3 +118,21 @@ def test_joint_target_projection_spends_only_the_redundant_coordinate():
     np.testing.assert_array_equal(
         nullspace_target_in_box(target, np.array([0.0, 1.0, 0.0]), lo, hi), target
     )
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_loaded_setpoint_paces_reversals_and_allows_return_from_boundary(sign):
+    import numpy as np
+
+    from alexdoor_xas.kinematics.posture import loaded_setpoint_step_bounds
+
+    # Loaded gripper-axis reversal, an axis already outside, and an interior axis.
+    q = sign * np.array([0.67944, 0.70, 0.15])
+    previous = sign * np.array([0.67961, 0.69, 0.15])
+    bound = np.full(3, 0.68233)
+    lo, hi = loaded_setpoint_step_bounds(q, previous, -bound, bound, 6)
+    outward = previous + sign * np.array([0.00265, 0.002, 0.002])
+    applied = np.clip(outward, lo, hi)
+    np.testing.assert_allclose(sign * (applied - previous), [(0.68233 - 0.67961) / 6, 0, 0.002])
+    inward = previous - sign * 0.002
+    np.testing.assert_array_equal(np.clip(inward, lo, hi), inward)

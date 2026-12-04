@@ -148,7 +148,10 @@ class PilotMotionEvidence:
 
     def supported_push_target(self, observation, row, replan_ticks):
         """Steer the arm within calibrated loaded postures using its redundant joint."""
-        from alexdoor_xas.kinematics.posture import nullspace_target_in_box
+        from alexdoor_xas.kinematics.posture import (
+            loaded_setpoint_step_bounds,
+            nullspace_target_in_box,
+        )
         from alexdoor_xas.policies.observations import observation_columns
 
         io = self.io
@@ -161,18 +164,27 @@ class PilotMotionEvidence:
         # original one-tick swept volume and stop can authorize the actual action.
         reserve = self.stop + 0.5 * self.acceleration * io.dt**2
         travel = dq * (io.dt * replan_ticks)
-        lo = np.asarray(self.load_calibration.q_min) - halo[0] + reserve - np.minimum(travel, 0)
-        hi = np.asarray(self.load_calibration.q_max) + halo[1] - reserve - np.maximum(travel, 0)
+        lower = np.asarray(self.load_calibration.q_min) - halo[0] + reserve
+        upper = np.asarray(self.load_calibration.q_max) + halo[1] - reserve
+        previous = io.delivered_arm_target()
+        step_lo, step_hi = loaded_setpoint_step_bounds(q, previous, lower, upper, replan_ticks)
+        # Measured velocity and the new command can point in opposite directions.
+        # Test each forecast against the same remaining travel.
+        lo = np.maximum(lower - np.minimum(travel, 0), step_lo)
+        hi = np.minimum(upper - np.maximum(travel, 0), step_hi)
         if np.all((lo <= target) & (target <= hi)):
             return row
-        previous = io.delivered_arm_target()
         speed = self.config["max_joint_speed_rad_s"] * io.dt
         lo, hi = np.maximum(lo, previous - speed), np.minimum(hi, previous + speed)
         chain = io.tool_fk.chain
         _, jac = chain.forward(chain.array(q[None]))
         # A base-frame rigid transform does not change a tool Jacobian's kernel.
         _, _, vh = np.linalg.svd(jac[0].detach().cpu().numpy().astype(float), full_matrices=True)
-        return nullspace_target_in_box(target, vh[-1], lo, hi) - q
+        adjusted = nullspace_target_in_box(target, vh[-1], lo, hi)
+        # If no exact pose-preserving solution exists, pace only the outward
+        # movement of a limited joint. The ordinary motion and stop checks
+        # still evaluate the resulting complete arm command.
+        return np.clip(adjusted, step_lo, step_hi) - q
 
     def __call__(self, observation, tool, row, remaining):
         started = perf_counter()

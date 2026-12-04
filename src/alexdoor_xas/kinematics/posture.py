@@ -156,6 +156,17 @@ def coupled_margin_preference(
     )
 
 
+def loaded_setpoint_step_bounds(q, previous, lower, upper, replan_ticks):
+    """Pace outward setpoint changes using remaining travel over the next chunk."""
+    import numpy as np
+
+    if replan_ticks < 1:
+        raise ValueError("The push replan horizon must be positive")
+    down = np.minimum(lower - np.minimum(q, previous), 0.0)
+    up = np.maximum(upper - np.maximum(q, previous), 0.0)
+    return previous + down / replan_ticks, previous + up / replan_ticks
+
+
 def nullspace_target_in_box(target, direction, lower, upper):
     """Smallest redundant joint displacement that brings the target inside all bounds."""
     import numpy as np
