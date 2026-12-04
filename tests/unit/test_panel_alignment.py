@@ -44,3 +44,16 @@ def test_alignment_leaves_distant_or_unobserved_approach_to_the_learner():
     monitor.result.time_s = 10.0
     monitor.result.status = "contact"
     assert align(observation, row) is row
+
+
+def test_seek_keeps_normal_advance_and_roll_and_allows_outward_escape():
+    jac = np.eye(6, 7)
+    axis = np.array([1.0, 0.0, 0.0])
+    lo, hi = -np.ones(7), np.ones(7)
+    target = np.array([0.005, 0.003, -0.001, 0.01, 0, 0, 0])
+    adjusted = aligned_joint_target(target, jac, axis, axis, axis, 0, 0.1, lo, hi, target[:3])
+    np.testing.assert_allclose(adjusted, [0.005, 0, 0, 0.01, 0, 0, 0])
+    target[0] *= -1
+    np.testing.assert_array_equal(
+        aligned_joint_target(target, jac, axis, axis, axis, 0, 0.1, lo, hi, target[:3]), target
+    )

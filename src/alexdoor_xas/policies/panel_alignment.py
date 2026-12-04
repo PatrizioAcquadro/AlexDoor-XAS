@@ -6,20 +6,25 @@ from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.observations import observation_columns
 
 
-def aligned_joint_target(target, jac, axis, previous_axis, normal, radius, turn_step, lo, hi):
-    """Keep learned translation and roll, steering only resolved tool-axis error."""
+def aligned_joint_target(
+    target, jac, axis, previous_axis, normal, radius, turn_step, lo, hi, seek_displacement=None
+):
+    """Align the wrist and preserve learned normal advance during final acquisition."""
     turn = np.cross(axis, normal)
     sine = np.linalg.norm(turn)
     error = np.arctan2(sine, np.dot(axis, normal))
     before = np.arctan2(np.linalg.norm(np.cross(previous_axis, normal)), previous_axis @ normal)
     correction = error - max(radius, before - turn_step)
-    if correction <= 0 or sine < 1e-10:
-        return target
-    # The last held coordinate is spin about the tool axis. Solve for the
-    # smallest joint correction that preserves these four instantaneous rates.
-    held = np.vstack((jac[:3], axis @ jac[3:]))
-    null = np.eye(len(target)) - np.linalg.pinv(held) @ held
-    delta = null @ np.linalg.pinv(jac[3:] @ null, rcond=1e-6) @ (turn * (correction / sine))
+    delta = np.zeros_like(target)
+    if correction > 0 and sine >= 1e-10:
+        held = np.vstack((jac[:3], axis @ jac[3:]))
+        null = np.eye(len(target)) - np.linalg.pinv(held) @ held
+        delta = null @ np.linalg.pinv(jac[3:] @ null, rcond=1e-6) @ (turn * (correction / sine))
+    if seek_displacement is not None and seek_displacement @ normal >= 0:
+        tangent = seek_displacement - normal * (seek_displacement @ normal)
+        # Keep the requested advance and rotation. Sweeping sideways here
+        # spends the bounded contact search without closing the finger gap.
+        delta += np.linalg.pinv(jac, rcond=1e-6) @ np.r_[-tangent, np.zeros(3)]
     moving = np.abs(delta) > 1e-12
     if not moving.any():
         return target
@@ -66,17 +71,19 @@ class PanelAlignment:
         target = np.clip(q + row, lo, hi)
         chain = self.io.tool_fk.chain
         poses, jac = chain.forward(chain.array(np.stack((previous, target))))
-        axes = poses[:, :3, 0].detach().cpu().numpy().astype(float)
+        poses = poses.detach().cpu().numpy().astype(float)
+        seek = evidence.status == "seeking" and not monitor.established
         adjusted = aligned_joint_target(
             target,
             jac[1].detach().cpu().numpy().astype(float),
-            axes[1],
-            axes[0],
+            poses[1, :3, 0],
+            poses[0, :3, 0],
             self.root.T @ normal,
             radius,
             self.step,
             lo,
             hi,
+            seek_displacement=poses[1, :3, 3] - poses[0, :3, 3] if seek else None,
         )
         if np.max(np.abs(adjusted - target)) <= 1e-8:
             return row
