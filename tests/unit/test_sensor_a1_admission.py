@@ -207,10 +207,7 @@ def test_supported_push_requires_future_loaded_opening_and_stops_at_first_loss(t
         review_demonstration(tmp_path, push_only=True)
 
 
-@pytest.mark.parametrize("approach_gap,learned", [(None, 2), (0.06, 1)])
-def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
-    tmp_path, approach_gap, learned
-):
+def write_completed_takeover(tmp_path, approach_gap, learned):
     active, report, path = write_completed_demonstration(tmp_path, ramp_hold=True)
     report.update(
         scope=TAKEOVER,
@@ -248,6 +245,14 @@ def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
     for row in rows[2 : learned + 2]:
         row.update(learned_command=True, reference_command=False)
     trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return active, rows, trace
+
+
+@pytest.mark.parametrize("approach_gap,learned", [(None, 2), (0.06, 1)])
+def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
+    tmp_path, approach_gap, learned
+):
+    active, rows, trace = write_completed_takeover(tmp_path, approach_gap, learned)
     with pytest.raises(ValueError):
         review_demonstration(tmp_path)
     _, eligible = review_demonstration(tmp_path, allow_corrections=True)
@@ -256,3 +261,24 @@ def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
     trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
     with pytest.raises(ValueError, match="action source"):
         review_demonstration(tmp_path, allow_corrections=True)
+
+
+def test_partial_approach_correction_masks_learner_and_requires_teacher_contact(tmp_path):
+    _, rows, _ = write_completed_takeover(tmp_path, 0.06, 1)
+    with h5py.File(tmp_path / "rollout.hdf5", "r+") as recording:
+        recording["commands/stage"][2:4] = [PHASES.index("approach"), PHASES.index("contact")]
+    contact = tmp_path / "operational-contact.jsonl"
+    observations = [dict(time_s=r["time_s"], status="contact") for r in rows]
+    contact.write_text("".join(json.dumps(r) + "\n" for r in observations))
+    _, mask = review_demonstration(tmp_path, approach_only=True)
+    assert np.flatnonzero(mask).tolist() == [2, 3]
+    observations[12]["status"] = "unknown"
+    contact.write_text("".join(json.dumps(r) + "\n" for r in observations))
+    with pytest.raises(ValueError, match="continuously observed"):
+        review_demonstration(tmp_path, approach_only=True)
+    path = tmp_path / "report.json"
+    report = json.loads(path.read_text())
+    report["teacher_at_approach_gap_m"] = None
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="before contact"):
+        review_demonstration(tmp_path, approach_only=True)

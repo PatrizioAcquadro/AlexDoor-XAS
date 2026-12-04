@@ -92,9 +92,9 @@ def review_contact_segment(directory, state, stage, teacher_rows, learned, *, pu
         and phases[np.r_[True, np.diff(phases) != 0]].tolist()
         == [PHASES.index("approach"), PHASES.index("contact")]
     ):
-        raise ValueError("Incomplete ordinary teacher approach")
+        raise ValueError("Incomplete teacher approach and acquisition")
     last = start + window
-    if last >= len(state):
+    if last >= len(state) or not push[start:last].all():
         raise ValueError("Incomplete contact verification interval")
     if not sensed[start : last + 1].all():
         raise ValueError("Contact was not continuously observed at approach handoff")
@@ -111,16 +111,21 @@ def review_demonstration(
     partial = approach_only or push_only
     if sum((allow_corrections, approach_only, push_only)) > 1:
         raise ValueError("Select one supervision scope")
-    correction = (allow_corrections or push_only) and report.get("scope") == TAKEOVER
     approach_gap = report.get("teacher_at_approach_gap_m")
+    precontact_takeover = (
+        type(approach_gap) in (int, float) and np.isfinite(approach_gap) and approach_gap > 0
+    )
+    correction = report.get("scope") == TAKEOVER and (
+        allow_corrections or push_only or (approach_only and precontact_takeover)
+    )
     ordinary = (
         report.get("scope") == PURPOSE
         and report.get("sensor_teacher") is True
         and (partial or report.get("demonstration_qualified") is True)
         and report.get("policy_commands") == 0
     )
-    if approach_only and not ordinary:
-        raise ValueError("Approach supervision requires an ordinary sensor teacher")
+    if approach_only and not (ordinary or correction):
+        raise ValueError("Approach supervision requires a sensor teacher before contact")
     if not (
         (ordinary or correction)
         and report.get("recording_complete") is True

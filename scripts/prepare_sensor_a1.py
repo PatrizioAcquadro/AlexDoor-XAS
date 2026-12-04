@@ -24,7 +24,7 @@ def main():
     scope.add_argument(
         "--approach-only",
         action="store_true",
-        help="Prepare ordinary teacher approaches verified through sustained contact",
+        help="Prepare verified teacher approaches, including corrections before contact",
     )
     scope.add_argument(
         "--supported-push-only",
