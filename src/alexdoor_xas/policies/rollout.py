@@ -297,6 +297,7 @@ class B1Runner:
         self.admission_source = admission_source
         self.push_switch_time_s = None
         self.push_posture = None
+        self.panel_alignment = None
         self.posture_updates = 0
         self.joint_push = None
         self.joint_release = None
@@ -445,6 +446,10 @@ class B1Runner:
                     if not self.pending:
                         self.pending.extend(self.source(observation))
                     row = self.pending.popleft()
+                if self.panel_alignment is not None and (
+                    self.joint_release is None or self.joint_release.started_s is None
+                ):
+                    row = self.panel_alignment(observation, row)
                 if (
                     self.push_posture is not None
                     and self.policy.contact_push.switch_time_s is not None

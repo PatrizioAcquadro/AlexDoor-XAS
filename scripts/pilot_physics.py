@@ -166,6 +166,11 @@ def run_pilot(argv, runtime):
     )
     parser.add_argument("--late-push-checkpoint", type=Path)
     parser.add_argument(
+        "--align-learned-tool",
+        action="store_true",
+        help="Steer learned approach and push setpoints toward the observed panel normal",
+    )
+    parser.add_argument(
         "--late-push-turn-deg",
         type=float,
         help="Observed panel rotation since contact for the late learned push",
@@ -310,12 +315,12 @@ def run_pilot(argv, runtime):
         or args.mode != "rollout"
     ):
         parser.error("Joint push requires an ordinary learned contact switch")
-    if args.calibrated_push_posture and (
+    if (args.calibrated_push_posture or args.align_learned_tool) and (
         not (args.push_checkpoint or args.joint_push_checkpoint)
         or args.teacher_after_contact_s is not None
         or args.mode != "rollout"
     ):
-        parser.error("Loaded posture feedback requires an ordinary learned push")
+        parser.error("Joint posture and tool alignment feedback require a learned push rollout")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
         or not (args.push_checkpoint or args.joint_push_checkpoint)
@@ -1729,6 +1734,10 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         )
     if args.calibrated_push_posture:
         runner.push_posture = motion.supported_push_target
+    if args.align_learned_tool:
+        from alexdoor_xas.policies.panel_alignment import PanelAlignment
+
+        runner.panel_alignment = PanelAlignment(io, setup)
     if args.release_checkpoint is not None:
         from alexdoor_xas.policies.joint_release import JointRelease
 
@@ -1879,6 +1888,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 push_checkpoint=str(args.push_checkpoint) if args.push_checkpoint else None,
                 push_switch_time_s=runner.push_switch_time_s,
                 calibrated_push_posture=args.calibrated_push_posture,
+                aligned_tool_updates=runner.panel_alignment.updates
+                if args.align_learned_tool
+                else 0,
                 push_posture_updates=runner.posture_updates,
                 joint_push_checkpoint=str(args.joint_push_checkpoint)
                 if args.joint_push_checkpoint
