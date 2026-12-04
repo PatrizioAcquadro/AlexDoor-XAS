@@ -297,6 +297,8 @@ observer checks run in fresh Isaac processes with a parked arm. Synthetic input
 visibility faults do not validate physical occluders. Setup, execution success and
 accuracy are separate from useful availability and release qualification.
 
+During component-based tracking, a valid material track can project its original depth samples outside the current surface. If fewer than five samples match, the current component and measured point correspondences can propose a new projection. The estimator must then remeasure the original seed in the current component mask, refit its normal and pass the ordinary identity, conditioning and root-consistency checks. The tracker records the initial and fitted depth counts. An occluded seed with no fresh support still cannot authorize a loaded action.
+
 ### Serial offline evaluation
 
 The [[../experiments/p2p-temporal-renewal-admission|temporal renewal diagnostic]]

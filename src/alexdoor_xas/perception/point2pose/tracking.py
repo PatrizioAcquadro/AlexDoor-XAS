@@ -4,6 +4,7 @@ import time
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 
@@ -748,7 +749,8 @@ class PanelTracking:
                             captured["frame"]
                         ) or observation.acquired_s != float(captured["time_s"]):
                             raise ValueError("unsynchronized_local_surface")
-                        constraint = constrained_surface_pose(
+                        fit = partial(
+                            constrained_surface_pose,
                             candidate.surface,
                             current,
                             candidate.initial_world @ np.linalg.inv(candidate.map_from_object),
@@ -756,12 +758,22 @@ class PanelTracking:
                             obj["source_points"][measured],
                             obj["current_points"][measured],
                             config["point_error_m"],
-                            current_normal_points=normal_points,
                             use_pair_heading=self.config.get("use_measured_pair_heading") is True,
                             map_anchor=(candidate.map_from_object @ candidate.object_from_zone)[
                                 :3, 3
                             ],
                         )
+                        measured_normal = normal_points
+                        if len(measured_normal) < 5:
+                            # A biased native pose can project the entire seed off the panel.
+                            # Use this component and its measured pairs only to locate the seed.
+                            proposal = self._constrained_candidate(candidate, fit())
+                            measured_normal = self.reobserved_material_points(
+                                replace(proposal, surface=candidate.surface),
+                                captured,
+                                observation.mask(),
+                            )
+                        constraint = fit(current_normal_points=measured_normal)
                         local = self._constrained_candidate(candidate, constraint)
                         # Identity belongs to the original measured seed.
                         # A coverage atlas contains other partial views whose
@@ -776,7 +788,7 @@ class PanelTracking:
                         error = constraint.position_bound_m + rotational_travel(
                             lever, constraint.rotation_bound_rad
                         )
-                        consistent.append((error, constraint, current.normal))
+                        consistent.append((error, constraint, current.normal, len(measured_normal)))
                     except (ValueError, KeyError) as error:
                         failures.append(str(error))
                 if not consistent:
@@ -784,7 +796,7 @@ class PanelTracking:
                 errors = [entry[0] for entry in consistent]
                 if errors.count(min(errors)) != 1:
                     raise ValueError("missing_or_ambiguous_current_surface")
-                _, constraint, normal = consistent[int(np.argmin(errors))]
+                _, constraint, normal, selected_count = consistent[int(np.argmin(errors))]
                 candidate.local_constraint = constraint
                 pending_normal = (normal, constraint.normal_rotation_bound_rad)
                 self.retain_local_certificate(candidate, previous, captured)
@@ -816,6 +828,7 @@ class PanelTracking:
                 if candidate.local_constraint is not None
                 else None,
                 "reobserved_normal_points": 0 if normal_points is None else len(normal_points),
+                "fitted_seed_depth_points": selected_count if candidate.local_constraint else 0,
                 "alignment_normal": None if pending_normal is None else pending_normal[0].tolist(),
                 "alignment_fit_bound_rad": None if pending_normal is None else pending_normal[1],
                 "normal_rotation_bound_rad": None

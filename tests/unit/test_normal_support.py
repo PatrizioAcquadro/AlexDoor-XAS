@@ -114,6 +114,21 @@ def test_missing_current_material_depth_cannot_reuse_initial_xyz_or_other_compon
     assert candidate.local_constraint_reason == "invalid_observed_normal_support"
 
 
+def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth():
+    tracker, candidate, sample, result = scene()
+    candidate.pose[:3, 3] += [0.03, 0, 0]
+    native = candidate.pose.copy()
+    assert len(tracker.reobserved_material_points(candidate, sample)) == 0
+    tracker.constrain_local(sample, result)
+    assert candidate.local_constraint is not None
+    diag = tracker.diagnostics["local_surface_constraint"][candidate.candidate_id]
+    assert diag["reobserved_normal_points"] == 0 and diag["fitted_seed_depth_points"] >= 5
+    np.testing.assert_array_equal(candidate.pose, native)
+    sample["valid_depth"][:] = False
+    tracker.constrain_local(sample, result)
+    assert candidate.local_constraint is None
+
+
 def test_component_normal_evidence_keeps_its_capture_clock_and_clears_on_material_loss():
     from dataclasses import replace
 
