@@ -27,23 +27,25 @@ class JointApproach:
     def __init__(self, checkpoint, asset, dt):
         m = torch.load(checkpoint, map_location="cuda", weights_only=True)
         assert_checkpoint_runtime_compatible(RobotAssetRef.from_dict(m["robot_asset"]), asset)
-        self.features, self.scale, self.velocity = (m[k] for k in ("features", "scale", "velocity"))
+        self.features, self.scale = m["features"], m["scale"]
+        self.endpoint = m["format"] == "observed-joint-approach-endpoint-v1"
+        self.labels = m["target"] if self.endpoint else m["velocity"]
         self.center = m["center"]
         self.neighbors = m["neighbors"]
         self.use_patch = m["use_patch"]
         width = 27 if self.use_patch else 21
         if not (
-            m["format"] == "observed-joint-approach-v1"
+            (self.endpoint or m["format"] == "observed-joint-approach-v1")
             and tuple(m["joint_names"]) == ARM_JOINTS
             and abs(m["dt"] - dt) < 1e-9
             and self.features.ndim == 2
             and self.features.shape[1] == width
-            and self.velocity.shape == (len(self.features), 7)
+            and self.labels.shape == (len(self.features), 7)
             and self.scale.shape == self.center.shape == (width,)
             and (self.scale > 0).all()
             and 1 <= self.neighbors <= len(self.features)
             and all(
-                t.isfinite().all() for t in (self.features, self.scale, self.velocity, self.center)
+                t.isfinite().all() for t in (self.features, self.scale, self.labels, self.center)
             )
         ):
             raise ValueError("Invalid learned joint approach")
@@ -70,7 +72,12 @@ class JointApproach:
         query = torch.as_tensor(
             x[: len(self.scale)], device=self.scale.device, dtype=self.scale.dtype
         )
-        velocity = predict_velocity(
-            (query[None] - self.center) / self.scale, self.features, self.velocity, self.neighbors
-        )[0]
-        return (previous - q) + io.dt * velocity.cpu().numpy()
+        prediction = (
+            predict_velocity(
+                (query[None] - self.center) / self.scale, self.features, self.labels, self.neighbors
+            )[0]
+            .cpu()
+            .numpy()
+        )
+        increment = (prediction - previous) / 6 if self.endpoint else io.dt * prediction
+        return (previous - q) + increment

@@ -15,7 +15,7 @@ from alexdoor_xas.policies.joint_push import predict_velocity
 from alexdoor_xas.recording.sensor_a1 import review_demonstration
 
 
-def examples(path):
+def examples(path, endpoint=False):
     meta, approach = review_demonstration(path, approach_only=True)
     _, push = review_demonstration(path, push_only=True)
     if meta["split"] != "train":
@@ -55,13 +55,15 @@ def examples(path):
             raise ValueError("No supported teacher approach windows")
         offset, normal, axis = np.moveaxis(np.asarray([observed[t[i]] for i in rows]), 1, 0)
         x = approach_features(q[rows], dq[rows], targets[rows - 1], offset, normal, axis)
-        y = (targets[rows + 5] - targets[rows - 1]) / (6 * dt)
+        y = targets[rows + 5]
+        if not endpoint:
+            y = (y - targets[rows - 1]) / (6 * dt)
         if not np.isfinite(x).all() or not np.isfinite(y).all():
             raise ValueError("Nonfinite training observations or targets")
     return meta, x, y
 
 
-def fit(episodes, folder):
+def fit(episodes, folder, endpoint=False):
     metas, xs, ys = zip(*episodes, strict=True)
     ids = [m["episode_id"] for m in metas]
     asset, dt = metas[0]["robot_asset"], metas[0]["control_dt"]
@@ -76,7 +78,11 @@ def fit(episodes, folder):
         for items in (xs, ys)
     )
     folder.mkdir(exist_ok=False, parents=True)
-    summary = dict(episodes=dict(zip(ids, map(len, xs), strict=True)), models={})
+    summary = dict(
+        episodes=dict(zip(ids, map(len, xs), strict=True)),
+        models={},
+        target="six_tick_setpoint" if endpoint else "mean_setpoint_velocity",
+    )
     for mode, width in (("patch", 27), ("proprioception", 21)):
         data = [a[:, :width] for a in xs]
         errors = {}
@@ -102,7 +108,9 @@ def fit(episodes, folder):
         center = train_x.mean(0)
         torch.save(
             dict(
-                format="observed-joint-approach-v1",
+                format="observed-joint-approach-endpoint-v1"
+                if endpoint
+                else "observed-joint-approach-v1",
                 joint_names=list(ARM_JOINTS),
                 robot_asset=asset,
                 dt=dt,
@@ -110,13 +118,16 @@ def fit(episodes, folder):
                 use_patch=width == 27,
                 features=((train_x - center) / scale).cpu(),
                 center=center.cpu(),
-                velocity=torch.cat(ys).cpu(),
+                **{"target" if endpoint else "velocity": torch.cat(ys).cpu()},
                 scale=scale.cpu(),
                 neighbors=k,
             ),
             folder / (mode + ".pt"),
         )
-        summary["models"][mode] = dict(neighbors=k, leave_one_episode_out_rmse_rad_s=errors)
+        metric = (
+            "leave_one_episode_out_rmse_rad" if endpoint else "leave_one_episode_out_rmse_rad_s"
+        )
+        summary["models"][mode] = {"neighbors": k, metric: errors}
     (folder / "result.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary), flush=True)
 
@@ -125,5 +136,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("attempts", nargs="+", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--endpoint", action="store_true", help="Predict the six-tick applied joint target"
+    )
     args = parser.parse_args()
-    fit([examples(path) for path in args.attempts], args.output)
+    fit([examples(path, args.endpoint) for path in args.attempts], args.output, args.endpoint)
