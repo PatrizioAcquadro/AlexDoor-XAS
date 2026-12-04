@@ -101,6 +101,19 @@ class FrameTransport:
         anchor = self.anchor
         if anchor[1] > now and self.previous_anchor is not None:
             anchor = self.previous_anchor
+        packet = self._fit(anchor, sensor, now, tolerance)
+        if (
+            packet is None
+            and self.reason == "insufficient_bidirectional_depth_tracks"
+            and self.previous_anchor is not None
+            and anchor is not self.previous_anchor
+        ):
+            # The latest map sample can be sparse behind the hand. Try the
+            # other sample's original pixels against this same fresh RGB-D view.
+            return self._fit(self.previous_anchor, sensor, now, tolerance)
+        return packet
+
+    def _fit(self, anchor, sensor, now, tolerance):
         original, ready, sid, oid, gray, mask, pixels, source = anchor
         if ready > now or not 0 < now - float(original["time_s"]) <= 1.8:
             self.reason = "native_anchor_outside_window"

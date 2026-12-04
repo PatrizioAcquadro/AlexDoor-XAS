@@ -89,3 +89,18 @@ def test_continuous_identity_keeps_available_anchor_until_replacement_is_ready()
     native["identity"]["returned_same_id"] = True
     transport.observe_native(newer, native, 0.004)
     assert transport.packet(current, 1.4, 0.004) is None
+
+
+def test_occluded_native_samples_can_use_visible_tracks_from_another_measured_view():
+    sensor, native, current = native_pair_images()
+    transport = FrameTransport()
+    transport.observe_native(sensor, native, 0.004)
+    obj = native["objects"][0]
+    obj["inliers"] = obj["current_points"][:, 0] < -0.05
+    transport.observe_native(dict(sensor, time_s=1.2), native, 0.004)
+    current["valid_depth"] = current["valid_depth"].copy()
+    current["valid_depth"][:, :90] = False
+    assert transport.anchor[0]["time_s"] == 1.2
+    assert transport.packet(current, 1.4, 0.004)["anchor_s"] == 1.0
+    current["valid_depth"][:] = False
+    assert transport.packet(current, 1.4, 0.004) is None
