@@ -335,7 +335,11 @@ def run_pilot(argv, runtime):
     ):
         parser.error("Joint push requires an ordinary learned contact switch")
     if (args.calibrated_push_posture or args.align_learned_tool) and (
-        not (args.push_checkpoint or args.joint_push_checkpoint)
+        not (
+            args.push_checkpoint
+            or args.joint_push_checkpoint
+            or (args.reference_prefix_recording and not args.align_learned_tool and not frozen)
+        )
         or args.teacher_after_contact_s is not None
         or args.mode != "rollout"
     ):
@@ -1930,7 +1934,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.joint_push_checkpoint
                 else None,
             )
-            if args.push_checkpoint or args.joint_push_checkpoint
+            if args.push_checkpoint or args.joint_push_checkpoint or args.calibrated_push_posture
             else {}
         ),
         scope=(

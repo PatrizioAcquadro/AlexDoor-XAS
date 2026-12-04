@@ -350,6 +350,21 @@ class B1Runner:
             return self.io.safety_reason(stage, defer_unloading_orientation=True)
         return self.io.safety_reason(stage)
 
+    def loaded_policy_command(self, now):
+        if self.policy.contact_push is not None:
+            return self.policy.contact_push.switch_time_s is not None
+        # The diagnostic prefix uses the original A1 checkpoint after handoff.
+        # Never modify reference rows or apply loaded feedback in free motion.
+        prefix = self.policy.diagnostic_prefix
+        if prefix is None or not prefix.handed_off:
+            return False
+        evidence = self.io.safety.checks.contact_monitor.result
+        return (
+            evidence is not None
+            and evidence.status == "contact"
+            and abs(evidence.time_s - now) <= 1e-8
+        )
+
     def inspect(self, geometry_wait_s=0.0):
         """Use the common neck schedule and hold the parked tool through warmup."""
         startup = getattr(self.policy, "startup", None)
@@ -456,7 +471,7 @@ class B1Runner:
                     row = self.panel_alignment(observation, row)
                 if (
                     self.push_posture is not None
-                    and self.policy.contact_push.switch_time_s is not None
+                    and self.loaded_policy_command(observation.time_s)
                     and (self.joint_release is None or self.joint_release.started_s is None)
                 ):
                     adjusted = self.push_posture(

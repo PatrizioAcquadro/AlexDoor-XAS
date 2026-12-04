@@ -481,6 +481,19 @@ def test_diagnostic_prefix_hands_off_once_with_live_ingress_and_never_calls_act_
     np.testing.assert_allclose(queries, [0.8], atol=1e-9)
 
 
+def test_prefix_posture_requires_handoff_and_current_loaded_observation(replay_runner):
+    runner, io, _, execution, _, _ = replay_runner
+    execution.diagnostic_prefix = SimpleNamespace(handed_off=False)
+    monitor = SimpleNamespace(result=SimpleNamespace(time_s=2.0, status="contact"))
+    io.safety = SimpleNamespace(checks=SimpleNamespace(contact_monitor=monitor))
+    assert not runner.loaded_policy_command(2.0)
+    execution.diagnostic_prefix.handed_off = True
+    assert runner.loaded_policy_command(2.0)
+    assert not runner.loaded_policy_command(2.1)
+    monitor.result.status = "free"
+    assert not runner.loaded_policy_command(2.0)
+
+
 def test_diagnostic_prefix_stale_live_input_stops_before_act_and_keeps_safety(replay_runner):
     from alexdoor_xas.policies.act.execution import DiagnosticA1Prefix
 
