@@ -162,6 +162,8 @@ def test_phase_only_approach_requires_independently_confirmed_handoff(tmp_path):
         )
         times = raw["control/time_s"][:]
     observations = [dict(time_s=t, status="contact") for t in times]
+    # Native monitoring can inspect the same contact interval on several receipts.
+    observations.append(observations[-1].copy())
     contact = tmp_path / "operational-contact.jsonl"
     contact.write_text("".join(json.dumps(row) + "\n" for row in observations))
     with pytest.raises(ValueError, match="qualified observed cycle"):

@@ -63,9 +63,9 @@ def review_approach_contact(directory, state, stage, teacher_rows):
     with (directory / "operational-contact.jsonl").open() as log:
         observed = {}
         for row in map(json.loads, log):
-            if row["time_s"] in observed:
+            # Load observations and command receipts can log the same control tick.
+            if observed.setdefault(row["time_s"], row["status"]) != row["status"]:
                 raise ValueError("Ambiguous contact observation timestamp")
-            observed[row["time_s"]] = row["status"]
     if any(observed.get(t) != "contact" for t in state[end : last + 1]):
         raise ValueError("Contact was not continuously observed at approach handoff")
     with (directory / "evaluator-control-state.jsonl").open() as log:
