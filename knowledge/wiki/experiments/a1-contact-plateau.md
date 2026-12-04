@@ -238,6 +238,24 @@ On Blackwell the repeated nominal sensor teacher took over at 6.07° after the s
 
 Per-run scores, training and the final recorded dim command are in `feedback-control-dec03/d1-extended-correction-and-posture-runs.json`, `extended-push-and-dim-reversal.json` and `closed-loop.json`. [[topics/b1-policy-pilot]]
 
+### D1 joint pacing, bright wrist feedback and late supervision
+
+None of these three ordinary D1 runs reached the 40.05° sustained opening or withdrew. Independent replay passed the two- and four-second stops in each.
+
+| Condition and change | Sustained opening | Final opening | Hand separation at stop | Limiting observation |
+|---|---:|---:|---:|---|
+| Dim, joint pacing with wrist feedback | 0.00° | 0.00° | 0.10 mm | The last tick inside the 3 s acquisition window had zero force lower bound. At 3.017 s the bound reached 0.249 N. The sensor had yet to confirm the required 0.1 s of contact. The policy never switched to push. |
+| Nominal, joint pacing with the 255-command correction | 4.27° | 5.10° | 0.50 mm | The learned push began at 39.98 s. Wrist alignment and camera uncertainty together exceeded 5°. Posture made zero updates. |
+| Bright, recent camera normals and contact wrist feedback | 3.67° | 4.36° | 0.09 mm | The learned push began at 39.68 s. Wrist feedback made zero updates. At the stop, 0.397° wrist error plus 4.618° camera uncertainty and 0.00155° FK uncertainty exceeded 5°. |
+
+The wrist controller previously accepted a target anywhere inside the angular camera uncertainty. In bright light its accepted range could exceed the remaining loaded alignment allowance. Commit `b389e24` corrected the commanded deadband for confirmed contact with calibrated FK. A matched bright run tests whether the adjustment arrives before the observed stop. The admission criterion is unchanged. [[topics/b1-policy-pilot]]
+
+At 85% light, the ordinary elab5 sensor teacher sustained 28.85° and ended at 29.85°. On elab2, the learner reached 17.17° at the 12-second teacher takeover. The combined trajectory sustained 28.48° and ended at 29.08°. Both lost contact before the required hold or withdrawal and passed both stop windows. Elab5 supplied 877 qualified approach commands and 1,077 push commands. The takeover supplied 499 supported push commands from 532 teacher commands. All 1,586 learner commands were excluded. Each of the three corresponding ACT heads completed 512 updates on a Gautschi H100. The ordinary elab5 recording also supplied 891 qualified approach and initial-contact windows for a three-source fit of the deployed joint approach.
+
+The takeover recorded 17.07° of RGB-D normal rotation by the first qualified teacher command. Two ordinary 85% trials keep the same early learned push and select the separately trained later push heads at 17° of observed rotation. A dim trial tests the three-source approach. These trials use development or training conditions and alone cannot establish generalization.
+
+At 60.40 s of the takeover, a camera update coincided with the submitted joint target moving 0.39 mm away from the panel along the observed normal. At the preceding tick it had advanced 0.10 mm. The estimated load was still 0.27 N, then fell to approximately zero. In the ordinary elab5 teacher run the target continued advancing while contact was lost. A matched elab2 takeover enables the existing correction that follows the requested normal displacement within the available joint range. The 95% elab5 teacher collection and its qualified-data training pipeline are pending. Reviewed supervision, independent scores and the run list are in `feedback-control-dec03/d1-paced-light-bracket.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
