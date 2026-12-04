@@ -331,7 +331,11 @@ class TemporalA1Execution:
             if self.snapshot is None or self.snapshot["decision_time_s"] != observation.time_s:
                 raise ValueError("Validate current temporal observations before replanning")
             if self.contact_takeover is not None and (
-                self.contact_push is None or self.contact_push.switch_time_s is not None
+                self.contact_push is None
+                or (
+                    self.contact_push.switch_time_s is not None
+                    and observation.time_s > self.contact_push.switch_time_s
+                )
             ):
                 correction = self.contact_takeover.chunk(observation)
                 if correction is not None:

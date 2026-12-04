@@ -319,10 +319,9 @@ def run_pilot(argv, runtime):
         and not any(
             (args.reference_recording, args.intermediate_state, args.reference_prefix_recording)
         )
-        and args.teacher_after_contact_s is None
         and args.teacher_at_approach_gap_m is None
     ):
-        parser.error("Joint approach requires an ordinary temporal learned push rollout")
+        parser.error("Joint approach requires an ordinary start with a learned push")
     if (args.late_push_checkpoint is None) != (args.late_push_turn_deg is None) or (
         args.late_push_checkpoint is not None and not args.push_checkpoint
     ):

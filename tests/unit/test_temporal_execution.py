@@ -551,7 +551,10 @@ def test_teacher_takeover_waits_for_continuous_load_and_labels_only_corrective_r
         assert corrections == [54, 55, 56]
 
 
-def test_teacher_labels_begin_after_both_learned_policies_execute(replay_runner):
+@pytest.mark.parametrize("joint_approach,delay", [(False, 0.4), (True, 0.4), (True, 0.1)])
+def test_teacher_labels_begin_after_both_learned_policies_execute(
+    replay_runner, joint_approach, delay
+):
     from alexdoor_xas.policies.act.execution import ObservedContactTakeover
 
     runner, io, approach, previous, _, _ = replay_runner
@@ -575,9 +578,11 @@ def test_teacher_labels_begin_after_both_learned_policies_execute(replay_runner)
         previous.robot_asset,
         previous.observations,
         contact_push=ContactPushPolicy(push, monitor),
-        contact_takeover=ObservedContactTakeover(teacher, 0.4),
+        contact_takeover=ObservedContactTakeover(teacher, delay),
     )
     runner.policy = runner.observer.execution = execution
+    if joint_approach:
+        runner.joint_approach = SimpleNamespace(reset=lambda: None, action=lambda *_: np.zeros(7))
     apply = io.execute
     actors = []
 
@@ -592,6 +597,8 @@ def test_teacher_labels_begin_after_both_learned_policies_execute(replay_runner)
         actors.clear()
         assert runner.run(max_ticks=26).control_steps == 26
         assert actors == ["approach"] * 18 + ["push"] * 6 + ["teacher"] * 2
+        if joint_approach:
+            assert not approach.calls
 
 
 def test_approach_takeover_requires_two_current_separated_fingers_and_stays_with_teacher():
