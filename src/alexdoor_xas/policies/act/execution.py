@@ -113,14 +113,12 @@ class ObservedContactTakeover:
     def observe(self, observation):
         if self.active:
             return
-        patch, angle = self.teacher.observe_panel(observation)
+        # Track the opening from the ordinary start throughout the learned prefix.
+        self.teacher.observe_panel(observation)
         now = observation.time_s
         if not self.teacher.has_contact(now):
             self.contact_since = None
         elif self.contact_since is None:
-            # Keep the wrist and tangential target established at first contact,
-            # before any drift during the remaining learned commands.
-            self.teacher.begin_push(patch.world_pose, angle, now)
             self.contact_since = now
 
     def chunk(self, observation):
@@ -129,7 +127,12 @@ class ObservedContactTakeover:
             or observation.time_s - self.contact_since < self.delay_s - 1e-8
         ):
             return None
-        self.active = True
+        if not self.active:
+            # Start at the currently delivered wrist and contact point. The learner
+            # may have moved both since contact was first established.
+            patch, angle = self.teacher.observe_panel(observation)
+            self.teacher.begin_push(patch.world_pose, angle, observation.time_s)
+            self.active = True
         return self.teacher.propose(observation)
 
 

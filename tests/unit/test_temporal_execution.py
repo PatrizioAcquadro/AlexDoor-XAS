@@ -532,9 +532,11 @@ def test_teacher_takeover_waits_for_continuous_load_and_labels_only_corrective_r
     corrections, anchors, sources = [], [], []
     teacher = SimpleNamespace(
         reset=lambda: None,
-        observe_panel=lambda obs: (SimpleNamespace(world_pose=None), 0.0),
+        observe_panel=lambda obs: (SimpleNamespace(world_pose=obs.time_s), obs.time_s / 2),
         has_contact=lambda t: round(t * 60) not in (42, 45),
-        begin_push=lambda panel, angle, now: anchors.append(round(now * 60)),
+        begin_push=lambda panel, angle, now: anchors.append(
+            (round(panel * 60), round(angle * 120), round(now * 60))
+        ),
         propose=lambda obs: corrections.append(round(obs.time_s * 60)) or np.zeros((1, 7)),
     )
     execution.contact_takeover = ObservedContactTakeover(teacher, delay_s=4 / 60)
@@ -550,7 +552,7 @@ def test_teacher_takeover_waits_for_continuous_load_and_labels_only_corrective_r
         anchors.clear()
         corrections.clear()
         assert runner.run(max_ticks=15).control_steps == 15
-        assert anchors == [43, 46]
+        assert anchors == [(54, 54, 54)]
         assert sources == [False] * 12 + [True] * 3
         assert corrections == [54, 55, 56]
 
