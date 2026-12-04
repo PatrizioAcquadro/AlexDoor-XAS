@@ -270,6 +270,26 @@ The repeated sensor-teacher takeover at 85% light took over after 1,586 learner 
 
 The follow-ups test the revised wrist control with the near-goal dim approach, and calibrated joint pacing on the three runs stopped by loaded joint support. A separate dim collection schedules a teacher takeover after 22 s of confirmed contact. The original learner observed 34.44° of rotation at that point. Commit `e8d9cc7` keeps wrist and posture feedback active during learned commands and bypasses both on teacher commands. Recorded scores, replay values and stop projections are in `feedback-control-dec03/d1-three-source-and-late-heads.json`. [[topics/b1-policy-pilot]]
 
+### D1 joint pacing, 95% light training and the 547-command push
+
+All five ordinary D1 policies below were evaluated from inspection with sensor-only A1 control. Each passed both stop windows, and none reached the hold or started withdrawing. The task target was 40.05° sustained. No physical violation was recorded.
+
+| Policy and condition | Sustained opening | Final opening | Limiting observation |
+|---|---:|---:|---|
+| Three-source approach and revised wrist control, dim | 39.24° | 39.94° | Measured wrist tilt plus uncertainty crossed 5° while the hand remained loaded. The earlier run sustained 39.17°. |
+| Wrist and posture feedback, bright | 7.12° | 7.82° | Load estimation lost the identity of the observed material. The wrist made 86 updates and posture made zero before the stop. |
+| 499-command late push with joint pacing, 85% on elab2 | 0.00° | 0.003° | Contact confirmation expired during acquisition. Neither push model took control. |
+| Ordinary-teacher late push with joint pacing, 85% on Blackwell | 36.26° | 36.93° | The late model took over at 17.09° of observed turn. Pacing made 518 updates before the wrist orientation stop. The preceding run without pacing sustained 22.48°. |
+| New 547-command late push with joint pacing, 85% on elab2 | 27.40° | 28.27° | The late model took over at 17.09° of observed turn. Pacing made 145 updates before the wrist orientation stop. |
+
+The 95% light teacher on elab5 sustained 28.67°, ended at 29.63° and lost contact before withdrawal. Of 1,985 teacher commands, 856 approach and 1,098 supported push commands qualified. Gautschi completed 512 H100 updates on each ACT head. The separate four-source joint approach fit used 870 supervised windows from this recording, including supported contact acquisition, and 2,583 windows from the three previous sources. Its bright ordinary-start evaluation and an integrated 95% test with the new push model are underway.
+
+In the Blackwell run, GPU replay compared the learned joint requests and delivered targets on identical sensor histories. In 18 sampled commands during the final second, the mean angular errors relative to the observed panel normal were 3.87° for the previous acknowledged target, 3.71° for the learned target and 3.89° for the applied target. Every sampled applied target increased that error. Across 48 samples in the final three seconds, all 48 increased it. The applied joint setpoints reproduced the paced requests within 0.00000003 rad on all 48 samples. This identifies a direction change introduced during delivery in a run with joint pacing and no wrist shaping.
+
+When joint pacing clips a target after exhausting exact redundant motion, commit `ee29dbc` lets other joints recover the lost tool motion within their current slew and forecast bounds. In a one-step comparison on recorded dim contact-wrist inputs, 42 of 922 loaded commands changed. On those commands the RMS linearized position error relative to the requested motion fell from 0.122 to 0.001 mm and the angular error from 0.0104° to 0.0012°. The other 880 commands and all 1,039 commands of a separate dim recording were unchanged within the replay tolerance. The matched Blackwell and dim closed-loop trials will determine whether this helps sustained opening and withdrawal.
+
+The original 22-second dim takeover exited during argument validation, before recording any commands. Its frozen launcher still rejected the learned joint approach with a teacher takeover. The corrected bundle uses the current parser and execution code and restarted from the same ordinary start. Only independently qualified teacher commands are eligible for intake. Per-run scores, training and run identities are in `feedback-control-dec03/d1-joint-pacing-and-light095.json`. [[topics/b1-policy-pilot]]
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
