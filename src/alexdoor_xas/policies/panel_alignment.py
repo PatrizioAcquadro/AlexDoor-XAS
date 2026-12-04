@@ -18,13 +18,19 @@ def aligned_joint_target(
     hi,
     seek_displacement=None,
     contact_lever=None,
+    orientation_budget=None,
 ):
-    """Align the wrist and preserve learned normal advance during final acquisition."""
+    """Align the wrist while preserving learned advance and loaded fingertip motion."""
     turn = np.cross(axis, normal)
     sine = np.linalg.norm(turn)
     error = np.arctan2(sine, np.dot(axis, normal))
     before = np.arctan2(np.linalg.norm(np.cross(previous_axis, normal)), previous_axis @ normal)
-    correction = error - max(radius, before - turn_step)
+    deadband = radius
+    if orientation_budget is not None and radius <= orientation_budget:
+        # If the camera cone fits, keep the commanded center error inside
+        # the part of the loaded alignment budget left by that cone.
+        deadband = min(radius, orientation_budget - radius)
+    correction = error - max(deadband, before - turn_step)
     delta = np.zeros_like(target)
     if correction > 0 and sine >= 1e-10:
         translation = jac[:3]
@@ -57,6 +63,7 @@ class PanelAlignment:
         self.opening = opening
         self.root = np.asarray(io.calibration["root_world"])[:3, :3]
         self.step = io.dt * setup.angular_speed
+        self.orientation_tolerance = setup.orientation_tolerance
         self.rate = io.dt * array(io.env.velocities).reshape(7)
         self.limits = array(io.env.limits).reshape(7, 2)
         self.updates = 0
@@ -96,11 +103,15 @@ class PanelAlignment:
         seek = evidence.status == "seeking" and not monitor.established
         normal_base = self.root.T @ normal
         lever = None
+        orientation_budget = None
         if evidence.status == "contact":
             # Forward extent in the observed normal selects the leading pad
             # from the same calibrated tool-local covers as the contact monitor.
             offsets = np.concatenate(monitor.faces) @ poses[1, :3, :3].T
             lever = offsets[np.argmax(offsets @ normal_base)]
+            fk_bound = monitor.config.robot_fk_rotation_bound_rad
+            if fk_bound is not None:
+                orientation_budget = self.orientation_tolerance - fk_bound
         adjusted = aligned_joint_target(
             target,
             jac[1].detach().cpu().numpy().astype(float),
@@ -113,6 +124,7 @@ class PanelAlignment:
             hi,
             seek_displacement=poses[1, :3, 3] - poses[0, :3, 3] if seek else None,
             contact_lever=lever,
+            orientation_budget=orientation_budget,
         )
         if np.max(np.abs(adjusted - target)) <= 1e-8:
             return row

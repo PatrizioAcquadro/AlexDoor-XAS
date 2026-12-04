@@ -26,6 +26,7 @@ def test_alignment_leaves_distant_or_unobserved_approach_to_the_learner():
 
     from alexdoor_xas.policies.panel_alignment import PanelAlignment
 
+    setup = SimpleNamespace(angular_speed=0.02, orientation_tolerance=np.deg2rad(5.0))
     observation = SimpleNamespace(time_s=11.0)
     monitor = SimpleNamespace(result=None, config=SimpleNamespace(max_seek_travel_m=0.03))
     io = SimpleNamespace(
@@ -34,7 +35,7 @@ def test_alignment_leaves_distant_or_unobserved_approach_to_the_learner():
         env=SimpleNamespace(velocities=np.ones(7), limits=np.tile([-2.0, 2.0], (7, 1))),
         safety=SimpleNamespace(checks=SimpleNamespace(contact_monitor=monitor)),
     )
-    align = PanelAlignment(io, SimpleNamespace(angular_speed=0.02))
+    align = PanelAlignment(io, setup)
     row = np.zeros(7)
     assert align(observation, row) is row
     monitor.result = SimpleNamespace(
@@ -47,12 +48,10 @@ def test_alignment_leaves_distant_or_unobserved_approach_to_the_learner():
     monitor.result.time_s = observation.time_s
     monitor.result.status = "seeking"
     monitor.result.finger_separation_intervals_m = [(-0.01, 0.02)] * 2
-    contact_only = PanelAlignment(io, SimpleNamespace(angular_speed=0.02), contact_only=True)
+    contact_only = PanelAlignment(io, setup, contact_only=True)
     assert contact_only(observation, row) is row
     monitor.result.status = "contact"
-    hold_only = PanelAlignment(
-        io, SimpleNamespace(angular_speed=0.02), opening=SimpleNamespace(hold=[])
-    )
+    hold_only = PanelAlignment(io, setup, opening=SimpleNamespace(hold=[]))
     assert hold_only(observation, row) is row
 
 
@@ -84,3 +83,31 @@ def test_loaded_wrist_turn_preserves_tip_velocity_across_pad_sides_and_rate_limi
             twist = jac @ q
             assert twist[5] > 0 and np.max(np.abs(q)) <= limit + 1e-12
             np.testing.assert_allclose(twist[:3] + np.cross(twist[3:], lever), 0, atol=1e-12)
+
+
+def test_loaded_wrist_uses_remaining_alignment_budget_only_for_a_resolving_camera_cone():
+    axis = np.array([1.0, 0, 0])
+    center_error, radius, budget = np.deg2rad([0.397, 4.618, 5 - 0.00155])
+    normal = np.array([np.cos(center_error), np.sin(center_error), 0.0])
+    target, hi = np.zeros(7), np.ones(7)
+
+    def rotate(radius, budget, step):
+        return aligned_joint_target(
+            target,
+            np.eye(6, 7),
+            axis,
+            axis,
+            normal,
+            radius,
+            step,
+            -hi,
+            hi,
+            orientation_budget=budget,
+        )[5]
+
+    required = center_error + radius - budget
+    np.testing.assert_allclose(rotate(radius, budget, 0.01), required)
+    np.testing.assert_allclose(rotate(radius, budget, required / 2), required / 2)
+    assert rotate(radius, None, 0.01) == 0
+    assert rotate(radius / 2, budget, 0.01) == 0
+    assert rotate(budget + 0.001, budget, 0.01) == 0
