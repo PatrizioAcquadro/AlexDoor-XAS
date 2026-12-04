@@ -343,6 +343,7 @@ class PilotMotionEvidence:
             )
         diagnostics["distal_interval_growth_m"] = distal_growth
         foreground_by_key = {}
+        refinement_margin = {}
         surface_basis = None
         convex_motion = None
         relief_by_sphere = set()
@@ -487,6 +488,13 @@ class PilotMotionEvidence:
                 if front_gap <= 0 and protrusion_margin is not None and protrusion_margin > 0:
                     front_gap = front_distance - self.interface_model["panel_front_bound_m"]
                     relief_used = front_gap > 0
+                if front_gap > 0 and protrusion_margin is not None and protrusion_margin > 0:
+                    # The complete envelope already cleared this sphere. A second
+                    # valid planar proof can avoid optional subdivision without
+                    # enlarging the clearance credited to admission or receipt.
+                    refinement_margin[key] = max(
+                        front_gap, front_distance - self.interface_model["panel_front_bound_m"]
+                    )
                 foreground = front_gap if front_gap > 0 else None
                 if foreground is not None:
                     gap = front_gap
@@ -817,7 +825,11 @@ class PilotMotionEvidence:
                 # each remaining parent still needs its complete scene/stop proof.
                 children = (
                     self.model.refine_normal_cover(
-                        cell, matrices, normal, gap, self.config["minimum_cell_m"]
+                        cell,
+                        matrices,
+                        normal,
+                        refinement_margin.get((cell.shape, cell.path, "ball"), gap),
+                        self.config["minimum_cell_m"],
                     )
                     if separation > 0
                     else ()
