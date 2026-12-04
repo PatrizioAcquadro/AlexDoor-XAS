@@ -447,7 +447,8 @@ class B1Runner:
                     and self.policy.contact_push.contact_since is not None
                 ):
                     self.joint_push.observe_target(observation.time_s, self.io)
-                if self.joint_release is not None:
+                prefix = getattr(self.policy, "diagnostic_prefix", None)
+                if self.joint_release is not None and (prefix is None or prefix.handed_off):
                     row = self.joint_release.action(
                         observation, self.observed_opening, self.io, self.policy.binding
                     )
@@ -467,8 +468,10 @@ class B1Runner:
                     if not self.pending:
                         self.pending.extend(self.source(observation))
                     row = self.pending.popleft()
-                if self.panel_alignment is not None and (
-                    self.joint_release is None or self.joint_release.started_s is None
+                if (
+                    self.panel_alignment is not None
+                    and (prefix is None or prefix.handed_off)
+                    and (self.joint_release is None or self.joint_release.started_s is None)
                 ):
                     row = self.panel_alignment(observation, row)
                 if (

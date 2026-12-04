@@ -338,7 +338,11 @@ def run_pilot(argv, runtime):
         not (
             args.push_checkpoint
             or args.joint_push_checkpoint
-            or (args.reference_prefix_recording and not args.align_learned_tool and not frozen)
+            or (
+                args.reference_prefix_recording
+                and not frozen
+                and args.align_learned_tool in (None, "contact")
+            )
         )
         or args.teacher_after_contact_s is not None
         or args.mode != "rollout"
@@ -348,7 +352,11 @@ def run_pilot(argv, runtime):
         parser.error("Hold-phase wrist alignment requires the observed hold and learned withdrawal")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
-        or not (args.push_checkpoint or args.joint_push_checkpoint)
+        or not (
+            args.push_checkpoint
+            or args.joint_push_checkpoint
+            or (args.reference_prefix_recording and not frozen)
+        )
         or args.teacher_after_contact_s is not None
         or args.reference_recording
     ):
@@ -1934,7 +1942,10 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.joint_push_checkpoint
                 else None,
             )
-            if args.push_checkpoint or args.joint_push_checkpoint or args.calibrated_push_posture
+            if args.push_checkpoint
+            or args.joint_push_checkpoint
+            or args.calibrated_push_posture
+            or args.align_learned_tool
             else {}
         ),
         scope=(

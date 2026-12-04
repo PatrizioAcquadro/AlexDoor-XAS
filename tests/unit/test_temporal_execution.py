@@ -468,11 +468,25 @@ def test_diagnostic_prefix_hands_off_once_with_live_ingress_and_never_calls_act_
         execute(command)
 
     io.execute = record
+    aligned, withdrawal_checks = [], []
+
+    def align(observation, row):
+        aligned.append(observation.time_s)
+        return row
+
+    runner.panel_alignment = align
+    runner.joint_release = SimpleNamespace(
+        started_s=None,
+        reset=lambda: None,
+        action=lambda observation, *_: withdrawal_checks.append(observation.time_s),
+    )
     result = runner.run(max_ticks=13)
     assert result.reason == "time_budget" and result.control_steps == 13
     assert sources == [True] * 6 + [False] * 7
     np.testing.assert_array_equal([c.value for c in io.commands[:6]], actions[:6])
     np.testing.assert_allclose(queries, [0.8, 0.9], atol=1e-9)
+    np.testing.assert_allclose(aligned, 0.8 + np.arange(7) * io.dt)
+    np.testing.assert_allclose(withdrawal_checks, 0.8 + np.arange(1, 7) * io.dt)
     assert not any(execution.observations.rows.values())
     sources.clear()
     queries.clear()
