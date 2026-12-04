@@ -75,3 +75,17 @@ def test_completed_update_stays_private_until_its_measured_finish_time():
     assert transport.step({}, 2.03, before, 0) is before
     assert transport.step({}, 2.04, before, 0) is after
     assert transport.pending is None and transport.count == 1
+
+
+def test_continuous_identity_keeps_available_anchor_until_replacement_is_ready():
+    sensor, native, current = native_pair_images()
+    transport = FrameTransport()
+    transport.observe_native(sensor, native, 0.004)
+    newer = dict(sensor, time_s=1.2, frame=2)
+    native["cue"]["available_s"] = 1.45
+    transport.observe_native(newer, native, 0.004)
+    assert transport.packet(current, 1.4, 0.004)["anchor_s"] == 1.0
+    assert transport.packet(dict(current, time_s=1.5), 1.5, 0.004)["anchor_s"] == 1.2
+    native["identity"]["returned_same_id"] = True
+    transport.observe_native(newer, native, 0.004)
+    assert transport.packet(current, 1.4, 0.004) is None

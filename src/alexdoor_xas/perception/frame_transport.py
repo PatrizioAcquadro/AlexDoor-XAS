@@ -18,13 +18,14 @@ from alexdoor_xas.perception.point2pose.tracking import (
 
 class FrameTransport:
     def __init__(self):
-        self.anchor = self.pending = None
+        self.anchor = self.previous_anchor = self.pending = None
         self.count = 0
         self.recent = deque(maxlen=32)
         self.reason = "waiting_for_native_identity"
 
     def observe_native(self, sensor, packet, tolerance):
-        self.anchor = None
+        prior = self.anchor
+        self.anchor = self.previous_anchor = None
         ident = packet["identity"]
         if (
             not ident["present"]
@@ -74,6 +75,14 @@ class FrameTransport:
             & (abs(sensor["depth_m"][y, x, 0] - z[ids]) <= 2 * tolerance)
         ]
         if len(ids) >= 8:
+            # A valid replacement still needs publication time. Its predecessor
+            # can supply original pairs for a fresh fit while that work finishes.
+            if (
+                prior is not None
+                and not packet.get("initial_candidates")
+                and prior[2:4] == (ident["sam3_id"], obj["object_id"])
+            ):
+                self.previous_anchor = prior
             self.anchor = (
                 sensor,
                 cue["available_s"],
@@ -89,7 +98,10 @@ class FrameTransport:
         if self.anchor is None:
             self.reason = "no_measured_native_pairs"
             return None
-        original, ready, sid, oid, gray, mask, pixels, source = self.anchor
+        anchor = self.anchor
+        if anchor[1] > now and self.previous_anchor is not None:
+            anchor = self.previous_anchor
+        original, ready, sid, oid, gray, mask, pixels, source = anchor
         if ready > now or not 0 < now - float(original["time_s"]) <= 1.8:
             self.reason = "native_anchor_outside_window"
             return None
