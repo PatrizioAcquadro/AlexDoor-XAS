@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from alexdoor_xas.assets.purdue import ARM_JOINTS
-from alexdoor_xas.policies.joint_release import JointRelease
+from alexdoor_xas.policies.joint_release import JointRelease, panel_basis, release_transport
 
 
 def test_release_continues_through_first_observed_clearance_and_holds_the_learned_endpoint(
@@ -58,3 +58,53 @@ def test_release_continues_through_first_observed_clearance_and_holds_the_learne
         policy.action(observation, opening, io, binding)
     policy.reset()
     assert policy.park is None and policy.started_s is None
+
+
+def test_observed_frame_preserves_taught_twist_and_acknowledged_progress(tmp_path):
+    import torch
+
+    reference = np.eye(6, 7)
+    live = reference.copy()
+    live[1, 1] = 0.5
+    frame = panel_basis([0, 1, 0])
+    transform = release_transport(reference, live, np.eye(3), frame)
+    np.testing.assert_allclose(release_transport(live, live, frame, frame), np.eye(7))
+    motion = np.arange(1.0, 8.0)
+    linear, angular = np.split(live @ (transform @ motion), 2)
+    np.testing.assert_allclose(np.r_[frame.T @ linear, frame.T @ angular], reference @ motion)
+    assert (transform @ motion)[-1] == motion[-1]
+    with pytest.raises(ValueError, match="Unsupported withdrawal"):
+        release_transport(reference, np.zeros_like(live), np.eye(3), frame)
+
+    axis = [-1.0, 0, 0, 0, 0, 0, 0]
+    checkpoint = tmp_path / "framed.json"
+    checkpoint.write_text(
+        json.dumps(
+            dict(
+                joint_names=ARM_JOINTS,
+                progress_axis=axis,
+                progress_rad=[0, 0.2],
+                target_velocity_rad_s=[axis, axis],
+                withdrawal_reference=dict(
+                    joint_position_rad=[0] * 7, frame_in_robot_base=np.eye(3).tolist()
+                ),
+            )
+        )
+    )
+    policy = JointRelease(checkpoint)
+    policy.live_frame = frame
+    chain = SimpleNamespace(
+        array=np.asarray, forward=lambda qs: (None, torch.from_numpy(np.stack((reference, live))))
+    )
+    policy.anchor = np.ones(7)
+    first = policy.next_target(policy.anchor, 0.1, chain)
+    np.testing.assert_allclose(first - policy.anchor, [0, -0.2, 0, 0, 0, 0, 0])
+    # A clamped setter delivered half the command. Its progress must be replayable.
+    halfway = (first + policy.anchor) / 2
+    second = policy.next_target(halfway, 0.1, chain)
+    assert policy.park is None
+    np.testing.assert_allclose(policy.reference_travel @ policy.axis, 0.05)
+    parked = policy.next_target(second, 0.1, chain)
+    np.testing.assert_allclose(parked - policy.anchor, [0, -0.4, 0, 0, 0, 0, 0])
+    policy.reset()
+    assert policy.live_frame is None and policy.previous_ack is None

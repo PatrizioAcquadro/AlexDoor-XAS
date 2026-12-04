@@ -9,11 +9,12 @@ import numpy as np
 import torch
 
 from alexdoor_xas.assets.purdue import ARM_JOINTS
+from alexdoor_xas.policies.joint_release import panel_basis
 from alexdoor_xas.recording.b1 import PHASES
 from alexdoor_xas.recording.sensor_a1 import PURPOSE, TAKEOVER
 
 
-def prepare(manifest):
+def prepare(manifest, *, frames=None):
     clips = {}
     for record in json.loads(manifest.read_text())["records"]:
         if record["split"] != "train":
@@ -74,6 +75,13 @@ def prepare(manifest):
             ):
                 raise ValueError("Invalid release target stream")
             clips[name] = np.column_stack((labels[sel] - labels[sel][0], targets - targets[0]))
+            if frames is not None:
+                # These are calibrated FK positions of the submitted joint targets.
+                # Use the taught retreat to identify its direction in the robot base.
+                pos = commands["applied_tool_position"]
+                inward = pos[release[0] - 1] - pos[release[-1]]
+                root = np.asarray(json.loads(raw["metadata"].attrs["calibration"])["root_world"])
+                frames[name] = (targets[0], root[:3, :3].T @ panel_basis(inward))
     return clips
 
 
@@ -113,17 +121,45 @@ def main():
         sub = stages.add_parser(name)
         sub.add_argument("source", type=Path)
         sub.add_argument("output", type=Path)
+        if name == "prepare":
+            sub.add_argument("--frame-output", type=Path)
+        else:
+            sub.add_argument("--frame", type=Path)
     args = parser.parse_args()
     if args.stage == "prepare":
-        clips = prepare(args.source)
+        frames = {} if args.frame_output else None
+        clips = prepare(args.source, frames=frames)
         if not clips:
             raise ValueError("No qualified training releases")
         np.savez_compressed(args.output, **clips)
+        if frames is not None:
+            # Keep an observed reference posture from the center of the training set.
+            median = np.median([q for q, _ in frames.values()], axis=0)
+            name = min(frames, key=lambda k: np.linalg.norm(frames[k][0] - median))
+            q, frame = frames[name]
+            args.frame_output.write_text(
+                json.dumps(
+                    dict(
+                        episode_id=name,
+                        training_episode_ids=list(clips),
+                        joint_position_rad=q.tolist(),
+                        frame_in_robot_base=frame.tolist(),
+                    ),
+                    indent=2,
+                    allow_nan=False,
+                )
+                + "\n"
+            )
         return
     with np.load(args.source, allow_pickle=False) as archive:
         names = archive.files
         clips = [archive[name] for name in names]
     model = fit(clips)
+    if args.frame:
+        ref = json.loads(args.frame.read_text())
+        if ref.pop("training_episode_ids") != names or ref["episode_id"] not in names:
+            raise ValueError("Withdrawal reference and training clips differ")
+        model["withdrawal_reference"] = ref
     model.update(
         training_episode_ids=names, teacher_release_commands=sum(len(c) - 1 for c in clips)
     )
