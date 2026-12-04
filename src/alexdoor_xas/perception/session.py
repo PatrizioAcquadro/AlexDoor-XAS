@@ -539,6 +539,7 @@ class SessionProvider:
         synchronous_simulation=False,
         inference_period_s=0.0,
         geometry_filter=None,
+        frame_transport=False,
         local_selection_source=None,
         preload_on_reset=True,
         **tracking_options,
@@ -559,6 +560,9 @@ class SessionProvider:
         ):
             raise ValueError("invalid_local_selection_source")
         self.local_selection_source = local_selection_source
+        if frame_transport and (not tracking or synchronous_simulation or geometry_filter is None):
+            raise ValueError("Frame transport requires measured timing and robot-filtered RGB-D")
+        self.frame_transport = frame_transport
         self.geometry_filter = geometry_filter
         self.synchronous_simulation = synchronous_simulation
         self.inference_period_s = inference_period_s
@@ -591,6 +595,11 @@ class SessionProvider:
         self.scan_available = {}  # Bounded by the stationary inspection window.
         self.material_views = []
         self.last_time = self.last_frame = self.last_estimate = self.last_cue = None
+        if self.frame_transport:
+            from alexdoor_xas.perception.frame_transport import FrameTransport
+
+            self.transport = FrameTransport()
+            self.native_tracking = self.tracking
         self.last_publication = None
         self.last_submitted_s = None
         self.encoding = None
@@ -809,6 +818,7 @@ class SessionProvider:
         from alexdoor_xas.perception.contracts import DoorEstimate
         from alexdoor_xas.recording.b1 import OBS_KEYS
 
+        update_started = time.perf_counter()
         sensor = {
             key: (
                 observation[key].detach().cpu().numpy()
@@ -869,7 +879,7 @@ class SessionProvider:
                 self.last_submitted_s is None
                 or t - self.last_submitted_s >= self.inference_period_s - 1e-9
             )
-            if due:
+            if due or self.frame_transport:
                 if self.geometry_filter is not None:
                     removed = np.asarray(self.geometry_filter(sensor, observation))
                     if removed.dtype != bool or removed.shape != depth.shape[:2]:
@@ -877,13 +887,40 @@ class SessionProvider:
                     sensor["valid_depth"] = sensor["valid_depth"].copy()
                     sensor["valid_depth"][removed] = False
                     filtered_this_capture = True
+            if due:
                 self.engine.submit(sensor, start_s=now)
                 self.last_submitted_s = t
                 if self.synchronous_simulation:
                     self.engine.wait()
                     if abs(float(self.engine.clock()) - now) > 1e-9:
                         raise ValueError("synchronous_simulation_clock_advanced")
-            self.consume_results(now)
+            if self.frame_transport:
+                live = self.tracking
+                self.tracking = self.native_tracking
+                published = self.consume_results(now)
+                if published:
+                    captured, packet = self.last_publication
+                    self.transport.observe_native(
+                        captured, packet, self.config["plane_tolerance_m"]
+                    )
+                    if (
+                        packet["initial_candidates"]
+                        or self.transport.anchor is None
+                        or any(
+                            c.material_recovery_unverified for c in self.native_tracking.candidates
+                        )
+                    ):
+                        self.transport.pending = None
+                        live = self.native_tracking
+                self.tracking = self.transport.step(sensor, now, live, update_started)
+                self.diagnostics.update(
+                    frame_transports=self.transport.count,
+                    recent_frame_transports=list(self.transport.recent),
+                    frame_transport_reason=self.transport.reason,
+                    tracking=self.tracking.diagnostics,
+                )
+            else:
+                self.consume_results(now)
         except (RuntimeError, EOFError, BrokenPipeError, ValueError) as error:
             self.engine.failed = True
             self.engine.pending = self.engine.latest = None

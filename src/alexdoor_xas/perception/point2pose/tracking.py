@@ -859,18 +859,23 @@ class PanelTracking:
                 ):
                     raise ValueError("unsynchronized_local_surface")
                 support.require(support.available_s, self.generation, dynamic=True)
-                cue = result["cue"]
-                ids = cue["ids"]
-                if candidate.sam3_id is None or ids.count(candidate.sam3_id) != 1:
-                    raise ValueError("missing_or_ambiguous_current_surface")
-                mask = (
-                    np.unpackbits(
-                        np.frombuffer(cue["masks"][ids.index(candidate.sam3_id)], np.uint8),
-                        count=np.prod(cue["shape"]),
+                if "material_roi" in result:
+                    semantic_id, mask = result["material_roi"]
+                    if semantic_id != candidate.sam3_id or mask.shape != captured["rgb"].shape[:2]:
+                        raise ValueError("unbound_current_material_search_region")
+                else:
+                    cue = result["cue"]
+                    ids = cue["ids"]
+                    if candidate.sam3_id is None or ids.count(candidate.sam3_id) != 1:
+                        raise ValueError("missing_or_ambiguous_current_surface")
+                    mask = (
+                        np.unpackbits(
+                            np.frombuffer(cue["masks"][ids.index(candidate.sam3_id)], np.uint8),
+                            count=np.prod(cue["shape"]),
+                        )
+                        .reshape(cue["shape"])
+                        .astype(bool)
                     )
-                    .reshape(cue["shape"])
-                    .astype(bool)
-                )
                 motion = candidate.pose @ np.linalg.inv(candidate.initial_world)
                 predicted = candidate.surface.points @ motion[:3, :3].T + motion[:3, 3]
                 current = measured_material_surface(

@@ -3,10 +3,16 @@
 from dataclasses import dataclass
 from itertools import combinations
 
+import cv2
 import numpy as np
-from scipy.ndimage import binary_opening, label
 
-from alexdoor_xas.perception.geometry import Surface, deproject, extent_edges, plane_fit
+from alexdoor_xas.perception.geometry import (
+    Surface,
+    deproject,
+    extent_edges,
+    open_material_mask,
+    plane_fit,
+)
 
 
 @dataclass(frozen=True)
@@ -224,7 +230,9 @@ def measured_material_surface(sensor, mask, pixels, predicted, reference, config
     on_plane = abs(dense @ normal - offset) <= point_error
     raster = np.zeros_like(mask)
     raster[vv[on_plane], uu[on_plane]] = True
-    components, _ = label(binary_opening(raster))
+    _, components = cv2.connectedComponentsWithAlgorithm(
+        open_material_mask(raster), 4, cv2.CV_32S, cv2.CCL_SAUF
+    )
     root_labels = components[v[inliers], u[inliers]]
     counts = np.bincount(root_labels)
     associated = np.flatnonzero(counts[1:] >= minimum) + 1

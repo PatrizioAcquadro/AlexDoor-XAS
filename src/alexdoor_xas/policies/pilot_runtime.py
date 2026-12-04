@@ -1230,6 +1230,7 @@ def observed_pilot_runtime(
             config["material_angular_speed_rad_s"],
         ),
         geometry_filter=exclude_robot,
+        frame_transport=config.get("frame_transport", False),
         local_selection_source="policy",
     )
     observer = B1Observer(geometry, live_binding, encoder=RGBDEncoder(live_binding))

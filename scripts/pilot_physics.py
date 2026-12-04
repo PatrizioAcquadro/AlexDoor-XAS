@@ -1609,7 +1609,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         observer_end = perf_counter()
         publication = geometry.last_publication
         if publication is not None:
-            clock = (observer.generation, int(publication[1]["frame"]))
+            clock = (
+                observer.generation,
+                int(publication[1]["frame"]),
+                geometry.diagnostics.get("frame_transports"),
+            )
             if clock != last_perception_clock or (
                 geometry.engine.failed and (last_perception or {}).get("state") != "session_failed"
             ):

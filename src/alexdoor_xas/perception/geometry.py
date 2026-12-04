@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -162,6 +163,21 @@ class Surface:
         return self.bounds.mean(0) @ self.basis.T
 
 
+# Same 4-neighbor footprint and zero image border as scipy.ndimage.
+CROSS = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+
+
+def open_material_mask(mask, iterations=1):
+    return cv2.morphologyEx(
+        mask.astype(np.uint8),
+        cv2.MORPH_OPEN,
+        CROSS,
+        iterations=iterations,
+        borderType=cv2.BORDER_CONSTANT,
+        borderValue=0,
+    )
+
+
 def extent_edges(
     points,
     normal,
@@ -178,8 +194,6 @@ def extent_edges(
     The SAM mask can include a frame: plane membership and a measured depth
     discontinuity establish the silhouette. Image clipping never establishes an edge.
     """
-    from scipy.ndimage import binary_erosion, binary_opening
-
     basis = normal_frame(normal)
     depth = np.asarray(sensor["depth_m"]).squeeze(-1)
     valid = np.asarray(sensor["valid_depth"]).squeeze(-1)
@@ -196,8 +210,8 @@ def extent_edges(
     support[v[on_plane], u[on_plane]] = True
     # A floor/frame can intersect the fitted plane in a thin line. It is not
     # two-dimensional leaf support, even when its pixels fall inside a SAM mask.
-    support = binary_opening(support, iterations=2)
-    boundary = support & ~binary_erosion(support)
+    support = open_material_mask(support, iterations=2)
+    boundary = support & ~cv2.erode(support, CROSS, borderType=cv2.BORDER_CONSTANT, borderValue=0)
     v, u = np.nonzero(boundary)
     cloud = deproject(depth[v, u], np.c_[u, v], sensor["intrinsics"], sensor["camera_world"])
     local = cloud @ basis
