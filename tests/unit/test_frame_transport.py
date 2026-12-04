@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import DEFAULT, patch
 
 import cv2
 import numpy as np
@@ -104,3 +105,24 @@ def test_occluded_native_samples_can_use_visible_tracks_from_another_measured_vi
     assert transport.packet(current, 1.4, 0.004)["anchor_s"] == 1.0
     current["valid_depth"][:] = False
     assert transport.packet(current, 1.4, 0.004) is None
+
+
+def test_alternate_panel_fit_requires_current_pixels_and_depth_to_agree():
+    sensor, native, current = native_pair_images()
+    original_fit = cv2.findHomography
+    for offset in ([0, 0, 0], [0.05, 0, 0], [0, 0, 0.025]):
+        transport = FrameTransport()
+        transport.observe_native(sensor, native, 0.004)
+        obj = dict(native["objects"][0])
+        newer = dict(sensor, time_s=1.2)
+        transport.observe_native(newer, dict(native, objects=[obj]), 0.004)
+        # A misregistered second map must veto a fit even if the first map is sound.
+        transport.anchor[-1][:] += np.asarray(offset)
+        with patch.object(cv2, "findHomography", wraps=original_fit) as fit:
+            fit.side_effect = [(None, None), DEFAULT]
+            result = transport.packet(current, 1.4, 0.004)
+        if any(offset):
+            assert result is None and transport.reason == "native_views_disagree"
+        else:
+            assert result["anchor_s"] == 1.0 and result["capture_s"] == 1.4
+            assert transport.view_check["agreeing"] >= 8

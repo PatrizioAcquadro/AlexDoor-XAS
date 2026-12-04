@@ -917,6 +917,7 @@ class SessionProvider:
                     frame_transports=self.transport.count,
                     recent_frame_transports=list(self.transport.recent),
                     frame_transport_reason=self.transport.reason,
+                    frame_transport_view_check=self.transport.view_check,
                     tracking=self.tracking.diagnostics,
                 )
             else:

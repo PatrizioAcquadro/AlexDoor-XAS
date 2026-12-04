@@ -22,6 +22,7 @@ class FrameTransport:
         self.count = 0
         self.recent = deque(maxlen=32)
         self.reason = "waiting_for_native_identity"
+        self.view_check = None
 
     def observe_native(self, sensor, packet, tolerance):
         prior = self.anchor
@@ -95,29 +96,43 @@ class FrameTransport:
             )
 
     def packet(self, sensor, now, tolerance):
+        self.view_check = None
         if self.anchor is None:
             self.reason = "no_measured_native_pairs"
             return None
         anchor = self.anchor
         if anchor[1] > now and self.previous_anchor is not None:
             anchor = self.previous_anchor
-        packet = self._fit(anchor, sensor, now, tolerance)
+        packet, unresolved = self._fit(anchor, sensor, now, tolerance)
         if (
             packet is None
-            and self.reason == "insufficient_bidirectional_depth_tracks"
+            and (unresolved is not None or self.reason == "insufficient_bidirectional_depth_tracks")
             and self.previous_anchor is not None
             and anchor is not self.previous_anchor
         ):
             # The latest map sample can be sparse behind the hand. Try the
             # other sample's original pixels against this same fresh RGB-D view.
-            return self._fit(self.previous_anchor, sensor, now, tolerance)
+            packet, _ = self._fit(self.previous_anchor, sensor, now, tolerance)
+            if packet is not None and unresolved is not None:
+                # A weak image fit can also indicate conflicting motion. Require
+                # the independent pose to explain this view's fresh pixels AND depth.
+                source, target, uv = unresolved
+                pose = packet["objects"][0]["camera_from_map"]
+                expected = source @ pose[:3, :3].T + pose[:3, 3]
+                projected, z = project(expected, sensor["intrinsics"], np.eye(4))
+                agree = (z > 0) & (np.linalg.norm(projected - uv, axis=1) <= 1.5)
+                agree &= np.linalg.norm(expected - target, axis=1) <= 2 * tolerance
+                self.view_check = dict(tracks=len(agree), agreeing=int(agree.sum()))
+                if agree.sum() < 8 or agree.mean() <= 0.5:
+                    self.reason = "native_views_disagree"
+                    return None
         return packet
 
     def _fit(self, anchor, sensor, now, tolerance):
         original, ready, sid, oid, gray, mask, pixels, source = anchor
         if ready > now or not 0 < now - float(original["time_s"]) <= 1.8:
             self.reason = "native_anchor_outside_window"
-            return None
+            return None, None
         current_gray = cv2.cvtColor(sensor["rgb"], cv2.COLOR_RGB2GRAY)
         options = dict(winSize=(21, 21), maxLevel=3)
         current, forward, _ = cv2.calcOpticalFlowPyrLK(gray, current_gray, pixels, None, **options)
@@ -138,7 +153,7 @@ class FrameTransport:
         valid &= sensor["valid_depth"][y, x, 0] & np.isfinite(z) & (z > 0)
         if valid.sum() < 8:
             self.reason = "insufficient_bidirectional_depth_tracks"
-            return None
+            return None, None
         old_uv, uv, source = pixels[valid], current[valid], source[valid]
         target = deproject(z[valid], uv, sensor["intrinsics"], np.eye(4))
         # The fitted homography limits the material search region only. The
@@ -146,7 +161,7 @@ class FrameTransport:
         warp, inliers = cv2.findHomography(old_uv, uv, cv2.RANSAC, 1.5)
         if warp is None or inliers.sum() < 8 or inliers.mean() <= 0.5:
             self.reason = "inconsistent_panel_tracks"
-            return None
+            return None, (source, target, uv)
         use = inliers.ravel().astype(bool)
         a, b = source[use], target[use]
         for _ in range(2):
@@ -163,17 +178,17 @@ class FrameTransport:
             keep &= use
             if keep.sum() < 8 or keep.mean() <= 0.5:
                 self.reason = "inconsistent_metric_tracks"
-                return None
+                return None, None
             a, b = source[keep], target[keep]
         p, r = metric_registration_bound(a, b, pose, tolerance)
         if p is None or r is None:
             self.reason = "unconditioned_metric_tracks"
-            return None
+            return None, None
         roi = cv2.warpPerspective(
             mask.astype(np.uint8), warp, (w, h), flags=cv2.INTER_NEAREST
         ).astype(bool)
         measured = np.ones(len(a), bool)
-        return dict(
+        packet = dict(
             frame=int(sensor["frame"]),
             capture_s=float(sensor["time_s"]),
             latency_s=0.0,
@@ -191,6 +206,7 @@ class FrameTransport:
                 )
             ],
         )
+        return packet, None
 
     def step(self, sensor, now, tracking, started):
         if self.pending is not None:
@@ -226,6 +242,7 @@ class FrameTransport:
                 capture_s=stamp,
                 available_s=ready,
                 anchor_s=packet["anchor_s"],
+                view_check=self.view_check,
                 ingress_ms=1000 * (fit_start - started),
                 pairs_ms=1000 * (registration_start - fit_start),
                 registration_ms=1000 * (local_start - registration_start),

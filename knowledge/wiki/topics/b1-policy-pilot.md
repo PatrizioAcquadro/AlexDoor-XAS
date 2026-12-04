@@ -144,6 +144,8 @@ The launcher expects the adjacent original package for its weights, models and c
 
 ## Prospective evaluation of a selected temporal A1 policy
 
+In measured-delay evaluation, a failed image homography can be checked against an independent fit from the same identified panel. Both fits use the current head RGB-D capture. The alternative pose must explain at least eight and a strict majority of the first view’s original tracks in both image and metric coordinates. Accepted cross-check counts appear under `recent_frame_transports` in the terminal perception report. The original publication clock and dynamic support age still govern each action.
+
 For camera timing diagnosis, run `scripts/replay_a1_panel_motion.py RECORDING --operational-recipe RECIPE --output NEW_DIR` through the Steel launcher on a GPU. Use a completed training or development recording on the host with its calibration, URDF and perception models. The replay timestamps a serial SAM3 and Point2Pose worker, then estimates rigid motion from the available native anchor to the current RGB-D frame using textured points on the measured panel face. GPU self-masking uses synchronized joint encoders. Every capture after inspection has an output row, including missing estimates. The fitted transform and its two component bounds are diagnostic. Live tracking, whole-arm admission and stop validation are separate requirements for dispatch.
 
 In the pilot protocol each condition can specify `door_translation_xy_m`, `door_mass_scale`, `door_hinge_damping` and `lighting_scale`. Translation moves the frame, panel, attached handle and fixed world anchor before physics starts. Matched physical references include the applied translation and dynamics. The actor receives their effects through its sensors.
