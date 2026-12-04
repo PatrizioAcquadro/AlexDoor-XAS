@@ -44,6 +44,11 @@ def test_alignment_leaves_distant_or_unobserved_approach_to_the_learner():
     monitor.result.time_s = 10.0
     monitor.result.status = "contact"
     assert align(observation, row) is row
+    monitor.result.time_s = observation.time_s
+    monitor.result.status = "seeking"
+    monitor.result.finger_separation_intervals_m = [(-0.01, 0.02)] * 2
+    contact_only = PanelAlignment(io, SimpleNamespace(angular_speed=0.02), contact_only=True)
+    assert contact_only(observation, row) is row
 
 
 def test_seek_keeps_normal_advance_and_roll_and_allows_outward_escape():

@@ -167,8 +167,10 @@ def run_pilot(argv, runtime):
     parser.add_argument("--late-push-checkpoint", type=Path)
     parser.add_argument(
         "--align-learned-tool",
-        action="store_true",
-        help="Steer learned approach and push setpoints toward the observed panel normal",
+        nargs="?",
+        const="approach",
+        choices=("approach", "contact"),
+        help="Align during approach and push, or only while sensors confirm panel contact",
     )
     parser.add_argument(
         "--late-push-turn-deg",
@@ -1737,7 +1739,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     if args.align_learned_tool:
         from alexdoor_xas.policies.panel_alignment import PanelAlignment
 
-        runner.panel_alignment = PanelAlignment(io, setup)
+        runner.panel_alignment = PanelAlignment(
+            io, setup, contact_only=args.align_learned_tool == "contact"
+        )
     if args.release_checkpoint is not None:
         from alexdoor_xas.policies.joint_release import JointRelease
 
@@ -1888,6 +1892,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 push_checkpoint=str(args.push_checkpoint) if args.push_checkpoint else None,
                 push_switch_time_s=runner.push_switch_time_s,
                 calibrated_push_posture=args.calibrated_push_posture,
+                tool_alignment_mode=args.align_learned_tool,
                 aligned_tool_updates=runner.panel_alignment.updates
                 if args.align_learned_tool
                 else 0,

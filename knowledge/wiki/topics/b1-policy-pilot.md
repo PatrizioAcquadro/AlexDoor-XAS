@@ -122,6 +122,8 @@ In `reference-trial`, `--diagnostic-hold-s` extends the measured hold without ch
 
 Adding `--diagnostic-goal-deg` starts the diagnostic hold when the current supported push window reaches the specified opening, or earlier if the existing tracking guards require it. Intentional release can begin as soon as a full `hold_settle_s` window stays valid, above the goal, and within `tie_deg` of angular excursion. If this window never occurs the diagnostic fails. All contact, physical, release and stop outcomes remain in the report.
 
+For ordinary learned push rollouts, `--align-learned-tool contact` applies wrist alignment only while the current sensor observation confirms contact. The learner controls the entire approach and the existing release controller takes over on its observed hold. The bare `--align-learned-tool` also shapes the final approach. Both modes use the measured panel normal, encoders and last acknowledged A1 target.
+
 ### Running the D2 A1 policy in Steel
 
 The workstation package is `outputs/evidence/a1-sensor-policy-20261201/d2-a1-policy/`. From the checkout, run the following on an available GPU. The first argument is a new recording directory. Nominal lighting is the default.
