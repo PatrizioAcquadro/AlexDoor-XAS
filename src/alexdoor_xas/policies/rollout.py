@@ -295,6 +295,9 @@ class B1Runner:
             raise ValueError("Inference-only pilot requires an explicit pilot binding")
         self.pilot_inference_only = pilot_inference_only
         self.admission_source = admission_source
+        self.push_switch_time_s = None
+        self.push_posture = None
+        self.posture_updates = 0
         self.joint_push = None
         self.joint_release = None
         self.observed_opening = observed_opening
@@ -311,6 +314,10 @@ class B1Runner:
 
     def reset(self, seed=0):
         self.pending.clear()
+        self.push_switch_time_s = None
+        self.posture_updates = 0
+        if self.joint_push is not None:
+            self.joint_push.reset()
         self.adapter.reset()
         if self.observed_opening is not None:
             self.observed_opening.reset()
@@ -323,6 +330,8 @@ class B1Runner:
         self.stopped = False
 
     def stop(self, reason, steps, *, complete=False):
+        switch = getattr(self.policy, "contact_push", None)
+        self.push_switch_time_s = None if switch is None else switch.switch_time_s
         self.pending.clear()
         self.source = None
         self.io.stop()
@@ -414,6 +423,11 @@ class B1Runner:
                 if validate := getattr(self.policy, "validate_observation", None):
                     validate(observation)
                 row = None
+                if (
+                    self.joint_push is not None
+                    and self.policy.contact_push.contact_since is not None
+                ):
+                    self.joint_push.observe_target(observation.time_s, self.io)
                 if self.joint_release is not None:
                     row = self.joint_release.action(
                         observation, self.observed_opening, self.io, self.policy.binding
@@ -431,6 +445,16 @@ class B1Runner:
                     if not self.pending:
                         self.pending.extend(self.source(observation))
                     row = self.pending.popleft()
+                if (
+                    self.push_posture is not None
+                    and self.policy.contact_push.switch_time_s is not None
+                    and (self.joint_release is None or self.joint_release.started_s is None)
+                ):
+                    adjusted = self.push_posture(
+                        observation, row, self.policy.policy.n_action_steps
+                    )
+                    self.posture_updates += int(np.max(np.abs(adjusted - row)) > 1e-8)
+                    row = adjusted
                 if self.pilot_inference_only:
                     self.adapter.interpret(row, estimate=observation.estimate)
                     return self.stop("unqualified_pilot_inference_only", steps)

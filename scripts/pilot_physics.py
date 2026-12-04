@@ -159,6 +159,11 @@ def run_pilot(argv, runtime):
         type=Path,
         help="Use a sensor-conditioned joint velocity field at the contact switch",
     )
+    parser.add_argument(
+        "--calibrated-push-posture",
+        action="store_true",
+        help="Use redundant arm motion to keep a learned push within its loaded calibration",
+    )
     parser.add_argument("--late-push-checkpoint", type=Path)
     parser.add_argument(
         "--late-push-turn-deg",
@@ -305,6 +310,12 @@ def run_pilot(argv, runtime):
         or args.mode != "rollout"
     ):
         parser.error("Joint push requires an ordinary learned contact switch")
+    if args.calibrated_push_posture and (
+        not (args.push_checkpoint or args.joint_push_checkpoint)
+        or args.teacher_after_contact_s is not None
+        or args.mode != "rollout"
+    ):
+        parser.error("Loaded posture feedback requires an ordinary learned push")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
         or not (args.push_checkpoint or args.joint_push_checkpoint)
@@ -1353,6 +1364,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if prefix_mode
             else None,
             reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
+            calibrated_push_posture=args.calibrated_push_posture,
             teacher_after_contact_s=args.teacher_after_contact_s,
             teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
             inspection=inspection,
@@ -1715,6 +1727,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
         )
+    if args.calibrated_push_posture:
+        runner.push_posture = motion.supported_push_target
     if args.release_checkpoint is not None:
         from alexdoor_xas.policies.joint_release import JointRelease
 
@@ -1863,7 +1877,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         **(
             dict(
                 push_checkpoint=str(args.push_checkpoint) if args.push_checkpoint else None,
-                push_switch_time_s=policy.contact_push.switch_time_s,
+                push_switch_time_s=runner.push_switch_time_s,
+                calibrated_push_posture=args.calibrated_push_posture,
+                push_posture_updates=runner.posture_updates,
                 joint_push_checkpoint=str(args.joint_push_checkpoint)
                 if args.joint_push_checkpoint
                 else None,

@@ -210,7 +210,7 @@ def test_saved_events_order_six_of_twelve_replan_current_q_and_reset(replay_runn
 
 
 def test_learned_push_switch_requires_fresh_continuous_contact_and_resets(replay_runner):
-    _, _, approach, execution, _, _ = replay_runner
+    runner, _, approach, execution, _, _ = replay_runner
     push = PredictionFixture(approach.config)
     monitor = SimpleNamespace(result=None)
     selector = ContactPushPolicy(push, monitor)
@@ -231,7 +231,8 @@ def test_learned_push_switch_requires_fresh_continuous_contact_and_resets(replay
     assert sent == ["approach"] * 6 + ["push"] * 2
     assert selector.switch_time_s == 36 / 60
     assert not execution.reference_command
-    execution.reset()
+    runner.stop("observed_stop", 42)
+    assert runner.push_switch_time_s == 36 / 60
     assert selector.switch_time_s is None and not selector.select(1)
 
 

@@ -100,3 +100,21 @@ def test_existing_primary_float32_rate_representation_does_not_create_refusal():
     assert bool((target <= torch.maximum(upper, values["primary_target"])).all())
     lower = values["previous_target"] - values["velocities"] * values["dt"]
     assert bool((target >= torch.minimum(lower, values["primary_target"])).all())
+
+
+def test_joint_target_projection_spends_only_the_redundant_coordinate():
+    import numpy as np
+
+    from alexdoor_xas.kinematics.posture import nullspace_target_in_box
+
+    target = np.array([1.01, 0.3, 0.0])
+    normal = np.array([1.0, -1.0, 0.0]) / np.sqrt(2)
+    lo, hi = -np.ones(3), np.ones(3)
+    out = nullspace_target_in_box(target, normal, lo, hi)
+    np.testing.assert_allclose(out, [1, 0.31, 0.0])
+    assert np.isclose(out[:2].sum(), target[:2].sum())
+    np.testing.assert_array_equal(nullspace_target_in_box(out, normal, lo, hi), out)
+    # No redundant solution when the constrained axis cannot move.
+    np.testing.assert_array_equal(
+        nullspace_target_in_box(target, np.array([0.0, 1.0, 0.0]), lo, hi), target
+    )

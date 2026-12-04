@@ -154,3 +154,18 @@ def coupled_margin_preference(
         physical_response_direction=moving_position,
         predicted_score_is_not_an_admission_gate=True,
     )
+
+
+def nullspace_target_in_box(target, direction, lower, upper):
+    """Smallest redundant joint displacement that brings the target inside all bounds."""
+    import numpy as np
+
+    active = np.abs(direction) > np.finfo(float).eps
+    if np.any((~active) & ((target < lower) | (target > upper))) or np.any(lower > upper):
+        return target
+    if not active.any():
+        return target
+    a = (lower[active] - target[active]) / direction[active]
+    b = (upper[active] - target[active]) / direction[active]
+    lo, hi = np.minimum(a, b).max(), np.maximum(a, b).min()
+    return target if lo > hi else target + np.clip(0.0, lo, hi) * direction
