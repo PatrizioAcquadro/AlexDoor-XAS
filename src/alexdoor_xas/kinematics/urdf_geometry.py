@@ -267,7 +267,9 @@ class RobotGeometry:
     def _occluded_pixels_cuda(
         self, sensor, positions, root_world, calibration_bound, *, pixel_domain=None
     ):
-        """Same complete local volume membership; four-shape batches bound VRAM."""
+        """Evaluate complete local volumes for all valid pixels on the sensor GPU."""
+        from importlib.util import find_spec
+
         import torch
 
         depth, valid = sensor["depth_m"][..., 0], sensor["valid_depth"][..., 0]
@@ -280,6 +282,11 @@ class RobotGeometry:
         if bounds.shape != (2,) or not np.isfinite(bounds).all() or (bounds < 0).any():
             raise ValueError("Unmeasured robot occlusion error")
         matrices = self.transforms(positions, root_world)
+        if find_spec("warp") is not None:
+            from alexdoor_xas.kinematics.pixel_mask import cuda_pixel_mask
+
+            return cuda_pixel_mask(depth, valid, sensor, self.occluders, matrices, bounds)
+        # CUDA installations without Warp can evaluate the same boxes with PyTorch.
         with torch.inference_mode():
             v, u = torch.nonzero(valid & torch.isfinite(depth) & (depth > 0), as_tuple=True)
             result = torch.zeros(depth.shape, dtype=torch.bool, device=depth.device)
