@@ -37,7 +37,55 @@ def demonstration_prefix_actions(source, metadata, case, command_count):
     return commands["time_s"][rows], targets - measured
 
 
-def review_demonstration(directory, *, allow_corrections=False):
+def review_approach_contact(directory, state, stage, teacher_rows):
+    """Admit the approach only when the first acquisition establishes supported contact."""
+    runtime = json.loads((directory / "runtime.json").read_text())
+    dt = float(runtime["control_dt"])
+    sustain = ProbeSetup(**runtime["setup"]).sustain_s
+    push = np.flatnonzero(teacher_rows & (stage == PHASES.index("push")))
+    if not len(push) or not 0 < dt <= sustain:
+        raise ValueError("No sustained teacher push after approach")
+    end = int(push[0])
+    first = int(np.flatnonzero(teacher_rows)[0])
+    phases = stage[first:end]
+    if not (
+        len(phases)
+        and teacher_rows[first:end].all()
+        and phases[np.r_[True, np.diff(phases) != 0]].tolist()
+        == [PHASES.index("approach"), PHASES.index("contact")]
+    ):
+        raise ValueError("Incomplete ordinary teacher approach")
+    last = end + int(np.ceil(sustain / dt - 1e-9))
+    if last >= len(state) or not np.allclose(
+        np.diff(state[first : last + 1]), dt, rtol=0, atol=1e-9
+    ):
+        raise ValueError("Incomplete contact verification interval")
+    with (directory / "operational-contact.jsonl").open() as log:
+        observed = {}
+        for row in map(json.loads, log):
+            if row["time_s"] in observed:
+                raise ValueError("Ambiguous contact observation timestamp")
+            observed[row["time_s"]] = row["status"]
+    if any(observed.get(t) != "contact" for t in state[end : last + 1]):
+        raise ValueError("Contact was not continuously observed at approach handoff")
+    with (directory / "evaluator-control-state.jsonl").open() as log:
+        for i, (line, t) in enumerate(zip(log, state, strict=True)):
+            row = json.loads(line)
+            if abs(row["time_s"] - t) > 1e-9 or (
+                i
+                and (
+                    row["reference_command"] != bool(teacher_rows[i - 1])
+                    or row["learned_command"]
+                    or row["physical_violations"]
+                )
+            ):
+                raise ValueError("Independent trace differs from the sensor teacher recording")
+            if end <= i <= last and not row["valid_contact"]:
+                raise ValueError("Physical contact failed during the approach handoff")
+    return teacher_rows & (np.arange(len(stage)) < end)
+
+
+def review_demonstration(directory, *, allow_corrections=False, approach_only=False):
     directory = Path(directory)
     report = json.loads((directory / "report.json").read_text())
     correction = allow_corrections and report.get("scope") == TAKEOVER
@@ -45,24 +93,26 @@ def review_demonstration(directory, *, allow_corrections=False):
     ordinary = (
         report.get("scope") == PURPOSE
         and report.get("sensor_teacher") is True
-        and report.get("demonstration_qualified") is True
+        and (approach_only or report.get("demonstration_qualified") is True)
         and report.get("policy_commands") == 0
     )
+    if approach_only and not ordinary:
+        raise ValueError("Approach supervision requires an ordinary sensor teacher")
     if not (
         (ordinary or correction)
         and report.get("recording_complete") is True
         and report.get("safety_stop_passed") is True
         and a1_stop_windows_passed(report)
-        and report.get("runner", {}).get("reason") == "observed_task_complete"
+        and (approach_only or report.get("runner", {}).get("reason") == "observed_task_complete")
     ):
         raise ValueError("Requires a qualified observed cycle and both independent stops")
     score = report["physical_evaluation"]
-    if not (
+    if score is None or score["physical_violations"] or score["task_success"]:
+        raise ValueError("Missing or invalid physical teacher evaluation")
+    if not approach_only and not (
         score.get("mixed_cycle_success" if correction else "reference_cycle_success") is True
         and score["stabilized"]
         and score["released"]
-        and not score["physical_violations"]
-        and not score["task_success"]
     ):
         raise ValueError("Incomplete independent functional score")
     with h5py.File(directory / "rollout.hdf5", "r") as raw:
@@ -81,7 +131,9 @@ def review_demonstration(directory, *, allow_corrections=False):
                 and not score["reference_cycle_success"]
             )
         else:
-            valid_origin = meta.get("checkpoint") in (None, "None") and outcome.get("passed")
+            valid_origin = meta.get("checkpoint") in (None, "None") and (
+                approach_only or outcome.get("passed")
+            )
         if not (
             raw.attrs.get("schema") == SCHEMA
             and raw.attrs.get("complete")
@@ -94,7 +146,7 @@ def review_demonstration(directory, *, allow_corrections=False):
                 for k in ("intermediate_state", "reference_recording", "reference_prefix_recording")
             )
             and valid_origin
-            and outcome.get("termination") == "observed_task_complete"
+            and outcome.get("termination") == report["runner"]["reason"]
             and outcome.get("physical_evaluation") == score
         ):
             raise ValueError("Recording differs from the reviewed sensor demonstration")
@@ -125,6 +177,8 @@ def review_demonstration(directory, *, allow_corrections=False):
             and active.sum() == report["runner"]["control_steps"]
         ):
             raise ValueError("Invalid joint dispatch sequence")
+    if approach_only:
+        return meta, review_approach_contact(directory, state, stage, teacher_rows)
     order = [
         PHASES.index(name)
         for name in ("approach", "contact", "push", "hold", "release", "stabilize")

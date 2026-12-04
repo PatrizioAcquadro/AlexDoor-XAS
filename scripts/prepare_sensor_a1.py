@@ -20,7 +20,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("attempts", nargs="+", type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument(
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--approach-only",
+        action="store_true",
+        help="Prepare ordinary teacher approaches verified through sustained contact",
+    )
+    scope.add_argument(
         "--allow-corrections",
         action="store_true",
         help="Also admit only the teacher suffix of a completed train-door takeover",
@@ -34,7 +40,9 @@ def main():
     with (args.output / "review.jsonl").open("x") as log:
         for path in args.attempts:
             try:
-                meta, mask = review_demonstration(path, allow_corrections=args.allow_corrections)
+                meta, mask = review_demonstration(
+                    path, allow_corrections=args.allow_corrections, approach_only=args.approach_only
+                )
                 identity = meta["episode_id"]
                 door = doors[meta["asset_id"]]
                 if (
@@ -60,12 +68,18 @@ def main():
                 image_compression="lzf",
             )
             group = "all_usable_train" if meta["split"] == "train" else "new_development"
-            handoff[group].append(dict(prepared=str(destination), source_group=door["family"]))
+            entry = dict(prepared=str(destination), source_group=door["family"])
+            if args.approach_only:
+                entry["supervision_scope"] = "approach_to_contact"
+            handoff[group].append(entry)
             print(
                 json.dumps(
                     dict(
                         attempt=str(path),
                         purpose=meta["purpose"],
+                        supervision_scope=entry.get(
+                            "supervision_scope", "complete_cycle_or_correction"
+                        ),
                         admitted=True,
                         commands=int(mask.sum()),
                     )

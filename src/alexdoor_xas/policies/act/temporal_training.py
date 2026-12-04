@@ -94,6 +94,11 @@ def build_training_index(handoff, destination):
                     split=ep.metadata["split"],
                     asset_id=ep.metadata["asset_id"],
                     source_group=source["source_group"],
+                    **(
+                        {"supervision_scope": source["supervision_scope"]}
+                        if "supervision_scope" in source
+                        else {}
+                    ),
                     rows=rows.tolist(),
                     strata=strata,
                 )

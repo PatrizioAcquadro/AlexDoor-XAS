@@ -146,6 +146,42 @@ def test_only_completed_sensor_demonstrations_supply_applied_actions(tmp_path, r
             review_demonstration(tmp_path)
 
 
+def test_phase_only_approach_requires_independently_confirmed_handoff(tmp_path):
+    active, report, path = write_completed_demonstration(tmp_path, ramp_hold=True)
+    report["demonstration_qualified"] = False
+    report["runner"]["reason"] = "stopped_during_push"
+    report["physical_evaluation"].update(reference_cycle_success=False, released=False)
+    path.write_text(json.dumps(report))
+    with h5py.File(tmp_path / "rollout.hdf5", "r+") as raw:
+        raw["metadata"].attrs["outcome"] = json.dumps(
+            dict(
+                passed=False,
+                termination="stopped_during_push",
+                physical_evaluation=report["physical_evaluation"],
+            )
+        )
+        times = raw["control/time_s"][:]
+    observations = [dict(time_s=t, status="contact") for t in times]
+    contact = tmp_path / "operational-contact.jsonl"
+    contact.write_text("".join(json.dumps(row) + "\n" for row in observations))
+    with pytest.raises(ValueError, match="qualified observed cycle"):
+        review_demonstration(tmp_path)
+    _, mask = review_demonstration(tmp_path, approach_only=True)
+    assert len(mask) == len(active) and np.flatnonzero(mask).tolist() == [1, 2]
+    observations[12]["status"] = "unknown"
+    contact.write_text("".join(json.dumps(row) + "\n" for row in observations))
+    with pytest.raises(ValueError, match="continuously observed"):
+        review_demonstration(tmp_path, approach_only=True)
+    observations[12]["status"] = "contact"
+    contact.write_text("".join(json.dumps(row) + "\n" for row in observations))
+    trace = tmp_path / "evaluator-control-state.jsonl"
+    rows = list(map(json.loads, trace.read_text().splitlines()))
+    rows[12]["valid_contact"] = False
+    trace.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="Physical contact failed"):
+        review_demonstration(tmp_path, approach_only=True)
+
+
 @pytest.mark.parametrize("approach_gap,learned", [(None, 2), (0.06, 1)])
 def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
     tmp_path, approach_gap, learned
