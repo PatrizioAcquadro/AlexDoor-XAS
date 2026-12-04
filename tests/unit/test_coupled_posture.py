@@ -136,3 +136,31 @@ def test_loaded_setpoint_paces_reversals_and_allows_return_from_boundary(sign):
     np.testing.assert_allclose(sign * (applied - previous), [(0.68233 - 0.67961) / 6, 0, 0.002])
     inward = previous - sign * 0.002
     np.testing.assert_array_equal(np.clip(inward, lo, hi), inward)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_paced_pose_compensation_uses_only_free_joint_travel(sign):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from alexdoor_xas.kinematics.posture import compensate_paced_pose
+
+    setup = SimpleNamespace(position_tolerance=0.01, orientation_tolerance=0.08, ik_damping=0.01)
+    target = sign * np.array([0.03, 0.01, 0.0, 0.0])
+    paced = sign * np.array([0.01, 0.01, 0.0, 0.0])
+    jac = np.zeros((6, 4))
+    jac[0] = [0.1, 0.1, 0, 0.1]
+    jac[4] = [1, 0, 1, 0]
+    box = np.array([0.01, 0.01, 0.015, 0.0])
+    out = compensate_paced_pose(target, paced, -box, box, jac, setup)
+    assert out[0] == paced[0] and out[3] == 0 and np.all(np.abs(out) <= box + 1e-12)
+    # The free wrist can recover only part of the rotation. The constrained
+    # joint, locked axis and axes near a forecast boundary remain bounded.
+    assert 0 < sign * out[2] <= 0.015
+    err = jac @ (out - target)
+    assert abs(err[4]) < abs((jac @ (paced - target))[4])
+    np.testing.assert_array_equal(compensate_paced_pose(paced, paced, -box, box, jac, setup), paced)
+    np.testing.assert_array_equal(
+        compensate_paced_pose(target, paced, paced, paced, jac, setup), paced
+    )

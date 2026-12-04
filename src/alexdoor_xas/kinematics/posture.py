@@ -180,3 +180,25 @@ def nullspace_target_in_box(target, direction, lower, upper):
     b = (upper[active] - target[active]) / direction[active]
     lo, hi = np.minimum(a, b).max(), np.maximum(a, b).min()
     return target if lo > hi else target + np.clip(0.0, lo, hi) * direction
+
+
+def compensate_paced_pose(target, paced, lower, upper, jacobian, setup):
+    """Keep paced joints fixed and recover lost tool motion with the remaining joints."""
+    import numpy as np
+    from scipy.optimize import lsq_linear
+
+    free = (target == paced) & (lower <= paced) & (paced <= upper) & (lower < upper)
+    if not free.any() or np.array_equal(target, paced):
+        return paced
+    # Match position and orientation in proportion to their task tolerances.
+    task = jacobian.copy()
+    task[3:] *= setup.position_tolerance / setup.orientation_tolerance
+    matrix = np.vstack((task[:, free], setup.ik_damping * np.eye(free.sum())))
+    rhs = np.r_[task @ (target - paced), np.zeros(free.sum())]
+    bounds = (lower[free] - paced[free], upper[free] - paced[free])
+    solution = lsq_linear(matrix, rhs, bounds=bounds, method="bvls")
+    if not solution.success:
+        return paced
+    result = paced.copy()
+    result[free] += np.clip(solution.x, *bounds)
+    return result
