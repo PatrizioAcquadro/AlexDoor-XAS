@@ -85,6 +85,26 @@ def test_loaded_wrist_turn_preserves_tip_velocity_across_pad_sides_and_rate_limi
             np.testing.assert_allclose(twist[:3] + np.cross(twist[3:], lever), 0, atol=1e-12)
 
 
+def test_paced_wrist_uses_redundancy_when_one_turning_joint_is_at_its_limit():
+    jac = np.eye(6, 7)
+    jac[5, 6] = 1
+    target = np.zeros(7)
+    axis = np.array([1.0, 0, 0])
+    normal = np.array([np.cos(0.1), np.sin(0.1), 0])
+    lo, hi = -np.ones(7), np.ones(7)
+    hi[5] = 0
+    args = (target, jac, axis, axis, normal, 0, 0.01, lo, hi)
+    np.testing.assert_allclose(aligned_joint_target(*args), target)
+    lever = np.array([0.004, 0.018, 0.0])
+    out = aligned_joint_target(*args, contact_lever=lever, redistribute=True)
+    v, omega = np.split(jac @ out, 2)
+    np.testing.assert_allclose(omega, [0, 0, 0.01], atol=1e-12)
+    np.testing.assert_allclose(v + np.cross(omega, lever), 0, atol=1e-12)
+    assert np.all((lo <= out) & (out <= hi))
+    hi[6] = 0
+    np.testing.assert_allclose(aligned_joint_target(*args, redistribute=True), target)
+
+
 def test_loaded_wrist_uses_remaining_alignment_budget_only_for_a_resolving_camera_cone():
     axis = np.array([1.0, 0, 0])
     center_error, radius, budget = np.deg2rad([0.397, 4.618, 5 - 0.00155])

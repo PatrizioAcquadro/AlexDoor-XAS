@@ -146,7 +146,7 @@ class PilotMotionEvidence:
     def close(self):
         self.log.close()
 
-    def supported_push_target(self, observation, row, replan_ticks):
+    def supported_push_target(self, observation, row, replan_ticks, *, align=None):
         """Steer the arm within calibrated loaded postures using its redundant joint."""
         from alexdoor_xas.kinematics.posture import (
             compensate_paced_pose,
@@ -174,7 +174,7 @@ class PilotMotionEvidence:
         lo = np.maximum(lower - np.minimum(travel, 0), step_lo)
         hi = np.minimum(upper - np.maximum(travel, 0), step_hi)
         if np.all((lo <= target) & (target <= hi)):
-            return row
+            return row if align is None else align(observation, row, bounds=(lo, hi))
         speed = self.config["max_joint_speed_rad_s"] * io.dt
         lo, hi = np.maximum(lo, previous - speed), np.minimum(hi, previous + speed)
         chain = io.tool_fk.chain
@@ -185,7 +185,8 @@ class PilotMotionEvidence:
         adjusted = nullspace_target_in_box(target, vh[-1], lo, hi)
         paced = np.clip(adjusted, step_lo, step_hi)
         if np.array_equal(paced, adjusted):
-            return adjusted - q
+            row = adjusted - q
+            return row if align is None else align(observation, row, bounds=(lo, hi))
         paced = np.clip(paced, previous - speed, previous + speed)
         pad = None
         if self.config.get("preserve_loaded_pad_motion"):
@@ -206,12 +207,13 @@ class PilotMotionEvidence:
                 rotation = pose[0, :3, :3].detach().cpu().numpy().astype(float)
                 offsets = np.concatenate(self.faces) @ rotation.T
                 pad = offsets[np.argmax(offsets @ normal)], rotation[:, 0]
-        return (
+        row = (
             compensate_paced_pose(
                 adjusted, paced, lo, hi, jacobian, io.safety.checks.setup, pad=pad
             )
             - q
         )
+        return row if align is None else align(observation, row, bounds=(lo, hi))
 
     def __call__(self, observation, tool, row, remaining):
         started = perf_counter()

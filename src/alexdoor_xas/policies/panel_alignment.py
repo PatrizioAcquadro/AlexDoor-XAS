@@ -19,6 +19,7 @@ def aligned_joint_target(
     seek_displacement=None,
     contact_lever=None,
     orientation_budget=None,
+    redistribute=False,
 ):
     """Align the wrist while preserving learned advance and loaded fingertip motion."""
     turn = np.cross(axis, normal)
@@ -51,6 +52,15 @@ def aligned_joint_target(
         return target
     room = np.where(delta > 0, hi - target, target - lo)
     scale = np.clip(np.min(room[moving] / np.abs(delta[moving])), 0, 1)
+    if redistribute and scale < 1:
+        from alexdoor_xas.kinematics.posture import nullspace_target_in_box
+
+        # Move in the full tool Jacobian's kernel. This keeps the desired tip
+        # velocity, tilt and roll while using the seventh joint's remaining travel.
+        _, _, vh = np.linalg.svd(jac, full_matrices=True)
+        candidate = nullspace_target_in_box(target + delta, vh[-1], lo, hi)
+        if np.all((lo - 1e-12 <= candidate) & (candidate <= hi + 1e-12)):
+            return np.clip(candidate, lo, hi)
     return target + scale * delta
 
 
@@ -67,13 +77,14 @@ class PanelAlignment:
         self.rate = io.dt * array(io.env.velocities).reshape(7)
         self.limits = array(io.env.limits).reshape(7, 2)
         self.updates = 0
+        self.paced_updates = 0
 
-    def __call__(self, observation, row):
+    def __call__(self, observation, row, *, bounds=None):
         monitor = self.io.safety.checks.contact_monitor
         evidence = monitor.result
         if evidence is None or abs(evidence.time_s - observation.time_s) > 1e-8:
             return row
-        if self.contact_only and evidence.status != "contact":
+        if (self.contact_only or bounds is not None) and evidence.status != "contact":
             return row
         if self.opening is not None and not self.opening.hold:
             return row
@@ -97,6 +108,10 @@ class PanelAlignment:
         lo = np.maximum(previous - self.rate, self.limits[:, 0])
         hi = np.minimum(previous + self.rate, self.limits[:, 1])
         target = np.clip(q + row, lo, hi)
+        if bounds is not None:
+            lo, hi = np.maximum(lo, bounds[0]), np.minimum(hi, bounds[1])
+            if np.any((target < lo) | (target > hi)):
+                return row
         chain = self.io.tool_fk.chain
         poses, jac = chain.forward(chain.array(np.stack((previous, target))))
         poses = poses.detach().cpu().numpy().astype(float)
@@ -125,8 +140,10 @@ class PanelAlignment:
             seek_displacement=poses[1, :3, 3] - poses[0, :3, 3] if seek else None,
             contact_lever=lever,
             orientation_budget=orientation_budget,
+            redistribute=bounds is not None,
         )
         if np.max(np.abs(adjusted - target)) <= 1e-8:
             return row
         self.updates += 1
+        self.paced_updates += int(bounds is not None)
         return adjusted - q

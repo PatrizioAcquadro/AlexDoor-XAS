@@ -1763,8 +1763,6 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
         )
-    if args.calibrated_push_posture:
-        runner.push_posture = motion.supported_push_target
     if args.joint_approach_checkpoint:
         from alexdoor_xas.policies.joint_approach import JointApproach
 
@@ -1778,6 +1776,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             contact_only=args.align_learned_tool in ("contact", "hold"),
             opening=runner.observed_opening if args.align_learned_tool == "hold" else None,
         )
+    if args.calibrated_push_posture:
+        runner.push_posture = motion.supported_push_target
+    if a1_recipe.get("align_paced_wrist"):
+        from functools import partial
+
+        if not args.calibrated_push_posture or not args.align_learned_tool:
+            raise ValueError("Paced wrist alignment requires calibrated posture and tool alignment")
+        runner.push_posture = partial(motion.supported_push_target, align=runner.panel_alignment)
     if args.release_checkpoint is not None:
         from alexdoor_xas.policies.joint_release import JointRelease
 
@@ -1933,6 +1939,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 calibrated_push_posture=args.calibrated_push_posture,
                 tool_alignment_mode=args.align_learned_tool,
                 aligned_tool_updates=runner.panel_alignment.updates
+                if args.align_learned_tool
+                else 0,
+                paced_wrist_updates=runner.panel_alignment.paced_updates
                 if args.align_learned_tool
                 else 0,
                 push_posture_updates=runner.posture_updates,
