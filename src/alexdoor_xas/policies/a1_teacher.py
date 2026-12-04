@@ -546,7 +546,12 @@ class SensorA1Teacher:
 
     def step_bounds(self, q):
         limit = self.setup.max_joint_speed * self.dt
-        return np.clip(self.lower - q, -limit, limit), np.clip(self.upper - q, -limit, limit)
+        previous = q if self.delivered_arm_target is None else self.delivered_arm_target()
+        # Slew the actuator setpoint. The encoder can be several ticks away
+        # under load even when the requested setpoint has stood still.
+        lo = previous + np.clip(self.lower - previous, -limit, limit)
+        hi = previous + np.clip(self.upper - previous, -limit, limit)
+        return lo - q, hi - q
 
     @staticmethod
     def correct_normal_step(step, lo, hi, axis, residual):
@@ -580,8 +585,7 @@ class SensorA1Teacher:
         damping = self.setup.ik_damping
         matrix = np.vstack((jacobian, damping * np.eye(7)))
         rhs = np.r_[error, damping * preferred]
-        # An encoder can drift past the planned setpoint under load. A joint
-        # more than one tick outside the range must spend this tick returning.
+        # An out-of-range reference returns at its permitted slew rate.
         fixed = lo == hi
         step = lo.copy()
         if not fixed.all():
