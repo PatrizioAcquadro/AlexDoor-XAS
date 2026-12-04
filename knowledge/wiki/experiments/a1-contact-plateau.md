@@ -341,6 +341,21 @@ The dim teacher took control 22 s after observed contact and sustained 39.73°. 
 
 Each correction was added separately to the same training set and trained for 512 updates on a Gautschi H100. The observed panel turns at handoff were approximately 35.3° and 17.1°. These provide sensor-based switch points for testing each learned push from an ordinary start. Scores, force traces, supervision counts and training records are in `feedback-control-dec03/d1-reanchored-takeovers-and-wrist-scores.json`.
 
+### D1 corrected push policies and wrist tracking
+
+Four ordinary-start Steel trials ran to a stop with zero teacher commands. None reached the 40.05° loaded hold or started withdrawal. All passed the two independent stop checks and recorded zero physical violations.
+
+| D1 condition | Sustained opening | Observed outcome |
+|---|---:|---|
+| Dim, 127-command correction | 34.94° | The late push switched at 35.44° of observed panel rotation. Contact load was lost 0.15 s later. The dim teacher had sustained 39.73° with assistance. |
+| 85%, 499-command correction | 32.62° | The hand was still in contact. The final setpoint led the measured wrist by 13.67 mm. The preceding 547-command policy sustained 37.95°. |
+| Bright, same 499-command correction | 27.34° | The actor pushed for 7.30 s after switching and then lost contact. The same bright approach and earlier push sustained 21.21°. |
+| 95%, four-source approach with paced wrist on Blackwell | 33.90° | The hand stayed in contact. Final setpoint tracking error reached 13.36 mm. The preceding 95% run on elab5 used a different wrist controller and sustained 38.64°. |
+
+The separate 95% teacher collection on Blackwell sustained 9.78° during its learned prefix. Wrist error was 0.54° with 4.52° camera-normal uncertainty when the orientation check stopped it. The 24 s intervention never fired. Intake found zero eligible teacher commands. The two previously trained corrections are still the latest evaluated models.
+
+At the 85% and 95% tracking stops, the final applied setpoints exceeded the existing 13 mm position-response allowance. Final orientation errors were 1.05° and 1.12°, respectively, within the 0.04 rad response allowance. Tracking pacing in `13d8a38` uses encoder velocity and the previous acknowledged setpoint to reduce growth in position error. On each run's last 61 recorded commands, GPU replay adjusted five targets at 85% and six at 95%. Against the same measured endpoints the final errors became 12.74 and 12.54 mm. The revised targets need closed-loop evaluation to establish their effect on pressure and door motion. Scores, switch times, force measurements, intake review and replay values are in `feedback-control-dec03/d1-late-push-corrections-and-tracking.json`. [[topics/b1-policy-pilot]]
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
