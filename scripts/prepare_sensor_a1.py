@@ -27,6 +27,11 @@ def main():
         help="Prepare ordinary teacher approaches verified through sustained contact",
     )
     scope.add_argument(
+        "--supported-push-only",
+        action="store_true",
+        help="Prepare teacher push commands followed by sustained loaded door opening",
+    )
+    scope.add_argument(
         "--allow-corrections",
         action="store_true",
         help="Also admit only the teacher suffix of a completed train-door takeover",
@@ -41,7 +46,10 @@ def main():
         for path in args.attempts:
             try:
                 meta, mask = review_demonstration(
-                    path, allow_corrections=args.allow_corrections, approach_only=args.approach_only
+                    path,
+                    allow_corrections=args.allow_corrections,
+                    approach_only=args.approach_only,
+                    push_only=args.supported_push_only,
                 )
                 identity = meta["episode_id"]
                 door = doors[meta["asset_id"]]
@@ -71,6 +79,8 @@ def main():
             entry = dict(prepared=str(destination), source_group=door["family"])
             if args.approach_only:
                 entry["supervision_scope"] = "approach_to_contact"
+            elif args.supported_push_only:
+                entry["supervision_scope"] = "supported_push"
             handoff[group].append(entry)
             print(
                 json.dumps(

@@ -184,6 +184,29 @@ def test_phase_only_approach_requires_independently_confirmed_handoff(tmp_path):
         review_demonstration(tmp_path, approach_only=True)
 
 
+def test_supported_push_requires_future_loaded_opening_and_stops_at_first_loss(tmp_path):
+    _, report, _ = write_completed_demonstration(tmp_path, ramp_hold=True)
+    trace = tmp_path / "evaluator-control-state.jsonl"
+    rows = list(map(json.loads, trace.read_text().splitlines()))
+    observed = tmp_path / "operational-contact.jsonl"
+    observed.write_text(
+        "".join(json.dumps(dict(time_s=r["time_s"], status="contact")) + "\n" for r in rows)
+    )
+    with pytest.raises(ValueError, match="No sustained supported opening"):
+        review_demonstration(tmp_path, push_only=True)
+    for i, row in enumerate(rows):
+        row["opening_angle_rad"] = i * 0.001
+    rows[80]["valid_contact"] = False
+    trace.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    _, mask = review_demonstration(tmp_path, push_only=True)
+    # Half a second at 60 Hz has 30 action intervals, including both endpoints.
+    assert np.flatnonzero(mask).tolist() == list(range(3, 50))
+    report["post_stop"]["passed"] = False
+    (tmp_path / "report.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="both independent stops"):
+        review_demonstration(tmp_path, push_only=True)
+
+
 @pytest.mark.parametrize("approach_gap,learned", [(None, 2), (0.06, 1)])
 def test_completed_takeover_masks_policy_prefix_and_rejects_misattribution(
     tmp_path, approach_gap, learned
