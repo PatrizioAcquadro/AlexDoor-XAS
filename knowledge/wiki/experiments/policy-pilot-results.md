@@ -14,6 +14,8 @@ The engineering study compared identical input information before and after fram
 
 ## Sensor-only A1 simulation
 
+Historical Steel condition names in this section give the requested lighting. Camera comparisons later found identical bright and dim inspection images. The physical outcomes remain recorded. The verified correction and subsequent illumination tests are in [[a1-contact-plateau#Rendered illumination and D2 repeats]].
+
 On December 1, the ordinary-start A1 demonstrator observed head RGB-D, robot joint state, torque feedback and acknowledged joint setpoints. Independent evaluator-only runs established nominal references of 50.07° on D1 and 50.87° on D2. At the 2:30 p.m. Eastern fleet handoff, 53 completed teacher reports had yielded zero qualified demonstrations. Of those reports, 34 had independent matched physical scores. Three further trials were running.
 
 On D2 bright, reducing tangential corrections by the measured position uncertainty increased controlled opening to 24.95°, with a raw peak of 26.01°. The run issued 1,363 joint commands. Load estimation left its calibrated domain before the required 40.70° opening. The evaluator recorded zero contact losses or physical violations and both continuing-physics stops passed. D1 bright reached 2.70° against a 40.05° requirement. The new training handoff was empty.

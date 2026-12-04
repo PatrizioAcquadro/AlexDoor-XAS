@@ -2,6 +2,8 @@
 
 The eleven-source ACT checkpoint at 9,728 updates completed 0/5 ordinary starts. Three trials sustained 38.69°–41.79° of controlled opening. Two lost support near 1°. Each had zero fingertip force over the final 24 physics samples. This investigation compares each failure with a successful teacher at its lighting and placement, then tests what the same frozen policy predicts on successful sensor histories. All results are from the D2 training door in Steel. [[policy-pilot-results#Sensor-only A1 simulation]]
 
+Early Steel runs below used the requested lighting names. A later camera audit found that the native renderer had already imported the nominal dome before the requested intensity was set. The door angles, contact and clearances remain measured. Interpret lighting claims using [[#Rendered illumination and D2 repeats]].
+
 ## Ordinary-start door opening
 
 The primary outcome for opening a door is the angle sustained under valid physical contact from an ordinary start. The existing door-specific target is 80% of the matched reference angle, sustained for 0.5 s, with no physical violations and both stop checks passing. The whole-cycle score also requires hold, withdrawal and stabilization. The simulator supplies independent measurements after execution. The acting policy only receives sensor histories.
@@ -109,9 +111,27 @@ With the measured material-pair heading option enabled, the next ordinary dim �
 | Bright, nominal placement | 43.32° | 44.70° | 43.47 mm |
 | Nominal | 43.30° | 44.68° | 43.42 mm |
 
-These runs cover three of the seven synchronous conditions and one training seed. The bright success was on Blackwell. A further run uses the elab4 host of the previous bright failure. The remaining four conditions use the packaged pair-heading runner.
+These first four runs covered three requested conditions on one training seed. The bright success was on Blackwell. The elab4 repeat and all remaining packaged conditions are scored in [[#Rendered illumination and D2 repeats]].
 
-In unshifted bright light, delaying the wrist correction until the hold sustained 41.61°, above the 40.70° opening target. The hand lost load before completing the hold and stopped 0.42 mm from the panel. Over 80.10–80.77 s, the leading calibrated fingertip's projected extension from the tool origin fell from 0.874 to 0.463 mm. In the same-host trial without the wrist correction, it increased from 0.881 to 0.959 mm and contact force stayed near 0.2 N. In the wrist-corrected run all four force samples were zero on the next control tick. This isolates a physical consequence of preserving the tool origin during rotation. The controller at `f2fd160` instead preserves the fingertip's first-order velocity during the turn. A separate ordinary bright trial tests the change. The two original stop checks passed. Source records are in `feedback-control-dec03/closed-loop.json` and `matched-bright-tip-offset.json`.
+In unshifted bright light, delaying the wrist correction until the hold sustained 41.61°, above the 40.70° opening target. The hand lost load before completing the hold and stopped 0.42 mm from the panel. Over 80.10–80.77 s, the leading calibrated fingertip's projected extension from the tool origin fell from 0.874 to 0.463 mm. In the same-host trial without the wrist correction, it increased from 0.881 to 0.959 mm and contact force stayed near 0.2 N. In the wrist-corrected run all four force samples were zero on the next control tick. This isolates a physical consequence of preserving the tool origin during rotation. The controller at `f2fd160` instead preserves the fingertip's first-order velocity during the turn. The separate ordinary bright trial of this change is scored below. The two original stop checks passed. Source records are in `feedback-control-dec03/closed-loop.json` and `matched-bright-tip-offset.json`.
+
+### Rendered illumination and D2 repeats
+
+The same pair-heading actor completed all four remaining *named* conditions in the original synchronous Steel panel. The packaged dim −10 mm repeat also succeeded. For the unshifted bright repeat on elab4 it reached the opening target and finished its loaded hold. At 82.90 s the measured pose of the selected material became unavailable. Six native point pairs remained and yielded no bounded registration. The hand was still loaded 1.15 mm from the panel. The separate fingertip-preserving wrist diagnostic made 38 corrections, sustained 41.60° and stopped 0.39 mm from the door when load became uncertain. It did not finish the hold or withdraw. Both stop windows passed in all seven trials below.
+
+| Historical requested condition | Sustained opening | Final opening | Final hand clearance | Withdrew and completed |
+|---|---:|---:|---:|---|
+| Bright +10 mm | 43.35° | 44.77° | 43.75 mm | Yes |
+| Nominal +5 mm | 43.34° | 44.76° | 43.59 mm | Yes |
+| Nominal −5 mm | 43.33° | 44.74° | 43.32 mm | Yes |
+| Dim | 43.32° | 44.68° | 43.46 mm | Yes |
+| Dim −10 mm, packaged repeat | 43.35° | 44.78° | 43.26 mm | Yes |
+| Bright, elab4 repeat | 42.98° | 43.31° | 1.15 mm | No |
+| Bright, separate wrist diagnostic | 41.60° | 41.93° | 0.39 mm | No |
+
+The pair-heading policy completed 9/10 ordinary historical trials across the seven requested settings and five placements. Every completed trial had zero teacher commands, zero recontacts, observed completion and two passing stops. The separate wrist diagnostic used a different controller. In same-placement D2 recordings on elab1, the nominal and dim inspection images were identical even though the requested intensity differed. The corresponding dim and bright D1 Blackwell recordings produced identical RGB images at six times between reset and 31 s and all 1,870 applied joint-target rows were identical.
+
+The correction at `1b619c7` sets the intensity when the native scene is created. On elab4 the D2 reset camera measured mean 8-bit RGB of 65.87, 69.13 and 72.15 at dome intensities of 1,620, 1,800 and 1,980. Depth was identical across the three captures. In ordinary D1 recordings on Blackwell, the corrected bright images averaged 11.52–11.84 levels above the corrected dim images at three matched inspection poses with identical intrinsics, depth and validity. Fresh D2 runs test both actual lighting levels at nominal placement and at the two 10 mm shifts. See `feedback-control-dec03/closed-loop.json`, `startup-light-camera-check.json` and `d1-corrected-axis-dim-bright-cameras.json`.
 
 ### Transfer to D1
 
@@ -144,6 +164,19 @@ In dim light the teacher took over 0.8 s after the learned push began. The mixed
 At 37.50 s, before either learned push took over, both dim policies commanded 3.87° of tool-to-panel tilt. The ordinary dim teacher's command was within 0.01° of its observed panel normal at the same time. At 38.80 s the newer push commanded 20.62 mm/s into the panel, compared with 15.57 mm/s for the preceding push and 6.83 mm/s for the teacher. This prompted a matched approach experiment. Two additional ordinary D1 recordings supplied 768 dim and 759 bright teacher approach commands. All 759 joint-action vectors at shared timestamps differed between these recordings. Both fits use the same 16 sources and resume the same optimizer at update 10,240 for 512 updates. One also supervises the change in tool direction from joint actions. One D1 approach recording remains reserved for command comparison. The ordinary bright and dim evaluations use the preceding 19,456-update push. Evidence is in `feedback-control-dec03/morning-d1-matched-commanded-tilt.json` and `dec04-morning-follow-up.json`.
 
 Both matched H100 fits reached update 10,752. Across 732 commands from 122 decisions in the reserved D1 approach, mean joint-action error was 0.626 mrad for the original approach, 0.653 mrad with the additional data, and 0.618 mrad with the additional data and wrist-axis loss. To measure direction, forward kinematics reconstructed both commanded wrist axes from the same recorded encoders at each command. Mean angular errors were 0.057°, 0.063° and 0.041° respectively. These measurements apply to the reserved teacher trajectory. On Blackwell, the ordinary dim control with the original approach and 19,456-update push sustained 1.48°, ending at 2.38° when observed load ownership became ambiguous. Both stops passed. This is the same-host comparison for the new dim approaches. The matched training results and reserved scores are in `feedback-control-dec03/morning-{axis,dataonly}-{training-result,reserved-actions}.json`.
+
+### D1 approach impact and corrective supervision
+
+Both new approaches failed before switching to learned pushing in the historical dim and bright trials on Blackwell. The axis-supervised model reached a 5 mm gap at 31.02 s, closing at 23.0 mm/s over the preceding 0.1 s. The original approach reached the same gap at 37.17 s at 10.1 mm/s. The matched ordinary teacher closed at 14.5 mm/s. At the new approach's impact, independently measured peak force was 14.68 N, and the sensor-based upper bound reached 14.93 N against a 10 N verified stopping range. The data-only approach stopped 28.12 mm short on wrist orientation. A smaller error on recorded teacher states had not reproduced the teacher's deceleration in closed loop.
+
+With camera-verified lighting, all four ordinary D1 approaches stopped before the learned push. Each sustained 0° and passed both independent stop checks. The wrist-axis objective brought the hand closer under both lights. In dim light its approach reached the boundary of the calibrated load estimate. In bright light the observed wrist orientation stopped it earlier. See the four Blackwell D1 `startup-light` entries in `feedback-control-dec03/closed-loop.json`.
+
+| D1 approach | Dim final gap and stop reason | Bright final gap and stop reason |
+|---|---|---|
+| Joint-action training | 28.16 mm, wrist orientation | 30.59 mm, wrist orientation |
+| Joint-action and wrist-axis training | 2.01 mm, stop-load estimate | 3.50 mm, wrist orientation |
+
+A sensor teacher took over the axis-supervised learner at a measured 60 mm gap on elab2. The assisted run sustained 32.15° and reached 33.07° without withdrawing. Its shoulder-X position crossed the upper boundary of the empirical load calibration by 0.0000235 rad. The shoulder had moved 0.0101 rad in that direction over the final two seconds and was still moving at 0.0072 rad/s. Both stop windows passed. The 294 learner commands were excluded. Of 1,854 teacher commands, 597 qualified for approach and acquisition and 1,227 qualified for continuously supported pushing. Separate ACT continuations use these masks. The initial collection used the historical illumination. New ordinary evaluations use the corrected sensor lighting. See `feedback-control-dec03/dim-correction-admission-cross-check.json`, `dec04-d1-approach-speed.json` and `dec04-lighting-and-d1-intake.json`.
 
 ## Steel evaluation time
 
