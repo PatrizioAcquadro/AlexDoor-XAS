@@ -7,7 +7,17 @@ from alexdoor_xas.policies.observations import observation_columns
 
 
 def aligned_joint_target(
-    target, jac, axis, previous_axis, normal, radius, turn_step, lo, hi, seek_displacement=None
+    target,
+    jac,
+    axis,
+    previous_axis,
+    normal,
+    radius,
+    turn_step,
+    lo,
+    hi,
+    seek_displacement=None,
+    contact_lever=None,
 ):
     """Align the wrist and preserve learned normal advance during final acquisition."""
     turn = np.cross(axis, normal)
@@ -17,7 +27,12 @@ def aligned_joint_target(
     correction = error - max(radius, before - turn_step)
     delta = np.zeros_like(target)
     if correction > 0 and sine >= 1e-10:
-        held = np.vstack((jac[:3], axis @ jac[3:]))
+        translation = jac[:3]
+        if contact_lever is not None:
+            # v_tip = v_origin + omega x r. Preserve the learned motion
+            # of the contacting tip while correcting the wrist orientation.
+            translation = translation + np.cross(jac[3:].T, contact_lever).T
+        held = np.vstack((translation, axis @ jac[3:]))
         null = np.eye(len(target)) - np.linalg.pinv(held) @ held
         delta = null @ np.linalg.pinv(jac[3:] @ null, rcond=1e-6) @ (turn * (correction / sine))
     if seek_displacement is not None and seek_displacement @ normal >= 0:
@@ -79,17 +94,25 @@ class PanelAlignment:
         poses, jac = chain.forward(chain.array(np.stack((previous, target))))
         poses = poses.detach().cpu().numpy().astype(float)
         seek = evidence.status == "seeking" and not monitor.established
+        normal_base = self.root.T @ normal
+        lever = None
+        if evidence.status == "contact":
+            # Forward extent in the observed normal selects the leading pad
+            # from the same calibrated tool-local covers as the contact monitor.
+            offsets = np.concatenate(monitor.faces) @ poses[1, :3, :3].T
+            lever = offsets[np.argmax(offsets @ normal_base)]
         adjusted = aligned_joint_target(
             target,
             jac[1].detach().cpu().numpy().astype(float),
             poses[1, :3, 0],
             poses[0, :3, 0],
-            self.root.T @ normal,
+            normal_base,
             radius,
             self.step,
             lo,
             hi,
             seek_displacement=poses[1, :3, 3] - poses[0, :3, 3] if seek else None,
+            contact_lever=lever,
         )
         if np.max(np.abs(adjusted - target)) <= 1e-8:
             return row

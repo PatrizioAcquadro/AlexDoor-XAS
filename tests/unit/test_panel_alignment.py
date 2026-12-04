@@ -67,3 +67,20 @@ def test_seek_keeps_normal_advance_and_roll_and_allows_outward_escape():
     np.testing.assert_array_equal(
         aligned_joint_target(target, jac, axis, axis, axis, 0, 0.1, lo, hi, target[:3]), target
     )
+
+
+def test_loaded_wrist_turn_preserves_tip_velocity_across_pad_sides_and_rate_limits():
+    jac = np.eye(6, 7)
+    target = np.zeros(7)
+    axis = np.array([1.0, 0, 0])
+    normal = np.array([np.cos(0.1), np.sin(0.1), 0.0])
+    for side in (-1, 1):
+        lever = np.array([0.002, side * 0.025, 0.01])
+        for limit in (0.003, 1.0):
+            hi = np.full(7, limit)
+            q = aligned_joint_target(
+                target, jac, axis, axis, normal, 0, 0.02, -hi, hi, contact_lever=lever
+            )
+            twist = jac @ q
+            assert twist[5] > 0 and np.max(np.abs(q)) <= limit + 1e-12
+            np.testing.assert_allclose(twist[:3] + np.cross(twist[3:], lever), 0, atol=1e-12)
