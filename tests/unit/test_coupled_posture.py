@@ -164,3 +164,33 @@ def test_paced_pose_compensation_uses_only_free_joint_travel(sign):
     np.testing.assert_array_equal(
         compensate_paced_pose(target, paced, paced, paced, jac, setup), paced
     )
+
+
+def test_loaded_compensation_recovers_tilt_before_roll_with_two_joints_paced():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from alexdoor_xas.kinematics.posture import compensate_paced_pose
+
+    setup = SimpleNamespace(position_tolerance=0.01, orientation_tolerance=0.08, ik_damping=0.001)
+    target = np.array([0.01, -0.01, 0.0])
+    paced = np.zeros(3)
+    # The remaining joint can replace the lost tilt, at the cost of roll.
+    jac = np.zeros((6, 3))
+    jac[3] = [0, 0, 1]
+    jac[4] = [1, -1, 1]
+    bounds = np.array([0, 0, 0.03])
+    old = compensate_paced_pose(target, paced, -bounds, bounds, jac, setup)
+    new = compensate_paced_pose(
+        target,
+        paced,
+        -bounds,
+        bounds,
+        jac,
+        setup,
+        pad=(np.zeros(3), np.array([1.0, 0.0, 0.0])),
+    )
+    assert abs((jac @ (new - target))[4]) < abs((jac @ (old - target))[4]) / 10
+    np.testing.assert_array_equal(new[:2], paced[:2])
+    assert np.max(np.abs(new) - bounds) <= 0

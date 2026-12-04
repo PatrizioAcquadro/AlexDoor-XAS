@@ -178,7 +178,7 @@ class PilotMotionEvidence:
         speed = self.config["max_joint_speed_rad_s"] * io.dt
         lo, hi = np.maximum(lo, previous - speed), np.minimum(hi, previous + speed)
         chain = io.tool_fk.chain
-        _, jac = chain.forward(chain.array(q[None]))
+        pose, jac = chain.forward(chain.array(q[None]))
         # A base-frame rigid transform does not change a tool Jacobian's kernel.
         jacobian = jac[0].detach().cpu().numpy().astype(float)
         _, _, vh = np.linalg.svd(jacobian, full_matrices=True)
@@ -187,7 +187,31 @@ class PilotMotionEvidence:
         if np.array_equal(paced, adjusted):
             return adjusted - q
         paced = np.clip(paced, previous - speed, previous + speed)
-        return compensate_paced_pose(adjusted, paced, lo, hi, jacobian, io.safety.checks.setup) - q
+        pad = None
+        if self.config.get("preserve_loaded_pad_motion"):
+            contact = io.safety.checks.contact_monitor.result
+            if (
+                contact is not None
+                and contact.status == "contact"
+                and abs(contact.time_s - observation.time_s) <= 1e-8
+            ):
+                patch = validate_local_contact(
+                    observation.estimate.local,
+                    observation.time_s,
+                    generation=observation.generation,
+                )
+                normal = (
+                    np.asarray(io.calibration["root_world"])[:3, :3].T @ patch.world_pose.rot[:, 0]
+                )
+                rotation = pose[0, :3, :3].detach().cpu().numpy().astype(float)
+                offsets = np.concatenate(self.faces) @ rotation.T
+                pad = offsets[np.argmax(offsets @ normal)], rotation[:, 0]
+        return (
+            compensate_paced_pose(
+                adjusted, paced, lo, hi, jacobian, io.safety.checks.setup, pad=pad
+            )
+            - q
+        )
 
     def __call__(self, observation, tool, row, remaining):
         started = perf_counter()

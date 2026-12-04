@@ -182,7 +182,7 @@ def nullspace_target_in_box(target, direction, lower, upper):
     return target if lo > hi else target + np.clip(0.0, lo, hi) * direction
 
 
-def compensate_paced_pose(target, paced, lower, upper, jacobian, setup):
+def compensate_paced_pose(target, paced, lower, upper, jacobian, setup, *, pad=None):
     """Keep paced joints fixed and recover lost tool motion with the remaining joints."""
     import numpy as np
     from scipy.optimize import lsq_linear
@@ -192,6 +192,13 @@ def compensate_paced_pose(target, paced, lower, upper, jacobian, setup):
         return paced
     # Match position and orientation in proportion to their task tolerances.
     task = jacobian.copy()
+    if pad is not None:
+        lever, tool_axis = pad
+        # A flat loaded pad needs three fingertip velocities and two axis-tilt
+        # velocities. With two constrained joints, keeping the sixth (roll)
+        # can sacrifice both contact travel and alignment.
+        task[:3] += np.cross(jacobian[3:].T, lever).T
+        task[3:] -= np.outer(tool_axis, tool_axis @ jacobian[3:])
     task[3:] *= setup.position_tolerance / setup.orientation_tolerance
     matrix = np.vstack((task[:, free], setup.ik_damping * np.eye(free.sum())))
     rhs = np.r_[task @ (target - paced), np.zeros(free.sum())]
