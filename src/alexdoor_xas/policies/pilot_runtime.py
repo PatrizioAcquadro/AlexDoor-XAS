@@ -481,23 +481,13 @@ class PilotMotionEvidence:
                 # planarity: recessed surfaces remain behind it. The smaller
                 # bound is valid only outside the ENTIRE observed relief/handle
                 # envelope, with current pose, motion and stop uncertainty paid.
-                front_extent = (
-                    self.interface_model["panel_front_bound_m"]
-                    if protrusion_margin is not None and protrusion_margin > 0
-                    else self.target_front_model["front_extent_m"]
-                )
-                front_gap = (
-                    float((patch.world_pose.origin - center) @ normal)
-                    - radius
-                    - error
-                    - front_extent
-                )
+                front_distance = float((patch.world_pose.origin - center) @ normal) - radius - error
+                front_gap = front_distance - model["front_extent_m"]
+                relief_used = False
+                if front_gap <= 0 and protrusion_margin is not None and protrusion_margin > 0:
+                    front_gap = front_distance - self.interface_model["panel_front_bound_m"]
+                    relief_used = front_gap > 0
                 foreground = front_gap if front_gap > 0 else None
-                relief_used = (
-                    foreground is not None
-                    and protrusion_margin is not None
-                    and protrusion_margin > 0
-                )
                 if foreground is not None:
                     gap = front_gap
                 if foreground is None and model.get("height_layers"):
@@ -663,21 +653,21 @@ class PilotMotionEvidence:
                 + temporal_p
                 + (local_lever * temporal_a)
             )
-            front = self.target_front_model["front_extent_m"]
+            full_front = self.target_front_model["front_extent_m"]
+            panel_front = self.interface_model["panel_front_bound_m"]
+            front_distance = float(patch.world_pose.origin @ normal - (vertices @ normal).max())
+            gap = front_distance - radius - error - full_front
             sphere = (*center.tolist(), domain_radius)
-            relief = relief_certificate((sphere,))
-            sphere_localized = relief is not None and relief.margin(patch) > 0
-            refined = relief_certificate((sphere,), (spatial_box(cell, extra, domain),))
-            localized = sphere_localized or refined is not None and refined.margin(patch) > 0
-            if localized:
-                front = self.interface_model["panel_front_bound_m"]
-            gap = float(
-                patch.world_pose.origin @ normal
-                - (vertices @ normal).max()
-                - radius
-                - error
-                - front
-            )
+            sphere_localized = localized = False
+            if gap <= 0:
+                relief = relief_certificate((sphere,))
+                sphere_localized = relief is not None and relief.margin(patch) > 0
+                localized = sphere_localized
+                if relief is not None and not localized:
+                    refined = relief_certificate((sphere,), (spatial_box(cell, extra, domain),))
+                    localized = refined.margin(patch) > 0
+                if localized:
+                    gap = front_distance - radius - error - panel_front
             height = None
             if gap <= 0 and self.target_front_model.get("height_layers"):
                 height = height_certificate(
@@ -685,6 +675,7 @@ class PilotMotionEvidence:
                 )
                 if height is not None:
                     gap = height.margin(patch)
+                    localized = False
             material_box = None
             foreground = gap
             if gap <= 0 and cell.shape in order and order[cell.shape] > 0 and cover is not None:
@@ -693,6 +684,7 @@ class PilotMotionEvidence:
                     finite = material_certificate((sphere,), (box,)).margin(patch)
                     if finite > 0:
                         material_box = box
+                        localized = not finite_planar_root
                         foreground = min(finite, order[cell.shape])
                         gap = 0.0
             if foreground <= 0:
@@ -714,12 +706,18 @@ class PilotMotionEvidence:
                 # A physical box does not certify empty corners of this larger
                 # ball. Its separate foreground proof keeps the whole-front
                 # bound unless the complete ball itself excludes relief.
-                ball_front = (
-                    front if sphere_localized else self.target_front_model["front_extent_m"]
+                ball_distance = (
+                    float((patch.world_pose.origin - center) @ normal) - domain_radius - error
                 )
-                ball_gap = float(
-                    (patch.world_pose.origin - center) @ normal - domain_radius - error - ball_front
-                )
+                ball_gap = ball_distance - full_front
+                localized = False
+                if ball_gap <= 0:
+                    if not sphere_localized:
+                        relief = relief_certificate((sphere,))
+                        sphere_localized = relief is not None and relief.margin(patch) > 0
+                    if sphere_localized:
+                        ball_gap = ball_distance - panel_front
+                        localized = ball_gap > 0
                 # A complete convex height proof does not authorize the larger
                 # outer ball. Its foreground, finite root and height are fresh.
                 height = None
@@ -738,7 +736,6 @@ class PilotMotionEvidence:
                     constructive=True,
                 )
                 gap = ball_gap
-                localized = sphere_localized
                 if support.collision_clearance_m is None:
                     return None
                 diagnostics["coupled_outer_ball_proofs"] = (

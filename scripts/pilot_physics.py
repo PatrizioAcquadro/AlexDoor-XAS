@@ -154,6 +154,11 @@ def run_pilot(argv, runtime):
         type=Path,
         help="Use a second learned A1 checkpoint after 0.30 s of observed contact",
     )
+    parser.add_argument(
+        "--joint-push-checkpoint",
+        type=Path,
+        help="Use a sensor-conditioned joint velocity field at the contact switch",
+    )
     parser.add_argument("--late-push-checkpoint", type=Path)
     parser.add_argument(
         "--late-push-turn-deg",
@@ -293,16 +298,23 @@ def run_pilot(argv, runtime):
         args.late_push_checkpoint is not None and not args.push_checkpoint
     ):
         parser.error("Late push requires an initial push checkpoint and observed turn")
+    if args.joint_push_checkpoint is not None and (
+        args.push_checkpoint
+        or args.late_push_checkpoint
+        or args.teacher_after_contact_s is not None
+        or args.mode != "rollout"
+    ):
+        parser.error("Joint push requires an ordinary learned contact switch")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
-        or not args.push_checkpoint
+        or not (args.push_checkpoint or args.joint_push_checkpoint)
         or args.teacher_after_contact_s is not None
         or args.reference_recording
     ):
         parser.error(
             "Learned withdrawal requires ordinary temporal A1 execution and a push checkpoint"
         )
-    if args.push_checkpoint is not None and (
+    if (args.push_checkpoint or args.joint_push_checkpoint) and (
         not args.temporal_act
         or args.intermediate_state
         or args.reference_prefix_recording
@@ -1239,6 +1251,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             diagnostic_prefix=diagnostic_prefix,
             contact_takeover=takeover,
             push_checkpoint=args.push_checkpoint,
+            joint_push_checkpoint=args.joint_push_checkpoint,
             late_push_checkpoint=args.late_push_checkpoint,
             late_push_turn_deg=args.late_push_turn_deg,
         )
@@ -1346,6 +1359,11 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             control_dt=io.dt,
             family=args.family,
             checkpoint=str(args.checkpoint),
+            **(
+                {"joint_push_checkpoint": str(args.joint_push_checkpoint)}
+                if args.joint_push_checkpoint
+                else {}
+            ),
             **({"push_checkpoint": str(args.push_checkpoint)} if args.push_checkpoint else {}),
             **(
                 dict(
@@ -1629,10 +1647,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     prediction_policy = policy
     predict, prediction_ms = (None if teacher or reference_mode else prediction_policy.predict), []
     replan_times, replan_wall_times, image_ages, state_ages = [], [], [], []
-    push_switch_time_s = None
 
     def measured_predict(features, **options):
-        nonlocal push_switch_time_s
         # Preserve the actual causal vector before inference, even if it fails.
         # These diagnostic files never feed the policy, admission or controller.
         first = not prediction_ms
@@ -1664,8 +1680,6 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             )
         begin = perf_counter()
         chunk = predict(features, **options)
-        if args.push_checkpoint is not None:
-            push_switch_time_s = policy.contact_push.switch_time_s
         prediction_ms.append((perf_counter() - begin) * 1000)
         if args.temporal_act:
             now = float(features["decision_time_s"])
@@ -1843,8 +1857,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             else {}
         ),
         **(
-            dict(push_checkpoint=str(args.push_checkpoint), push_switch_time_s=push_switch_time_s)
-            if args.push_checkpoint
+            dict(
+                push_checkpoint=str(args.push_checkpoint) if args.push_checkpoint else None,
+                push_switch_time_s=policy.contact_push.switch_time_s,
+                joint_push_checkpoint=str(args.joint_push_checkpoint)
+                if args.joint_push_checkpoint
+                else None,
+            )
+            if args.push_checkpoint or args.joint_push_checkpoint
             else {}
         ),
         scope=(

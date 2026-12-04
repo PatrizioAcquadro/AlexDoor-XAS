@@ -295,6 +295,7 @@ class B1Runner:
             raise ValueError("Inference-only pilot requires an explicit pilot binding")
         self.pilot_inference_only = pilot_inference_only
         self.admission_source = admission_source
+        self.joint_push = None
         self.joint_release = None
         self.observed_opening = observed_opening
         self.source_options = dict(
@@ -417,6 +418,9 @@ class B1Runner:
                     row = self.joint_release.action(
                         observation, self.observed_opening, self.io, self.policy.binding
                     )
+                if row is None and self.joint_push is not None and not self.pending:
+                    if self.policy.contact_push.select(observation.time_s):
+                        row = self.joint_push.action(observation, self.io, self.policy.binding)
                 if row is not None:
                     self.pending.clear()
                 elif self.policy.action_space == A4_OBJ_CENTRIC_CHUNK:

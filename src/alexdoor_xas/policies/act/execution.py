@@ -144,7 +144,8 @@ class ContactPushPolicy:
 
     def reset(self, episode_id, generation):
         self.contact_since = self.switch_time_s = None
-        self.policy.reset(episode_id, generation)
+        if self.policy is not None:
+            self.policy.reset(episode_id, generation)
 
     def observe(self, now):
         evidence = self.monitor.result
@@ -269,8 +270,14 @@ class TemporalA1Execution:
                 contact_takeover is not None
                 and not isinstance(contact_takeover, ObservedContactTakeover)
             )
-            or contact_push.policy.config.model_contract() != cfg.model_contract()
-            or (contact_push.policy.chunk_size, contact_push.policy.n_action_steps) != (12, 6)
+            or (
+                contact_push.policy is not None
+                and (
+                    contact_push.policy.config.model_contract() != cfg.model_contract()
+                    or (contact_push.policy.chunk_size, contact_push.policy.n_action_steps)
+                    != (12, 6)
+                )
+            )
         ):
             raise ValueError(
                 "Learned contact switch requires compatible ordinary-start A1 policies"
@@ -312,6 +319,8 @@ class TemporalA1Execution:
         policy = self.policy
         if self.contact_push is not None and self.contact_push.select(now_s):
             policy = self.contact_push.policy
+            if policy is None:
+                raise ValueError("Joint push requires per-tick action dispatch")
         return policy.predict(snapshot, now_s=now_s, reuse=reuse)
 
     def chunk_source(self, observe, *, temporal_ensemble=False, n_action_steps=None):
@@ -389,6 +398,7 @@ def temporal_a1_runner(
     diagnostic_prefix=None,
     contact_takeover=None,
     push_checkpoint=None,
+    joint_push_checkpoint=None,
     late_push_checkpoint=None,
     late_push_turn_deg=None,
 ):
@@ -419,6 +429,10 @@ def temporal_a1_runner(
         late_push_checkpoint is not None and push_checkpoint is None
     ):
         raise ValueError("Late push requires an initial push checkpoint and observed turn")
+    if joint_push_checkpoint is not None:
+        if push_checkpoint is not None or contact_takeover is not None:
+            raise ValueError("Select a single learned contact controller")
+        contact_push = ContactPushPolicy(None, io.safety.checks.contact_monitor)
     if push_checkpoint is not None:
         push_policy = TemporalActPolicy.from_checkpoint(
             push_checkpoint, config=config, runtime_asset=io.robot_asset, device=device
@@ -445,10 +459,15 @@ def temporal_a1_runner(
         contact_takeover=contact_takeover,
         contact_push=contact_push,
     )
-    return B1Runner(
+    runner = B1Runner(
         execution,
         TemporalIngressObserver(observer, execution, events),
         io,
         n_action_steps=6,
         admission_source=admission_source,
     )
+    if joint_push_checkpoint is not None:
+        from alexdoor_xas.policies.joint_push import JointPush
+
+        runner.joint_push = JointPush(joint_push_checkpoint)
+    return runner
