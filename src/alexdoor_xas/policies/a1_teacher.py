@@ -546,14 +546,17 @@ class SensorA1Teacher:
 
     def step_bounds(self, q):
         limit = self.setup.max_joint_speed * self.dt
-        previous = q
+        lo = np.clip(self.lower - q, -limit, limit)
+        hi = np.clip(self.upper - q, -limit, limit)
         if self.phase in ("push", "hold") and self.delivered_arm_target is not None:
-            # Deflection can be several ticks under sustained load. In free
-            # motion the encoder-centered bound limits the requested pose error.
-            previous = self.delivered_arm_target()
-        lo = previous + np.clip(self.lower - previous, -limit, limit)
-        hi = previous + np.clip(self.upper - previous, -limit, limit)
-        return lo - q, hi - q
+            # Only a joint deflected beyond one tick of the planning range
+            # needs the actuator reference to maintain or recover a legal target.
+            recover = (q + limit < self.lower) | (q - limit > self.upper)
+            previous = self.delivered_arm_target()[recover]
+            offset = previous - q[recover]
+            lo[recover] = offset + np.clip(self.lower[recover] - previous, -limit, limit)
+            hi[recover] = offset + np.clip(self.upper[recover] - previous, -limit, limit)
+        return lo, hi
 
     @staticmethod
     def correct_normal_step(step, lo, hi, axis, residual):

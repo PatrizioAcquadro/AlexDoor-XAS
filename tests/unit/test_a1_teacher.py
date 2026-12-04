@@ -142,10 +142,13 @@ def test_loaded_teacher_can_hold_the_previous_target_through_elastic_deflection(
     teacher.phase = phase
     limit = teacher.setup.max_joint_speed * teacher.dt
     q = previous.copy()
+    q[0] += 2 * limit
     q[1] += 2 * limit
     lo, hi = teacher.step_bounds(q)
     assert q[1] + hi[1] == pytest.approx(previous[1])
     assert q[1] + lo[1] == pytest.approx(previous[1] - limit)
+    # The other joint also lags, but remains in range and keeps its usual IK bounds.
+    assert (lo[0], hi[0]) == (-limit, limit)
     # The nominal unloaded case has the same bounds in both coordinates.
     np.testing.assert_allclose(
         teacher.step_bounds(previous), teacher_fixture().step_bounds(previous)
