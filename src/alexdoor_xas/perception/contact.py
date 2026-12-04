@@ -584,6 +584,10 @@ class ObservedContactMonitor:
             decision["elastic_unloading_before"] = self.elastic_unloading
             decision["delivered_unloading"] = self.delivered_unloading
             decision["observed_normal"] = normal.tolist()
+            # Preserve the selected RGB-D goal in the same calibrated world frame
+            # as the FK tool. Different valid points on one plane share its normal.
+            decision["patch_from_tool_m"] = (patch.world_pose.origin - tool.origin).tolist()
+            decision["tool_axis"] = tool.rot[:, 0].tolist()
             if self.established and withdrawing:
                 self.releasing = True
             elif (

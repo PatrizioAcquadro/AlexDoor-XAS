@@ -155,6 +155,11 @@ def run_pilot(argv, runtime):
         help="Use a second learned A1 checkpoint after 0.30 s of observed contact",
     )
     parser.add_argument(
+        "--joint-approach-checkpoint",
+        type=Path,
+        help="Use a fitted joint approach until the sustained observed contact switch",
+    )
+    parser.add_argument(
         "--joint-push-checkpoint",
         type=Path,
         help="Use a sensor-conditioned joint velocity field at the contact switch",
@@ -306,6 +311,18 @@ def run_pilot(argv, runtime):
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     frozen = "frozen_temporal_a1" in protocol
+    if args.joint_approach_checkpoint and not (
+        args.temporal_act
+        and args.mode == "rollout"
+        and args.push_checkpoint
+        and not frozen
+        and not any(
+            (args.reference_recording, args.intermediate_state, args.reference_prefix_recording)
+        )
+        and args.teacher_after_contact_s is None
+        and args.teacher_at_approach_gap_m is None
+    ):
+        parser.error("Joint approach requires an ordinary temporal learned push rollout")
     if (args.late_push_checkpoint is None) != (args.late_push_turn_deg is None) or (
         args.late_push_checkpoint is not None and not args.push_checkpoint
     ):
@@ -1371,6 +1388,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             else None,
             reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
             calibrated_push_posture=args.calibrated_push_posture,
+            joint_approach_checkpoint=str(args.joint_approach_checkpoint)
+            if args.joint_approach_checkpoint
+            else None,
             teacher_after_contact_s=args.teacher_after_contact_s,
             teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
             inspection=inspection,
@@ -1735,6 +1755,10 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         )
     if args.calibrated_push_posture:
         runner.push_posture = motion.supported_push_target
+    if args.joint_approach_checkpoint:
+        from alexdoor_xas.policies.joint_approach import JointApproach
+
+        runner.joint_approach = JointApproach(args.joint_approach_checkpoint, robot, io.dt)
     if args.align_learned_tool:
         from alexdoor_xas.policies.panel_alignment import PanelAlignment
 
@@ -1893,6 +1917,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             dict(
                 push_checkpoint=str(args.push_checkpoint) if args.push_checkpoint else None,
                 push_switch_time_s=runner.push_switch_time_s,
+                joint_approach_checkpoint=str(args.joint_approach_checkpoint)
+                if args.joint_approach_checkpoint
+                else None,
                 calibrated_push_posture=args.calibrated_push_posture,
                 tool_alignment_mode=args.align_learned_tool,
                 aligned_tool_updates=runner.panel_alignment.updates

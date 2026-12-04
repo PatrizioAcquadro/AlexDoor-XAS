@@ -299,6 +299,7 @@ class B1Runner:
         self.push_posture = None
         self.panel_alignment = None
         self.posture_updates = 0
+        self.joint_approach = None
         self.joint_push = None
         self.joint_release = None
         self.observed_opening = observed_opening
@@ -433,6 +434,9 @@ class B1Runner:
                     row = self.joint_release.action(
                         observation, self.observed_opening, self.io, self.policy.binding
                     )
+                if row is None and self.joint_approach is not None:
+                    if not self.policy.contact_push.select(observation.time_s):
+                        row = self.joint_approach.action(observation, self.io, self.policy.binding)
                 if row is None and self.joint_push is not None and not self.pending:
                     if self.policy.contact_push.select(observation.time_s):
                         row = self.joint_push.action(observation, self.io, self.policy.binding)
