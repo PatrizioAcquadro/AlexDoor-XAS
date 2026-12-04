@@ -19,3 +19,28 @@ def test_alignment_preserves_translation_and_spin_within_joint_rate_limits():
     np.testing.assert_array_equal(
         aligned_joint_target(target, jac, axis, prior, normal, 0.02, 0.05, -limit, limit), target
     )
+
+
+def test_alignment_leaves_distant_or_unobserved_approach_to_the_learner():
+    from types import SimpleNamespace
+
+    from alexdoor_xas.policies.panel_alignment import PanelAlignment
+
+    observation = SimpleNamespace(time_s=11.0)
+    monitor = SimpleNamespace(result=None, config=SimpleNamespace(max_seek_travel_m=0.03))
+    io = SimpleNamespace(
+        calibration={"root_world": np.eye(4)},
+        dt=1 / 60,
+        env=SimpleNamespace(velocities=np.ones(7), limits=np.tile([-2.0, 2.0], (7, 1))),
+        safety=SimpleNamespace(checks=SimpleNamespace(contact_monitor=monitor)),
+    )
+    align = PanelAlignment(io, SimpleNamespace(angular_speed=0.02))
+    row = np.zeros(7)
+    assert align(observation, row) is row
+    monitor.result = SimpleNamespace(
+        status="separated", time_s=11.0, finger_separation_intervals_m=[(0.05, 0.06)] * 2
+    )
+    assert align(observation, row) is row
+    monitor.result.time_s = 10.0
+    monitor.result.status = "contact"
+    assert align(observation, row) is row

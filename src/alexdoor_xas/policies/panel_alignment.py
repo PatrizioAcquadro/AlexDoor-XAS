@@ -40,6 +40,15 @@ class PanelAlignment:
         self.updates = 0
 
     def __call__(self, observation, row):
+        monitor = self.io.safety.checks.contact_monitor
+        evidence = monitor.result
+        if evidence is None or abs(evidence.time_s - observation.time_s) > 1e-8:
+            return row
+        intervals = evidence.finger_separation_intervals_m
+        if evidence.status != "contact" and (
+            len(intervals) != 2 or min(lo for lo, _ in intervals) > monitor.config.max_seek_travel_m
+        ):
+            return row
         patch = validate_local_contact(
             observation.estimate.local, observation.time_s, generation=observation.generation
         )
