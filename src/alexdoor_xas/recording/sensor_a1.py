@@ -24,7 +24,15 @@ def demonstration_prefix_actions(source, metadata, case, command_count):
         metadata.get(key) != case[key] for key in ("condition", "seed")
     ):
         raise ValueError("Teacher prefix requires the same condition and reset seed")
-    _, eligible = review_demonstration(path.parent)
+    try:
+        _, eligible = review_demonstration(path.parent)
+    except ValueError:
+        report = json.loads((path.parent / "report.json").read_text())
+        if report.get("scope") != PURPOSE or report.get("demonstration_qualified") is not False:
+            raise
+        _, approach = review_demonstration(path.parent, approach_only=True)
+        _, push = review_demonstration(path.parent, push_only=True)
+        eligible = approach | push
     commands = source["commands"]
     start = int(np.flatnonzero(commands["kind"][:] == 1)[0])
     end = start + command_count

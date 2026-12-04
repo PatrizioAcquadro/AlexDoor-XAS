@@ -14,13 +14,28 @@ from alexdoor_xas.recording.sensor_a1 import (
 )
 
 
-def test_demonstration_prefix_uses_named_arm_targets_after_inspection(tmp_path, monkeypatch):
+@pytest.mark.parametrize("partial", [False, True])
+def test_demonstration_prefix_uses_named_arm_targets_after_inspection(
+    tmp_path, monkeypatch, partial
+):
     names = ["NECK_Y", *reversed(ARM_JOINTS)]
     meta = dict(joint_names=names, condition="dim", seed=7)
     eligible = np.array([False, True, True, False, True])
-    monkeypatch.setattr(
-        "alexdoor_xas.recording.sensor_a1.review_demonstration", lambda path: (meta, eligible)
-    )
+
+    def review(path, *, approach_only=False, push_only=False):
+        if not partial:
+            return meta, eligible
+        if approach_only:
+            return meta, np.array([False, True, False, False, False])
+        if push_only:
+            return meta, np.array([False, False, True, False, True])
+        raise ValueError("Incomplete cycle")
+
+    if partial:
+        (tmp_path / "report.json").write_text(
+            json.dumps(dict(scope=PURPOSE, demonstration_qualified=False))
+        )
+    monkeypatch.setattr("alexdoor_xas.recording.sensor_a1.review_demonstration", review)
     targets = np.arange(40).reshape(5, 8)
     measured = np.arange(45).reshape(5, 9) * 2
     with h5py.File(tmp_path / "rollout.hdf5", "w") as source:
