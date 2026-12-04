@@ -10,6 +10,7 @@ from alexdoor_xas.perception.geometry import (
     Surface,
     deproject,
     extent_edges,
+    metric_registration_bound,
     open_material_mask,
     plane_fit,
 )
@@ -29,6 +30,7 @@ class SurfacePose:
     normal_point_bound_m: float
     rotation_basis_world: np.ndarray | None = None
     rotation_axis_chord_bounds: np.ndarray | None = None
+    orientation_source: str = "plane_edge"
 
 
 def _angle(a, b):
@@ -116,8 +118,7 @@ def _planar_core_bound(points, normal, offset, point_error_m):
     return min(normal_bounds)
 
 
-def _observed_basis_axes(surface, point_error_m, *, normal_points=None):
-    """Bound a plane/edge basis using finite baselines and a metric error bound."""
+def _observed_normal(surface, point_error_m, normal_points):
     if not np.isfinite(point_error_m) or point_error_m <= 0:
         raise ValueError("missing_metric_point_error")
     if normal_points is not None:
@@ -144,6 +145,12 @@ def _observed_basis_axes(surface, point_error_m, *, normal_points=None):
         raise ValueError("invalid_observed_plane")
     normal = normal / normal_norm
     normal_bound = _planar_core_bound(points, normal, surface.offset / normal_norm, point_error_m)
+    return normal, normal_bound
+
+
+def _observed_basis_axes(surface, point_error_m, *, normal_points=None):
+    """Bound a plane/edge basis using finite baselines and a metric error bound."""
+    normal, normal_bound = _observed_normal(surface, point_error_m, normal_points)
     alternatives = []
     for key, values in surface.edge_points.items():
         if not key.startswith("width_"):
@@ -295,6 +302,26 @@ def intersect_normal_cones(cones):
     return tuple(point / length), float(np.arccos(np.clip(lower_dot - roundoff, -1, 1)))
 
 
+def _tangent_frame(normal):
+    tangent = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
+    tangent /= np.linalg.norm(tangent)
+    return np.column_stack((tangent, np.cross(normal, tangent), normal))
+
+
+def _paired_plane_rotation(source, current, source_normal, current_normal):
+    """Fit the remaining rotation about the measured normal to all native pairs."""
+    initial, final = _tangent_frame(source_normal), _tangent_frame(current_normal)
+    x = (source - source.mean(0)) @ initial[:, :2]
+    y = (current - current.mean(0)) @ final[:, :2]
+    cosine = np.sum(x * y)
+    sine = np.sum(x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0])
+    length = np.hypot(cosine, sine)
+    if length == 0:
+        raise ValueError("unconditioned_measured_pair_heading")
+    c, s = cosine / length, sine / length
+    return final @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ initial.T
+
+
 def constrained_surface_pose(
     initial_surface,
     current_surface,
@@ -305,6 +332,7 @@ def constrained_surface_pose(
     point_error_m,
     *,
     current_normal_points=None,
+    use_pair_heading=False,
     map_anchor,
 ):
     """Use all supplied measured native inliers; recompute their residual envelope.
@@ -315,9 +343,6 @@ def constrained_surface_pose(
     """
     initial_basis, initial_error, _, initial_axes = _observed_basis_axes(
         initial_surface, point_error_m
-    )
-    current_basis, current_error, normal_error, current_axes = _observed_basis_axes(
-        current_surface, point_error_m, normal_points=current_normal_points
     )
     source, current = np.asarray(source_points, float), np.asarray(current_points, float)
     anchor = np.asarray(map_anchor, float)
@@ -343,7 +368,27 @@ def constrained_surface_pose(
         > point_error_m + initial_residual
     ):
         raise ValueError("material_anchor_outside_observed_plane")
-    rotation = cameras[1][:3, :3].T @ current_basis @ initial_basis.T @ cameras[0][:3, :3]
+    pair_heading = use_pair_heading and not any(
+        key.startswith("width_") for key in current_surface.edge_points
+    )
+    if pair_heading:
+        normal, normal_error = _observed_normal(
+            current_surface, point_error_m, current_normal_points
+        )
+        rotation = _paired_plane_rotation(
+            source,
+            current,
+            cameras[0][:3, :3].T @ initial_basis[:, 0],
+            cameras[1][:3, :3].T @ normal,
+        )
+        current_basis = axis_bounds = None
+    else:
+        current_basis, current_error, normal_error, current_axes = _observed_basis_axes(
+            current_surface, point_error_m, normal_points=current_normal_points
+        )
+        rotation = cameras[1][:3, :3].T @ current_basis @ initial_basis.T @ cameras[0][:3, :3]
+        rotation_bound = min(np.pi, initial_error + current_error)
+        axis_bounds = np.minimum(2 * np.sin(rotation_bound / 2), initial_axes + current_axes)
     translation = np.mean(current - source @ rotation.T, axis=0)
     # The initial material anchor lies on the observed reference plane. Its
     # normal coordinate is measured again by the current plane, independently
@@ -362,6 +407,10 @@ def constrained_surface_pose(
     residual = np.linalg.norm(source @ rotation.T + translation - current, axis=1)
     pose = np.eye(4)
     pose[:3, :3], pose[:3, 3] = rotation, translation
+    if pair_heading:
+        _, rotation_bound = metric_registration_bound(source, current, pose, point_error_m)
+        if rotation_bound is None or rotation_bound >= np.pi / 2:
+            raise ValueError("unconditioned_measured_pair_heading")
     # The same maximum residual plus point error bounds translation at every
     # measured pair, and by convexity at their centroid. Choose among those
     # anchors by the COMPLETE observed root's largest lever, never by an action
@@ -373,16 +422,14 @@ def constrained_surface_pose(
         pose,
         origin.copy(),
         float(residual.max() + point_error_m),
-        min(np.pi, initial_error + current_error),
+        rotation_bound,
         normal_error,
         float(normal_position),
         normal_lever,
         len(source),
         normal_origin,
         normal_point_bound,
-        current_basis.copy(),
-        np.minimum(
-            2 * np.sin(min(np.pi, initial_error + current_error) / 2),
-            initial_axes + current_axes,
-        ),
+        current_basis,
+        axis_bounds,
+        "plane_pairs" if pair_heading else "plane_edge",
     )

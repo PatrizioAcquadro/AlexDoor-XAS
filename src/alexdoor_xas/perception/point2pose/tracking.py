@@ -24,6 +24,7 @@ from alexdoor_xas.perception.contracts import (
 from alexdoor_xas.perception.geometry import (
     contact_frame,
     deproject,
+    metric_registration_bound,
     project,
     similar_surface,
     surfaces,
@@ -106,27 +107,6 @@ class PanelCandidate:
     local_surface: object | None = None
     material_cover: object | None = None
     normal_observations: tuple[tuple[tuple[float, float, float], float, FieldSupport], ...] = ()
-
-
-def metric_registration_bound(source, current, transform, depth_error_m):
-    """Conditioned residual/depth envelope, not the dimensionless TAPIR uncertainty.
-
-    This is a diagnostic correspondence bound; hardware sensor/calibration errors
-    remain separate and unmeasured unless the caller supplies them explicitly.
-    """
-    if len(source) < 5 or source.shape != current.shape:
-        return None, None
-    relative = source - source.mean(0)
-    singular = np.linalg.svd(relative, compute_uv=False)
-    # A planar distributed cloud observes rotation; a line does not.
-    lever = float(singular[1] / np.sqrt(len(source)))
-    if lever <= 2 * depth_error_m:
-        return None, None
-    residual = np.linalg.norm(source @ transform[:3, :3].T + transform[:3, 3] - current, axis=1)
-    # The initial-map depth belongs to local_geometry in the composite budget.
-    # Include only this acquisition's depth and registration residual here.
-    error = float(residual.max() + depth_error_m)
-    return error, float(2 * np.arcsin(min(1.0, error / (2 * lever))))
 
 
 def measured_registration(obj, depth_error_m):
@@ -777,6 +757,7 @@ class PanelTracking:
                             obj["current_points"][measured],
                             config["point_error_m"],
                             current_normal_points=normal_points,
+                            use_pair_heading=self.config.get("use_measured_pair_heading") is True,
                             map_anchor=(candidate.map_from_object @ candidate.object_from_zone)[
                                 :3, 3
                             ],
@@ -828,6 +809,9 @@ class PanelTracking:
                 "available": candidate.local_constraint is not None,
                 "reason": candidate.local_constraint_reason,
                 "native_pose_unchanged": True,
+                "orientation_source": candidate.local_constraint.orientation_source
+                if candidate.local_constraint is not None
+                else None,
                 "reobserved_normal_points": 0 if normal_points is None else len(normal_points),
                 "normal_rotation_bound_rad": None
                 if candidate.local_constraint is None
@@ -902,6 +886,7 @@ class PanelTracking:
                     obj["source_points"][measured],
                     obj["current_points"][measured],
                     config["point_error_m"],
+                    use_pair_heading=self.config.get("use_measured_pair_heading") is True,
                     map_anchor=(candidate.map_from_object @ candidate.object_from_zone)[:3, 3],
                 )
                 local = self._constrained_candidate(candidate, current_constraint)
@@ -942,6 +927,9 @@ class PanelTracking:
                 "available": candidate.local_constraint is not None,
                 "reason": candidate.local_constraint_reason,
                 "native_pose_unchanged": True,
+                "orientation_source": candidate.local_constraint.orientation_source
+                if candidate.local_constraint is not None
+                else None,
                 "normal_rotation_bound_rad": None
                 if candidate.local_constraint is None
                 else candidate.local_constraint.normal_rotation_bound_rad,
@@ -1348,6 +1336,25 @@ class PanelTracking:
                 and candidate.support.available_s <= now
                 and 0 <= now - candidate.support.supported_s <= MAX_DYNAMIC_AGE_S + 1e-9
             )
+            certificate = candidate.local_certificate
+            if (
+                self.config.get("use_local_material_ownership") is True
+                and fresh
+                and constraint is not None
+                and certificate is not None
+                and candidate.ownership == "ambiguous_leaf_candidate"
+                and not candidate.material_recovery_unverified
+                and candidate.support.generation == self.generation
+                and candidate.sam3_id is not None
+                and certificate.sam3_id == candidate.sam3_id
+                and self.selection is not None
+                and certificate.selection == self.selection
+                and self.selection.patch_id == candidate.candidate_id
+                and len(candidate.static_material_witnesses) >= 3
+            ):
+                # This pose passed the current depth check on the original root.
+                # Use its own selection and clock only for the local contact patch.
+                candidate = replace(candidate, ownership="observed_rigid_material")
             reason = (
                 constraint_reason
                 if constraint_reason

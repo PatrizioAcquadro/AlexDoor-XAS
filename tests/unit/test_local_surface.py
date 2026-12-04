@@ -564,3 +564,68 @@ def test_measured_registration_anchor_covers_complete_root_with_unchanged_errors
         reference - result.registration_origin_map, axis=1
     ) * np.sin(result.rotation_bound_rad / 2)
     assert np.all(np.linalg.norm(estimated - actual, axis=1) <= bound)
+
+
+def test_missing_edge_uses_only_distributed_material_pairs_for_heading():
+    rotation = Rotation.from_euler("xyz", [0.31, -0.14, 0.25]).as_matrix()
+    shift = np.array([0.02, -0.1, 0.03])
+    initial = surface(np.eye(3), np.array([1, 0, 0]))
+    current = surface(rotation, initial.points.mean(0) @ rotation.T + shift)
+    current.edge_points = {}
+    anchor = initial.points.mean(0)
+    pairs = initial.points[::20]
+
+    def fit(source, target, enabled=True):
+        return constrained_surface_pose(
+            initial,
+            current,
+            np.eye(4),
+            np.eye(4),
+            source,
+            target,
+            0.001,
+            map_anchor=anchor,
+            use_pair_heading=enabled,
+        )
+
+    target = pairs @ rotation.T + shift
+    with pytest.raises(ValueError, match="missing_conditioned_observed_edge"):
+        fit(pairs, target, False)
+    measured = fit(pairs, target)
+    np.testing.assert_allclose(measured.camera_from_map[:3, :3], rotation, atol=1e-12)
+    np.testing.assert_allclose(measured.camera_from_map[:3, 3], shift, atol=1e-12)
+    assert measured.orientation_source == "plane_pairs" and measured.rotation_basis_world is None
+    first_camera = np.eye(4)
+    first_camera[:3, :3] = Rotation.from_euler("yz", [-0.3, 0.1]).as_matrix()
+    first_camera[:3, 3] = [0.15, -0.07, 0.3]
+    last_camera = np.eye(4)
+    last_camera[:3, :3] = Rotation.from_euler("xz", [0.15, 0.32]).as_matrix()
+    last_camera[:3, 3] = [-0.1, 0.2, 0.31]
+    transformed = constrained_surface_pose(
+        initial,
+        current,
+        first_camera,
+        last_camera,
+        (pairs - first_camera[:3, 3]) @ first_camera[:3, :3],
+        (target - last_camera[:3, 3]) @ last_camera[:3, :3],
+        0.001,
+        map_anchor=(anchor - first_camera[:3, 3]) @ first_camera[:3, :3],
+        use_pair_heading=True,
+    )
+    np.testing.assert_allclose(
+        last_camera @ transformed.camera_from_map @ np.linalg.inv(first_camera),
+        measured.camera_from_map,
+        atol=1e-12,
+    )
+    rng = np.random.default_rng(72)
+    noisy = fit(pairs, target + rng.uniform(-0.0005, 0.0005, target.shape))
+    assert (
+        Rotation.from_matrix(noisy.camera_from_map[:3, :3] @ rotation.T).magnitude()
+        <= noisy.rotation_bound_rad
+    )
+    wrong = target.copy()
+    wrong[-1, 0] += 0.08
+    assert fit(pairs, wrong).position_bound_m > 0.07
+    line = initial.points.reshape(23, 17, 3)[:, 0]
+    with pytest.raises(ValueError, match="unconditioned_measured_pair_heading"):
+        fit(line, line @ rotation.T + shift)

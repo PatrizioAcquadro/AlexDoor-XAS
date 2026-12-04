@@ -157,3 +157,23 @@ def test_missing_position_term_preserves_independently_known_angular_bound(missi
         initial.normal_rotation_bound_rad + 0.01 * 0.15
     )
     assert later.pose_support.position_bound_m is None
+
+
+def test_local_ownership_uses_only_the_verified_selected_material_and_its_own_clock():
+    tracker, candidate, sample, result, original = observed_certificate()
+    candidate.ownership = "ambiguous_leaf_candidate"
+    candidate.static_material_witnesses = (1, 2, 3)
+    assert tracker.local_state(0).patches[0].ownership == "ambiguous_leaf_candidate"
+    tracker.config["use_local_material_ownership"] = True
+    assert tracker.local_state(0).patches[0].ownership == "observed_rigid_material"
+    assert candidate.ownership == "ambiguous_leaf_candidate"
+    assert tracker.local_state(MAX_DYNAMIC_AGE_S + 0.01).patches[0].ownership == candidate.ownership
+    candidate.local_certificate = replace(original, selection=None)
+    assert tracker.local_state(0).patches[0].ownership == candidate.ownership
+    candidate.local_certificate = original
+    candidate.static_material_witnesses = (1, 2)
+    assert tracker.local_state(0).patches[0].ownership == candidate.ownership
+    candidate.static_material_witnesses = (1, 2, 3)
+    sample["valid_depth"][:] = False
+    tracker.constrain_local(sample, result)
+    assert tracker.local_state(0).patches[0].ownership == candidate.ownership

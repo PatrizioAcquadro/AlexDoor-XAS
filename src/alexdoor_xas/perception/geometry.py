@@ -7,6 +7,27 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 
+def metric_registration_bound(source, current, transform, depth_error_m):
+    """Conditioned residual/depth envelope, not the dimensionless TAPIR uncertainty.
+
+    This is a diagnostic correspondence bound; hardware sensor/calibration errors
+    remain separate and unmeasured unless the caller supplies them explicitly.
+    """
+    if len(source) < 5 or source.shape != current.shape:
+        return None, None
+    relative = source - source.mean(0)
+    singular = np.linalg.svd(relative, compute_uv=False)
+    # A planar distributed cloud observes rotation; a line does not.
+    lever = float(singular[1] / np.sqrt(len(source)))
+    if lever <= 2 * depth_error_m:
+        return None, None
+    residual = np.linalg.norm(source @ transform[:3, :3].T + transform[:3, 3] - current, axis=1)
+    # The initial-map depth belongs to local_geometry in the composite budget.
+    # Include only this acquisition's depth and registration residual here.
+    error = float(residual.max() + depth_error_m)
+    return error, float(2 * np.arcsin(min(1.0, error / (2 * lever))))
+
+
 def pixel_center_offset(config, calibration=None):
     """Resolve the declared source sampling convention; never infer it from a fit."""
     configured = config.get("camera_pixel_center_offset_xy")
