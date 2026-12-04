@@ -114,6 +114,38 @@ def test_missing_current_material_depth_cannot_reuse_initial_xyz_or_other_compon
     assert candidate.local_constraint_reason == "invalid_observed_normal_support"
 
 
+def test_component_normal_evidence_keeps_its_capture_clock_and_clears_on_material_loss():
+    from dataclasses import replace
+
+    tracker, candidate, sample, result = scene()
+    tracker.calibration_bound = (1.2e-5, 2.7e-5)
+    tracker.relative_speed_bound = (0.1, 0.15)
+    surface = result["local_surfaces"][0]
+    for index, stamp in enumerate((0.0, 0.1, 0.1)):
+        sample["time_s"], sample["frame"] = stamp, int(stamp * 10)
+        surface.observations = (
+            replace(
+                surface.observations[0], frame=sample["frame"], acquired_s=stamp, available_s=stamp
+            ),
+        )
+        candidate.support = replace(
+            candidate.geometry, acquired_s=stamp, available_s=stamp, supported_s=stamp
+        )
+        tracker.constrain_local(sample, result)
+        tracker.publish_normal_support(stamp, stamp + 0.01)
+        assert candidate.local_constraint is not None
+        assert len(candidate.normal_observations) == min(index + 1, 2)
+        normal, radius, support = candidate.normal_observations[-1]
+        np.testing.assert_allclose(normal, surface.normal)
+        assert radius > 0 and support.supported_s == stamp and support.available_s == stamp + 0.01
+    assert len(tracker.normal_alignment(candidate, 0.12).cones) == 3
+    assert tracker.normal_alignment(candidate, 0.26) is None
+    candidate.material_recovery_unverified = True
+    tracker.constrain_local(sample, result)
+    assert candidate.local_constraint is None
+    assert tracker.normal_alignment(candidate, 0.12) is None
+
+
 def test_reobserved_support_uses_fresh_depth_after_native_material_motion():
     tracker, candidate, sample, _ = scene()
     candidate.pose[:3, 3] += [0.03, 0, 0]

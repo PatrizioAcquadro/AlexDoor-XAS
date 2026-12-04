@@ -286,9 +286,11 @@ discontinuities inside the projected seed extent indicate occlusion unless
 they are within the existing edge-proximity tolerance. The tracker bounds the
 shared plane over two measured directions and still requires a conditioned
 vertical edge, measured native inliers, and a depth-consistent registered seed.
-The contact orientation check intersects
-up to three recent normal cones for that material after propagating each
-from its actual support clock with the configured angular rate. An empty
+Both the connected-component and material-mask paths retain the normal measured
+on the accepted surface at its capture time. The contact orientation check uses
+up to three recent normal cones for that material and propagates each from its
+actual support clock with the configured angular rate. A repeated capture
+replaces its existing measurement. Loss of the tracked material clears the history. An empty
 intersection makes local support unavailable until a new consistent capture.
 The angular evidence applies to the orientation check. The registered pose,
 finite contact footprint, load projection, collision and stop proofs still

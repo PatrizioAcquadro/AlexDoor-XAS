@@ -712,7 +712,7 @@ class PanelTracking:
             previous = getattr(candidate, "local_certificate", None)
             candidate.current_alternative = None
             candidate.local_constraint = candidate.local_certificate = None
-            normal_points = None
+            normal_points = pending_normal = None
             try:
                 if candidate.state != "tracked" or candidate.material_recovery_unverified:
                     raise ValueError("unavailable_native_material_identity")
@@ -776,15 +776,17 @@ class PanelTracking:
                         error = constraint.position_bound_m + rotational_travel(
                             lever, constraint.rotation_bound_rad
                         )
-                        consistent.append((error, constraint))
+                        consistent.append((error, constraint, current.normal))
                     except (ValueError, KeyError) as error:
                         failures.append(str(error))
                 if not consistent:
                     raise ValueError(failures[0])
-                errors = [error for error, _ in consistent]
+                errors = [entry[0] for entry in consistent]
                 if errors.count(min(errors)) != 1:
                     raise ValueError("missing_or_ambiguous_current_surface")
-                candidate.local_constraint = consistent[int(np.argmin(errors))][1]
+                _, constraint, normal = consistent[int(np.argmin(errors))]
+                candidate.local_constraint = constraint
+                pending_normal = (normal, constraint.normal_rotation_bound_rad)
                 self.retain_local_certificate(candidate, previous, captured)
                 candidate.local_constraint_reason = ""
             except (ValueError, KeyError) as error:
@@ -805,6 +807,7 @@ class PanelTracking:
                     result["local_surface_expansion_reason"] = str(error)
                     return self.constrain_local(captured, result)
                 candidate.local_constraint_reason = str(error)
+            self.record_alignment_normal(candidate, pending_normal, float(captured["time_s"]))
             self.diagnostics.setdefault("local_surface_constraint", {})[candidate.candidate_id] = {
                 "available": candidate.local_constraint is not None,
                 "reason": candidate.local_constraint_reason,
@@ -813,6 +816,8 @@ class PanelTracking:
                 if candidate.local_constraint is not None
                 else None,
                 "reobserved_normal_points": 0 if normal_points is None else len(normal_points),
+                "alignment_normal": None if pending_normal is None else pending_normal[0].tolist(),
+                "alignment_fit_bound_rad": None if pending_normal is None else pending_normal[1],
                 "normal_rotation_bound_rad": None
                 if candidate.local_constraint is None
                 else candidate.local_constraint.normal_rotation_bound_rad,
@@ -902,27 +907,7 @@ class PanelTracking:
             except (ValueError, KeyError) as error:
                 candidate.local_constraint = candidate.local_certificate = None
                 candidate.local_constraint_reason = str(error)
-            if pending_normal is None or candidate.local_constraint is None:
-                candidate.normal_observations = ()
-            else:
-                history = candidate.normal_observations
-                clock = candidate.support.supported_s
-                if history and clock < history[-1][2].supported_s:
-                    history = ()
-                elif history and clock == history[-1][2].supported_s:
-                    history = history[:-1]
-                candidate.normal_observations = (
-                    *history[-2:],
-                    (tuple(pending_normal[0]), pending_normal[1], candidate.support),
-                )
-                try:
-                    self.normal_alignment(candidate, candidate.support.available_s)
-                except ValueError as error:
-                    # Block this observation. The next fresh frame must agree
-                    # with the new measurement before support can resume.
-                    candidate.normal_observations = candidate.normal_observations[-1:]
-                    candidate.local_constraint = candidate.local_certificate = None
-                    candidate.local_constraint_reason = str(error)
+            self.record_alignment_normal(candidate, pending_normal, float(captured["time_s"]))
             self.diagnostics.setdefault("local_surface_constraint", {})[candidate.candidate_id] = {
                 "available": candidate.local_constraint is not None,
                 "reason": candidate.local_constraint_reason,
@@ -937,6 +922,34 @@ class PanelTracking:
                 "alignment_fit_bound_rad": None if pending_normal is None else pending_normal[1],
                 **fit,
             }
+
+    def record_alignment_normal(self, candidate, measurement, captured_s):
+        """Keep the current measured normal independently of the retained pose certificate."""
+        support = candidate.support
+        if (
+            measurement is None
+            or candidate.local_constraint is None
+            or support is None
+            or support.acquired_s != captured_s
+            or support.supported_s != captured_s
+        ):
+            candidate.normal_observations = ()
+            return
+        normal, radius = measurement
+        history = candidate.normal_observations
+        if history and captured_s < history[-1][2].supported_s:
+            history = ()
+        elif history and captured_s == history[-1][2].supported_s:
+            history = history[:-1]
+        candidate.normal_observations = (*history[-2:], (tuple(normal), radius, support))
+        try:
+            self.normal_alignment(candidate, support.available_s)
+        except ValueError as error:
+            # The next fresh capture must agree with this measurement.
+            candidate.normal_observations = candidate.normal_observations[-1:]
+            candidate.local_constraint = candidate.local_certificate = None
+            candidate.current_alternative = None
+            candidate.local_constraint_reason = str(error)
 
     def publish_normal_support(self, captured_s, available_s):
         """Use the final provider publication clock, retaining older clocks verbatim."""
