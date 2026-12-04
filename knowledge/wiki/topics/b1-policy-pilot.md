@@ -140,6 +140,8 @@ The loaded-posture variant uses the same three weights and a separate snapshot o
 outputs/evidence/a1-sensor-policy-20261201/feedback-control-dec03/run-d2.sh /tmp/d2-a1-dim-minus10 dim-shift-minus-y10mm
 ```
 
+An optional third argument, `pair-heading`, runs the evaluated RGB-D material-pair heading variant. The default is `posture`. Both use the same three learned weights.
+
 The launcher expects the adjacent original package for its weights, models and common calibration. It uses synchronous simulation. The current per-condition results and measured-delay limits are recorded in [[../experiments/a1-contact-plateau]].
 
 ## Prospective evaluation of a selected temporal A1 policy
