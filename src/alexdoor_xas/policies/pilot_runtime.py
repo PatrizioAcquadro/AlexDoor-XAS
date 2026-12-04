@@ -356,7 +356,7 @@ class PilotMotionEvidence:
                 tuple(map(tuple, cover.basis[:, 1:])),
                 tuple(cover.lower),
                 cover.cell_m,
-                cover.clearance,
+                cover.clearance_grid,
                 tuple(spheres),
                 (temporal_p, temporal_a),
                 self.provider.config["plane_tolerance_m"],
@@ -699,7 +699,10 @@ class PilotMotionEvidence:
                 return None
             count_query(center, domain_radius, (cell.shape, cell.path, "coupled_convex"))
             support = self.workspace.query_convex_background(
-                vertices, radius, current_foreground_margin_m=foreground
+                vertices,
+                radius,
+                current_foreground_margin_m=foreground,
+                cover_id=(cell.shape, cell.path, "sweep"),
             )
             if support.collision_clearance_m is None:
                 if material_box is not None:
@@ -792,6 +795,7 @@ class PilotMotionEvidence:
                     world,
                     float(motion_radius + extra + rotation_error),
                     current_foreground_margin_m=foreground,
+                    cover_id=(cell.shape, cell.path, "box"),
                 )
                 if box_support.collision_clearance_m is not None:
                     support = box_support

@@ -428,6 +428,33 @@ def test_background_convex_cover_preserves_complete_interiors_and_side_planes():
             background.query_convex_background(corners, 0.005, current_foreground_margin_m=guard)
 
 
+def test_convex_witness_bounds_motion_from_original_and_requires_current_guard():
+    from alexdoor_xas.perception.workspace import ObservedBackground
+
+    background = ObservedBackground([space(2.0, 1.0)], (0.001, 0.001))
+    vertices = np.array([[-0.1, 0, 1.8], [0.1, 0, 1.8], [0, 0.1, 1.8]])
+
+    def query(v, radius=0.005, guard=1.0):
+        return background.query_convex_background(
+            v, radius, current_foreground_margin_m=guard, cover_id="forearm"
+        )
+
+    initial = query(vertices)
+    assert initial.collision_clearance_m > 0.003
+    moved = vertices + [0, 0, 0.001]
+    assert 0 < query(moved).collision_clearance_m < initial.collision_clearance_m
+    assert query(moved, guard=0.0005).collision_clearance_m == 0.0005
+    with pytest.raises(ValueError, match="foreground"):
+        query(moved, guard=None)
+    for dz in np.arange(0.005, 0.22, 0.005):
+        last = query(vertices + [0, 0, dz])
+    assert last.unknown_in_envelope
+    outside = vertices.copy()
+    outside[-1, 2] = 2.1
+    assert query(outside).unknown_in_envelope
+    assert query(vertices, radius=0.25).unknown_in_envelope
+
+
 def test_parallel_indexes_publish_only_complete_results_and_join_failed_builds(monkeypatch):
     from threading import Event
 

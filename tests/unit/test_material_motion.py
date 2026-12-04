@@ -29,6 +29,23 @@ def finite_grid(patch, half=0.125, cell=0.015625, radius=0.01):
     )
 
 
+def test_material_grid_validation_cannot_be_invalidated_by_external_mutation():
+    from alexdoor_xas.perception.material_zone import MaterialClearanceGrid
+
+    estimate, *_ = local_inputs()
+    patch = estimate.local.patches[0]
+    support = finite_grid(patch)
+    grid = MaterialClearanceGrid(support.clearance_m)
+    cached = replace(support, clearance_m=grid)
+    margin = support.margin(patch)
+    support.clearance_m[:] = np.nan
+    assert cached.margin(patch) == margin
+    with pytest.raises(ValueError):
+        grid.values.setflags(write=True)
+    with pytest.raises(ValueError, match="invalid_material"):
+        MaterialClearanceGrid(support.clearance_m)
+
+
 @pytest.mark.parametrize("space", [A1_JOINT_DELTA, A2_EE_DELTA])
 def test_complete_volume_replaces_nominal_robot_reserve_only_with_independent_sweep(space):
     estimate, proposal, evidence, limits = local_inputs(space)

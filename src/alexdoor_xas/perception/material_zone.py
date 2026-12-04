@@ -130,6 +130,22 @@ def query_slip(surface, initial_zone, zone_world, tool_world, distal_faces, budg
     )
 
 
+@dataclass(frozen=True, init=False)
+class MaterialClearanceGrid:
+    """A finite, nonnegative static grid shared by per-command contact checks."""
+
+    values: np.ndarray
+
+    def __init__(self, values):
+        grid = np.asarray(values, dtype=float)
+        if grid.ndim != 2 or not grid.size or not np.isfinite(grid).all() or (grid < 0).any():
+            raise ValueError("invalid_material_motion_support")
+        # An immutable buffer prevents the grid changing after validation.
+        object.__setattr__(
+            self, "values", np.frombuffer(grid.tobytes(), grid.dtype).reshape(grid.shape)
+        )
+
+
 class MaterialCover:
     """Conservative union of measured finite planar cells across real views.
 
@@ -138,6 +154,14 @@ class MaterialCover:
     it cannot fill an unobserved hole. Distances spend grid and depth tolerance.
     Pose, calibration, motion and stop errors belong to the action producer.
     """
+
+    @property
+    def clearance(self):
+        return self.clearance_grid.values
+
+    @clearance.setter
+    def clearance(self, values):
+        self.clearance_grid = MaterialClearanceGrid(values)
 
     def __init__(self, surface, config, *, cell_m=0.002, normal_range_m=(0.0, 0.0)):
         import cv2

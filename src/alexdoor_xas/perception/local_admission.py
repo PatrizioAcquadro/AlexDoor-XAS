@@ -136,13 +136,18 @@ class MaterialMotionSupport:
         ) * np.sin(min(angle, np.pi / 2))
 
     def margin(self, patch, *, remaining_fraction=1.0):
-        from alexdoor_xas.perception.material_zone import pose_matrix
+        from alexdoor_xas.perception.material_zone import MaterialClearanceGrid, pose_matrix
 
         checked_pose(self.reference_pose)
         checked_pose(patch.world_pose)
         basis = np.asarray(self.tangent_basis, float)
         lower = np.asarray(self.lower_m, float)
-        grid = np.asarray(self.clearance_m, float)
+        if isinstance(self.clearance_m, MaterialClearanceGrid):
+            grid = self.clearance_m.values
+        else:
+            grid = np.asarray(self.clearance_m, float)
+            if not np.isfinite(grid).all() or np.any(grid < 0):
+                raise ValueError("invalid_material_motion_support")
         spheres = np.asarray(self.spheres, float)
         motion = np.asarray(self.interval_motion_m_rad, float)
         if (
@@ -159,14 +164,12 @@ class MaterialMotionSupport:
                 np.r_[
                     basis.ravel(),
                     lower,
-                    grid.ravel(),
                     spheres.ravel(),
                     motion,
                     self.cell_m,
                     remaining_fraction,
                 ]
             ).all()
-            or np.any(grid < 0)
             or np.any(spheres[:, 3] < 0)
             or np.any(motion < 0)
             or self.cell_m <= 0

@@ -326,6 +326,7 @@ class ObservedBackground(CommonWorkspace):
 
     def __init__(self, spaces, calibration_bound):
         super().__init__(spaces, calibration_bound)
+        self._convex_covers = OrderedDict()
         self.views_by_condition = []
         for space in self.spaces:
             views = (space._historical_view(key) for key in reversed(space.views))
@@ -565,7 +566,9 @@ class ObservedBackground(CommonWorkspace):
                 margins.append(margin)
         return StaticWorkspaceSupport(min(guard, min(margins)), False, False, self.source_clocks)
 
-    def query_convex_background(self, vertices, radius, *, current_foreground_margin_m):
+    def query_convex_background(
+        self, vertices, radius, *, current_foreground_margin_m, cover_id=None
+    ):
         """Cover the ENTIRE convex hull plus a radial uncertainty/response bound.
 
         Every pyramid plane is tested at every vertex, covering the full interior.
@@ -585,6 +588,20 @@ class ObservedBackground(CommonWorkspace):
             or radius < 0
         ):
             return StaticWorkspaceSupport(None, True, False, self.source_clocks)
+        previous = self._convex_covers.get(cover_id)
+        if previous is not None:
+            original, old_radius, old_margin = previous
+            if original.shape == vertices.shape:
+                # Paired vertex travel bounds displacement of every convex combination.
+                # The calibration lever also grows with displacement and radius.
+                travel = np.linalg.norm(vertices - original, axis=1).max()
+                growth = max(0.0, float(travel + radius - old_radius))
+                margin = old_margin - growth - rotational_travel(growth, self.calibration_bound[1])
+                if margin > 0:
+                    self._convex_covers.move_to_end(cover_id)
+                    return StaticWorkspaceSupport(
+                        min(guard, margin), False, False, self.source_clocks
+                    )
         if not hasattr(self, "_background_pyramids"):
             self._background_pyramids = {}
         margins = []
@@ -654,4 +671,9 @@ class ObservedBackground(CommonWorkspace):
             bank.append(witness)
             del bank[:-64]
             margins.append(best)
+        if cover_id is not None:
+            self._convex_covers[cover_id] = (vertices.copy(), radius, min(margins))
+            self._convex_covers.move_to_end(cover_id)
+            if len(self._convex_covers) > 128:
+                self._convex_covers.popitem(last=False)
         return StaticWorkspaceSupport(min(guard, min(margins)), False, False, self.source_clocks)
