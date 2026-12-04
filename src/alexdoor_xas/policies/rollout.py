@@ -318,6 +318,8 @@ class B1Runner:
         self.pending.clear()
         self.push_switch_time_s = None
         self.posture_updates = 0
+        if self.joint_approach is not None:
+            self.joint_approach.reset()
         if self.joint_push is not None:
             self.joint_push.reset()
         self.adapter.reset()
