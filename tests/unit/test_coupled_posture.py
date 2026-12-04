@@ -6,7 +6,36 @@ import torch
 from alexdoor_xas.kinematics.posture import (
     coupled_margin_preference,
     joint_command_position_response,
+    pace_position_tracking,
 )
+
+
+def test_loaded_tracking_paces_growing_deflection_and_preserves_coasting():
+    class LinearChain:
+        def forward(self, joints, *, with_jacobian):
+            poses = torch.eye(4).repeat(len(joints), 1, 1)
+            poses[:, :3, 3] = joints[:, :3]
+            return poses, None
+
+    chain = LinearChain()
+    q = torch.zeros(7)
+    previous = q.clone()
+    previous[0] = 0.012
+    request = previous.clone()
+    request[0] += 0.001
+    limits = torch.tensor([[-1.0, 1.0]]).repeat(7, 1)
+    rates = torch.ones(7)
+    parameters = (previous, request, limits, rates, 1 / 60, 0.013, 6)
+    # The panel and loaded wrist advance together, preserving 12 mm of deflection.
+    assert pace_position_tracking(chain, q, request - previous, *parameters) is request
+    paced = pace_position_tracking(chain, q, q, *parameters)
+    assert previous[0] < paced[0] <= previous[0] + (0.013 - previous[0]) / 6
+    # If the measured wrist falls behind the previous target, recover inside the bound.
+    receding = q.clone()
+    receding[0] = -0.002
+    recovered = pace_position_tracking(chain, q, receding, *parameters)
+    assert (recovered - receding).norm() <= 0.013
+    assert (recovered - previous).abs().max() <= 1 / 60
 
 
 def test_constrained_response_matches_one_step_momentum_with_passive_follower():

@@ -39,6 +39,8 @@ from alexdoor_xas.perception.workspace import (
 from alexdoor_xas.policies.rollout import Command
 from alexdoor_xas.recording.b1_runtime import array
 
+ROBOT_POSITION_RESPONSE_BOUND_M = 0.013
+
 # Match the unchanged Purdue importer and authored USD rigid-body filters.
 BODY_FILTERS = (
     ("HEAD_LINK", "TORSO_LINK"),
@@ -60,6 +62,7 @@ class PilotMotionEvidence:
     def __init__(self, io, provider, space, recipe, config, output, *, load_calibration):
         self.io, self.provider, self.space = io, provider, space
         self.config = config
+        self.tracking_updates = 0
         self.load_calibration = load_calibration
         self.model = RobotGeometry(io.env.robot_urdf_path, ARM_JOINTS)
         self.self_clearance = RobotSelfClearance(self.model, BODY_FILTERS)
@@ -145,6 +148,40 @@ class PilotMotionEvidence:
 
     def close(self):
         self.log.close()
+
+    def pace_tracking_target(self, observation, row, replan_ticks):
+        """Limit loaded setpoint lead using the next encoder-predicted wrist position."""
+        from alexdoor_xas.kinematics.posture import pace_position_tracking
+        from alexdoor_xas.policies.observations import observation_columns
+
+        io = self.io
+        evidence = io.safety.checks.contact_monitor.result
+        if (
+            evidence is None
+            or evidence.status != "contact"
+            or abs(evidence.time_s - observation.time_s) > 1e-8
+        ):
+            return row
+        columns = observation_columns(observation.features, io.binding)
+        q, dq = (columns[key][:7] for key in ("joint_position", "joint_velocity"))
+        chain = io.tool_fk.chain
+        proposal = chain.array(row)
+        paced = pace_position_tracking(
+            chain,
+            chain.array(q),
+            chain.array(q + io.dt * dq),
+            chain.array(io.delivered_arm_target()),
+            proposal,
+            io.env.limits.reshape(7, 2),
+            io.env.velocities.reshape(7),
+            io.dt,
+            ROBOT_POSITION_RESPONSE_BOUND_M,
+            replan_ticks,
+        )
+        if paced is proposal:
+            return row
+        self.tracking_updates += 1
+        return paced.cpu().numpy()
 
     def supported_push_target(self, observation, row, replan_ticks, *, align=None):
         """Steer the arm within calibrated loaded postures using its redundant joint."""
@@ -1069,7 +1106,14 @@ class PilotMotionEvidence:
         loaded = bool(separation <= 0)
         support = FieldSupport(now, now, now, observation.generation, *self.config["camera_bound"])
         limits = ActionLimits(
-            io.dt, 0.02, 1.2, 3.0, 0.013, 0.04, self.config["relative_speed_bound_m_s"], 0.02
+            io.dt,
+            0.02,
+            1.2,
+            3.0,
+            ROBOT_POSITION_RESPONSE_BOUND_M,
+            0.04,
+            self.config["relative_speed_bound_m_s"],
+            0.02,
         )
         fingers = (None, None)
         if loaded:

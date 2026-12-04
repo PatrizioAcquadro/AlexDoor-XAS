@@ -298,6 +298,7 @@ class B1Runner:
         self.push_switch_time_s = None
         self.late_push_switch = (None, None)
         self.push_posture = None
+        self.push_tracking = None
         self.panel_alignment = None
         self.posture_updates = 0
         self.joint_approach = None
@@ -498,6 +499,10 @@ class B1Runner:
                     )
                     self.posture_updates += int(np.max(np.abs(adjusted - row)) > 1e-8)
                     row = adjusted
+                    if self.push_tracking is not None:
+                        row = self.push_tracking(
+                            observation, row, self.policy.policy.n_action_steps
+                        )
                 if self.pilot_inference_only:
                     self.adapter.interpret(row, estimate=observation.estimate)
                     return self.stop("unqualified_pilot_inference_only", steps)

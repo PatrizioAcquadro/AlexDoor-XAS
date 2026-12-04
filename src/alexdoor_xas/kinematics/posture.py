@@ -5,6 +5,42 @@ import math
 import torch
 
 
+@torch.inference_mode()
+def pace_position_tracking(
+    chain, q, predicted_q, previous, delta, limits, rates, dt, bound, replan_ticks
+):
+    """Back off the joint setpoint until its FK is within reach of the next measured pose."""
+    from alexdoor_xas.kinematics.pose_control import bounded_joint_step
+
+    def reachable(request):
+        target, _ = bounded_joint_step(request[None], q[None], limits, rates, dt, previous[None])
+        return target[0]
+
+    target = reachable(delta)
+    # Keep as much of the learned increment as possible. If the last target is
+    # already too far away, move it back toward the encoder forecast at servo rates.
+    fraction = torch.linspace(0, 1, 9, device=q.device, dtype=q.dtype)[:, None]
+    forward = torch.lerp(target, previous, fraction)
+    recovery = torch.lerp(previous, reachable(predicted_q - q), fraction[1:])
+    candidates = torch.cat((forward, recovery))
+    poses, _ = chain.forward(
+        torch.cat((q[None], predicted_q[None], candidates)), with_jacobian=False
+    )
+    current_position, forecast_position = poses[:2, :3, 3]
+    candidate_positions = poses[2:, :3, 3]
+    # Spend the remaining tracking range over the learned command horizon.
+    # Constant elastic deflection can follow the moving panel at full speed.
+    current_error = (current_position - candidate_positions[len(forward) - 1]).norm()
+    allowance = (current_error + (bound - current_error) / replan_ticks).clamp(max=bound)
+    errors = (candidate_positions - forecast_position).norm(dim=1)
+    if not torch.isfinite(errors).all() or not torch.isfinite(allowance):
+        raise ValueError("Non-finite loaded tracking forecast")
+    inside = torch.where(errors <= allowance)[0]
+    chosen = int(inside[0] if len(inside) else errors.argmin())
+    # Preserve the original request exactly when the actuator already bounds it.
+    return delta if chosen == 0 else candidates[chosen] - q
+
+
 def joint_command_position_response(
     mass, basis, passive_damping, stiffness, damping, arm_ids, physics_dt, substeps
 ):

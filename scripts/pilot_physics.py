@@ -1778,6 +1778,10 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         )
     if args.calibrated_push_posture:
         runner.push_posture = motion.supported_push_target
+    if a1_recipe.get("pace_loaded_tracking"):
+        if not args.calibrated_push_posture:
+            raise ValueError("Loaded tracking pacing requires calibrated push posture")
+        runner.push_tracking = motion.pace_tracking_target
     if a1_recipe.get("align_paced_wrist"):
         from functools import partial
 
@@ -1945,6 +1949,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.align_learned_tool
                 else 0,
                 push_posture_updates=runner.posture_updates,
+                tracking_pace_updates=motion.tracking_updates,
                 joint_push_checkpoint=str(args.joint_push_checkpoint)
                 if args.joint_push_checkpoint
                 else None,
