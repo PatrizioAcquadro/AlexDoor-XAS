@@ -323,6 +323,24 @@ All four runs passed the independent stop checks and had no reported physical vi
 
 **Teacher handoff.** In the dim 22-second intervention, the first teacher setpoint moved 4.11 mm and rotated 0.75° in one tick. The preceding learner setpoint moved 0.20 mm and rotated 0.03°. The teacher had initialized its tangential and wrist targets when contact began, 22 seconds before it took control. It now uses the current sensor patch and acknowledged wrist target at the actual handoff. The original six teacher commands supplied no admissible labels. Matched 22-second dim and 12-second 85% collections use the existing review and training pipeline. Run identities and verified scores are in `feedback-control-dec03/d1-paced-wrist-and-d2-release.json`. [[topics/b1-policy-pilot]]
 
+### D1 wrist control and reanchored teacher corrections
+
+Five ordinary-start sensor-only A1 trials reached contact. None sustained the 40.05° opening required for the loaded hold or began withdrawal. All five passed the 2 s and 4 s stop checks. The two assisted trials also passed both checks. Steel recorded no physical violations in these seven episodes.
+
+| Ordinary trial | Sustained opening | What ended the push |
+|---|---:|---|
+| Dim, final paced wrist target | 34.41° | The observed lower force bound fell to 0.018 N against the 0.020 N contact threshold. Steel recorded two consecutive invalid-contact samples earlier in the final half-second. |
+| 85% light, final paced wrist target | 37.95° | The final physical and observed loads fell to zero. The previous 547-command push with wrist control sustained 35.74°. |
+| Bright, camera patch history | 21.21° | Contact force fell away. The preceding patch reobservation trial sustained 3.82°. |
+| 85% light, loaded fingertip compensation with wrist feedback | 22.91° | Contact force fell away. The preceding fingertip variant sustained 28.63°. |
+| 95% light, four-source approach and learned push | 38.64° | Contact persisted through the stop at 39.33°. The measured wrist error was 3.91° and camera-normal uncertainty was 1.11°, together exceeding the 5° orientation allowance. |
+
+In the 85% paced-wrist run the last 0.10 s averaged zero native normal force. The 95% run averaged 0.27 N over the same interval with no loss of physical contact during the push. These two cases call for different interventions. The first needs to maintain pressure as the panel moves. The second reached its wrist-confidence limit under steady pressure. The independent evaluator supplied the physical measurements after execution.
+
+The dim teacher took control 22 s after observed contact and sustained 39.73°. The door ended at 41.03°, after the push lost contact and before a hold or withdrawal. Of 161 teacher commands, 127 qualified for supported-push training. In 85% light the 12 s takeover sustained 32.33° with continuous physical contact. The right shoulder crossed the load estimator's calibrated position range by 0.000033 rad. That refusal records the limit of calibration coverage. Of 529 teacher commands, 499 qualified for supported-push training. Neither run supplied a full-cycle demonstration or approach labels.
+
+Each correction was added separately to the same training set and trained for 512 updates on a Gautschi H100. The observed panel turns at handoff were approximately 35.3° and 17.1°. These provide sensor-based switch points for testing each learned push from an ordinary start. Scores, force traces, supervision counts and training records are in `feedback-control-dec03/d1-reanchored-takeovers-and-wrist-scores.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
