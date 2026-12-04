@@ -34,11 +34,12 @@ def aligned_joint_target(
 
 
 class PanelAlignment:
-    def __init__(self, io, setup, *, contact_only=False):
+    def __init__(self, io, setup, *, contact_only=False, opening=None):
         from alexdoor_xas.recording.b1_runtime import array
 
         self.io = io
         self.contact_only = contact_only
+        self.opening = opening
         self.root = np.asarray(io.calibration["root_world"])[:3, :3]
         self.step = io.dt * setup.angular_speed
         self.rate = io.dt * array(io.env.velocities).reshape(7)
@@ -51,6 +52,8 @@ class PanelAlignment:
         if evidence is None or abs(evidence.time_s - observation.time_s) > 1e-8:
             return row
         if self.contact_only and evidence.status != "contact":
+            return row
+        if self.opening is not None and not self.opening.hold:
             return row
         intervals = evidence.finger_separation_intervals_m
         if evidence.status != "contact" and (

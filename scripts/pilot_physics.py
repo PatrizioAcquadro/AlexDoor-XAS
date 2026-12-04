@@ -169,8 +169,8 @@ def run_pilot(argv, runtime):
         "--align-learned-tool",
         nargs="?",
         const="approach",
-        choices=("approach", "contact"),
-        help="Align during approach and push, or only while sensors confirm panel contact",
+        choices=("approach", "contact", "hold"),
+        help="Start alignment during approach, confirmed contact, or the observed opening hold",
     )
     parser.add_argument(
         "--late-push-turn-deg",
@@ -323,6 +323,8 @@ def run_pilot(argv, runtime):
         or args.mode != "rollout"
     ):
         parser.error("Joint posture and tool alignment feedback require a learned push rollout")
+    if args.align_learned_tool == "hold" and args.release_checkpoint is None:
+        parser.error("Hold-phase wrist alignment requires the observed hold and learned withdrawal")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
         or not (args.push_checkpoint or args.joint_push_checkpoint)
@@ -1740,7 +1742,10 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         from alexdoor_xas.policies.panel_alignment import PanelAlignment
 
         runner.panel_alignment = PanelAlignment(
-            io, setup, contact_only=args.align_learned_tool == "contact"
+            io,
+            setup,
+            contact_only=args.align_learned_tool in ("contact", "hold"),
+            opening=runner.observed_opening if args.align_learned_tool == "hold" else None,
         )
     if args.release_checkpoint is not None:
         from alexdoor_xas.policies.joint_release import JointRelease
