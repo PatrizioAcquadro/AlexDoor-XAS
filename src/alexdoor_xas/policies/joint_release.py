@@ -49,6 +49,7 @@ class WithdrawalFeedback:
     normal: np.ndarray
     rotation_bound: float
     joint_rates: np.ndarray
+    velocity_forecast: np.ndarray | None = None
 
     def step_duration(self, dt, speed, jacobian, target_pose, measured_pose):
         """Advance on the learned path when a measured finger has outrun its rest target."""
@@ -72,9 +73,15 @@ class WithdrawalFeedback:
             duration += max(0.0, float(np.max(inward / outward_rate)))
         moving = speed != 0
         if moving.any():
-            duration = min(
-                duration, float(np.min(dt * self.joint_rates[moving] / abs(speed[moving])))
-            )
+            rates = self.joint_rates
+            if self.velocity_forecast is not None:
+                if not np.isfinite(self.velocity_forecast).all():
+                    raise ValueError("Missing encoder velocity during withdrawal")
+                # A ramping rest target can drive the actual elbow faster than the setter.
+                # Reduce the command by the predicted overspeed along the learned direction.
+                directed = self.velocity_forecast * np.sign(speed)
+                rates = np.maximum(0, rates - np.maximum(0, directed - rates))
+            duration = min(duration, float(np.min(dt * rates[moving] / abs(speed[moving]))))
         return duration
 
 
@@ -123,6 +130,7 @@ class JointRelease:
     def reset(self):
         self.anchor = self.park = self.started_s = self.parked_s = None
         self.live_frame = self.transport = self.previous_ack = None
+        self.previous_velocity = None
         self.reference_travel = np.zeros(7)
 
     def next_target(self, acknowledged, dt, chain=None, feedback=None):
@@ -184,13 +192,16 @@ class JointRelease:
         acknowledged = io.delivered_arm_target()
         if self.anchor is None and evidence.status != "contact":
             return None
-        measured = observation_columns(observation.features, binding)["joint_position"][:7]
+        columns = observation_columns(observation.features, binding)
+        measured = columns["joint_position"][:7]
         track = (
             self.track_measured_fingers
             and self.park is None
             and evidence.status in ("contact", "unloading")
         )
         feedback = None
+        if not track:
+            self.previous_velocity = None
         if self.reference is not None and (self.anchor is None or track):
             patch = validate_local_contact(
                 observation.estimate.local, now, generation=observation.generation
@@ -202,12 +213,20 @@ class JointRelease:
             if track:
                 from alexdoor_xas.recording.b1_runtime import array
 
+                velocity = columns["joint_velocity"][:7]
+                forecast = (
+                    velocity
+                    if self.previous_velocity is None
+                    else (velocity + (velocity - self.previous_velocity))
+                )
+                self.previous_velocity = velocity.copy()
                 feedback = WithdrawalFeedback(
                     measured,
                     np.concatenate(io.safety.checks.contact_monitor.faces),
                     base_rotation.T @ panel_normal,
                     patch.pose_support.rotation_bound_rad,
                     array(io.env.velocities).reshape(7),
+                    forecast,
                 )
         if self.anchor is None:
             self.anchor = acknowledged.copy()

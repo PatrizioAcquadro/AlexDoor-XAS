@@ -35,6 +35,10 @@ def test_withdrawal_paces_both_fingers_within_joint_rates():
     )
     measured[0, 3] = -0.02
     assert feedback.step_duration(0.02, speed, jac, target, measured) == pytest.approx(0.09)
+    feedback.velocity_forecast = np.array([-0.52, 0, 0, 0, 0, 0, 0])
+    assert feedback.step_duration(0.02, speed, jac, target, measured) == pytest.approx(0.076)
+    feedback.velocity_forecast *= -1
+    assert feedback.step_duration(0.02, speed, jac, target, measured) == pytest.approx(0.09)
     # An inward learned velocity supplies no supported acceleration.
     assert feedback.step_duration(0.02, -speed, jac, target, measured) == 0.02
 

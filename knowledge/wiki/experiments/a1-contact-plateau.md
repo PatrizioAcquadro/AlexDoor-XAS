@@ -416,6 +416,24 @@ The loaded joint reference extended the dim elab1 intervention from seven to 245
 
 In the two probes that reached withdrawal, the reference target moved outward while the measured fingers had already moved farther out. The dim probe's six proposed targets still lay 1.84–2.71 mm inward of the leading measured finger after accounting for the observed normal uncertainty. In 85% light the proposed target moved clear of both measured fingers on the fourth command, then its margin fell from 0.45 to 0.05 mm before the final refusal. Independently replaying the learned action and nonlinear robot FK reproduced the admitted commands' margins within 0.001 mm. On the final 85% sensor sample, encoder-based path pacing moved the proposed margin from −0.14 to +0.28 mm. On the dim samples the corrected proposals reached the 0.45 rad/s command-rate limit and remained inward of the measured hand. Both comparisons use the recorded previous commands and observations at each tick. How consecutive corrected targets affect contact, clearance and retention requires new Steel rollouts. See `feedback-control-dec03/d1-withdrawal-encoder-replay.json` and [[topics/b1-policy-pilot]].
 
+### D1 hand clearance after early withdrawal
+
+| Steel trial | Sustained opening under contact | Final opening | Final hand clearance | Outcome |
+|---|---:|---:|---:|---|
+| Dim, ordinary 149-command correction | 22.64° | 23.51° | 0.25 mm | Stopped before the 32° switch. The new push network issued zero commands. |
+| Bright, ordinary 708-command correction | 8.13° | 8.99° | 0.36 mm | Switched at 5.16° of observed turn. Wrist alignment stopped the push 2.35 s later. |
+| 85% light, teacher at 34° | 38.09° | 39.05° | 0.07 mm | 141 of 175 teacher commands qualified for push training. |
+| 95% light, teacher at 28° | 33.83° | 34.95° | 0.21 mm | 195 of 227 teacher commands qualified for push training. |
+| Dim, elab1 withdrawal at 39° | 38.33° | 39.13° | 3.62 mm | Peak elbow speed reached 0.517 rad/s and execution stopped. |
+| 85% light, withdrawal at 24° | 23.12° | 26.81° | 54.73 mm | The hand stayed at least 10 mm clear with zero fingertip force for the final 3.75 s. It remained at least 51.57 mm clear throughout 2.00 s parked. |
+| Dim, Blackwell withdrawal at 10° | 9.28° | 12.19° | 53.83 mm | The hand stayed clear and force-free for 2.13 s. Tracking stopped 0.05 s after the learned endpoint. |
+
+The two early withdrawals used the ordinary learned approach and push and an explicitly early diagnostic release trigger. The door stayed at or above its trigger angle during both withdrawals. Neither trial measured autonomous completion at the ordinary 40.05° opening target. All seven passed both independent stops. The near-goal dim withdrawal was the only trial with a scored physical violation. See `feedback-control-dec03/d1-encoder-withdrawal-component.json`.
+
+The 240 Hz encoder record shows that the dim elbow reversed direction at withdrawal onset. Five successive 60 Hz commands requested approximately −0.45 rad/s. Between controller samples the elbow reached −0.517 rad/s. A one-step forecast from consecutive encoder velocities can reduce the command along the learned path when it predicts overspeed. On the recorded failed trace it would reduce the third, fourth and fifth requests to 0.387, 0.375 and 0.404 rad/s in magnitude. The recorded 123- and 145-command partial-angle releases would retain their rates. These are replayed command changes. A new near-goal trial must verify actual elbow speed and clearance. See `feedback-control-dec03/d1-withdrawal-speed-replay.json`. [[topics/b1-policy-pilot]]
+
+Both teacher collections reached the last commands with about 3 mm between the delivered target and measured tool along the observed normal, close to the teacher's 3 mm compression setting. The door was still rotating at 1.57°/s and 1.93°/s at the respective stops. Neither produced a hold or withdrawal label. A prospective teacher starts pacing at 24° using the setup's nominal opening rate of 1°/s. The two supported push corrections each completed 512 updates on a Gautschi H100. The 85% ordinary evaluation preserves the earlier learned switch at 17° before applying the new correction at 34°. [[topics/b1-policy-pilot]]
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
