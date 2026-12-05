@@ -434,6 +434,21 @@ The 240 Hz encoder record shows that the dim elbow reversed direction at withdra
 
 Both teacher collections reached the last commands with about 3 mm between the delivered target and measured tool along the observed normal, close to the teacher's 3 mm compression setting. The door was still rotating at 1.57°/s and 1.93°/s at the respective stops. Neither produced a hold or withdrawal label. A prospective teacher starts pacing at 24° using the setup's nominal opening rate of 1°/s. The two supported push corrections each completed 512 updates on a Gautschi H100. The 85% ordinary evaluation preserves the earlier learned switch at 17° before applying the new correction at 34°. [[topics/b1-policy-pilot]]
 
+### D1 near-goal clearance and observed coasting
+
+| D1 Steel trial | Sustained under contact | Final opening | Final hand gap | Outcome |
+|---|---:|---:|---:|---|
+| 95% light, ordinary 195-command correction | 26.35° | 27.20° | 0.30 mm | Loaded-position forecast stopped the run before its 28° switch. |
+| Dim, ordinary 149-command correction repeat | 10.53° | 11.41° | 0.22 mm | Lost observed material identity before the 32° switch. |
+| 85% light, ordinary 141-command correction | 37.06° | 38.06° | 0.25 mm | Switched at 17.10° and 34.04° of observed turn. Terminal wrist position error reached 13.0018 mm against the 13 mm response bound. |
+| Dim, withdrawal at 39° | 0.00° | 0.00° | 0.18 mm | The contact search spent 3.02 s and traveled 23.39 mm. Withdrawal never started. |
+| 85% light, withdrawal at 38° | 37.24° | 40.29° | 52.04 mm | Door kept opening. Hand was continuously force-free and at least 10 mm clear for 3.62 s, with at least 48.79 mm clearance throughout two seconds parked. |
+| 85% light, paced teacher at 24° | 26.73° | 27.77° | 0.53 mm | Lost observed load. 89 of 120 teacher commands qualified for push training. |
+
+All six passed both independent stops without scored physical violations. In the 38° probe the camera measured 40.28° at the end and a lower clearance bound of 22.85 mm on the less-clear finger. The peak measured joint speed during withdrawal was 0.493 rad/s. The door exceeded its 40.05° benchmark opening with the unloaded hand clear for the final 1.13 s. The probe used an early diagnostic trigger and did not establish the ordinary loaded hold. The slower teacher's 89 supported push commands trained a separate 512-update ACT correction on Gautschi. Its ordinary evaluation retains the previously learned push until the 24° handoff. The 141-command push is being evaluated with the existing encoder tracking feedback enabled.
+
+A prospective ordinary controller aims for the existing 42° sensor goal while allowing the swinging door to coast during withdrawal. Camera angles from two earlier D1 withdrawal probes supplied a local decay estimate. For an approximately exponentially decaying opening rate, successive one-second travel increments have a common ratio. Extrapolating from the first two increments and dividing by the pre-withdrawal opening rate gave 1.51 s at 24° and 1.58 s at 10°. The controller takes the smaller value. Applied to the separate 38° trace, it predicted a settled 40.40°. The camera observed 40.28° after 3.83 s and the door was still moving. On a previous near-goal dim push it would have requested withdrawal at 39.90° with a forecast of 42.01°. Actual retained opening and stabilization require fresh trials. See `feedback-control-dec03/d1-sensor-coast-calibration.json` and [[topics/b1-policy-pilot]].
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

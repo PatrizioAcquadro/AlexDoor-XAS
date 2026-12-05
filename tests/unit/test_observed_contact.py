@@ -1141,6 +1141,51 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
     assert not progress.held and not progress.withdrawing
 
 
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_coasting_release_forecasts_only_the_handoff_and_measures_completion(direction):
+    from types import SimpleNamespace
+
+    from scipy.spatial.transform import Rotation
+
+    from alexdoor_xas.action.frames import ObjectFrame
+    from alexdoor_xas.perception.contact import ContactEvidence
+    from alexdoor_xas.perception.contracts import LocalContactSelection, LocalMaterialState
+    from alexdoor_xas.policies.observed_a1 import ObservedOpening
+    from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
+    from perception_helpers import supported_patch
+
+    setup = ProbeSetup(angular_speed=np.deg2rad(1))
+    progress = ObservedOpening(setup, 1 / 60, opening_goal_deg=42, coast_time_s=1.5)
+    select = LocalContactSelection("chosen", "p", 0, "policy")
+
+    def update(tick, degrees, *, status="contact", gap=0, started=False):
+        now = tick / 60
+        rot = Rotation.from_euler("z", direction * degrees, degrees=True).as_matrix()
+        patch = replace(supported_patch("p", now), world_pose=ObjectFrame(np.zeros(3), rot))
+        local = LocalMaterialState(0, "p", (patch,), select)
+        obs = SimpleNamespace(time_s=now, estimate=SimpleNamespace(local=local), generation=0)
+        tool = ObjectFrame(-0.05 * rot[:, 0] if started else np.zeros(3), rot)
+        evidence = ContactEvidence(status, "", now, ((gap, gap), (gap, gap)))
+        return progress.update(obs, evidence, tool, np.zeros(7), started)
+
+    assert not update(0, 0, status="separated")
+    for i in range(1, 31):
+        assert not update(i, 39.0 + 2 * i / 60)
+        assert not progress.coast_ready
+    assert not update(31, 39.0 + 2 * 31 / 60)
+    assert progress.coast_ready and not progress.held
+    for i in range(32, 161):
+        assert not update(i, 40.5, status="separated", gap=0.03, started=True)
+    for i in range(161, 221):
+        assert not update(i, 42, status="separated", gap=0.03, started=True)
+    assert not update(221, 42, status="separated", gap=0.005, started=True)
+    for i in range(222, 342):
+        assert not update(i, 42, status="separated", gap=0.03, started=True)
+    assert update(342, 42, status="separated", gap=0.03, started=True)
+    progress.reset()
+    assert progress.forecast_deg is None and not progress.coast_ready
+
+
 def test_servo_pressure_uses_only_latest_covered_interval():
     m = monitor()
     m.force_samples.extend([(0.0, 0.05, 2), (0.05, 0.075, 1), (0.075, 0.1, 0)])

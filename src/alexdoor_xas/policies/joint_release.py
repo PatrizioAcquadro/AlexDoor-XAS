@@ -178,7 +178,7 @@ class JointRelease:
         now = observation.time_s
         if self.anchor is None:
             ready = (
-                opening.held
+                (opening.held or getattr(opening, "coast_ready", False))
                 if self.diagnostic_turn_deg is None
                 else (opening.turn_deg is not None and opening.turn_deg >= self.diagnostic_turn_deg)
             )

@@ -543,11 +543,15 @@ class B1Runner:
                     dq = observation_columns(observation.features, self.policy.binding)[
                         "joint_velocity"
                     ]
+                    release = self.joint_release
                     if self.observed_opening.update(
-                        observation, contact, self.io.tool_pose(), dq[:7]
+                        observation,
+                        contact,
+                        self.io.tool_pose(),
+                        dq[:7],
+                        release is not None and release.started_s is not None,
                     ):
                         return self.stop("observed_task_complete", steps)
-                    release = self.joint_release
                     if (
                         getattr(release, "diagnostic_turn_deg", None) is not None
                         and release.parked_s is not None

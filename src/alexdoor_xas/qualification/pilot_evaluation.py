@@ -36,6 +36,68 @@ def autonomous_opening_result(report):
     )
 
 
+def coasting_finish_result(report, rows, setup, dt):
+    """Score a retained terminal opening independently of the loaded-hold benchmark."""
+    score = report["physical_evaluation"]
+    if not report["full_task_eligible"] or score["reference_commands"]:
+        raise ValueError("Coasting finish requires ordinary learned execution")
+    goal = report["observed_opening_goal_deg"]
+    threshold = np.deg2rad(goal - setup.tie_deg)
+    switch = report["release_switch_time_s"]
+    anchor = None
+    since = last = None
+    cleared = recontact = False
+    tail = deque(maxlen=round(setup.stabilization_window_s / dt))
+    for row in rows:
+        t = row["time_s"]
+        if switch is None or t < switch - 1e-8:
+            continue
+        if last is not None and abs(t - last - dt) > 1e-8:
+            raise ValueError("Independent coasting evaluation clock gap")
+        last = t
+        position = np.asarray(row["tool_position"])
+        if abs(t - switch) <= 1e-8 and row["valid_contact"] and row["learned_command"]:
+            anchor = (position, np.asarray(row["panel_normal"]))
+        gap = row["surface_separation_m"]
+        free = gap is not None and gap >= 0.01 and not any(row["native_force_n"])
+        recontact |= cleared and row["loaded"]
+        cleared |= free
+        if not (
+            free
+            and anchor is not None
+            and (anchor[0] - position) @ anchor[1] >= 0.01
+            and row["learned_command"]
+            and row["opening_angle_rad"] >= threshold
+        ):
+            since = None
+            tail.clear()
+            continue
+        since = t if since is None else since
+        tail.append(row)
+    duration = 0.0 if since is None else last - since
+    window = setup.stabilization_window_s
+    physical = bool(
+        duration >= setup.stabilization_min_s - 1e-8
+        and len(tail) == tail.maxlen
+        and abs(last - report["stop_sim_time_s"]) <= 1e-8
+        and not recontact
+        and not score["physical_violations"]
+        and max(r["actual_joint_speed_peak_rad_s"] for r in tail)
+        <= setup.max_joint_speed * dt / window
+        and max(abs(r["door_speed_rad_s"]) for r in tail) <= np.deg2rad(setup.tie_deg) / window
+        and np.linalg.norm(np.ptp([r["tool_position"] for r in tail], axis=0))
+        <= setup.material_drift_guard_m
+    )
+    sensed = report["runner"]["reason"] == "observed_task_complete"
+    return dict(
+        goal_deg=goal,
+        retained_clear_s=duration,
+        physical=physical,
+        sensor_complete=sensed,
+        passed=physical and sensed and a1_stop_windows_passed(report),
+    )
+
+
 class PilotEvaluation:
     """Frozen physical criteria, controlled sustain, complete hold and commanded release.
 

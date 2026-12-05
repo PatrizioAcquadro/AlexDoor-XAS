@@ -3,7 +3,11 @@
 import numpy as np
 import pytest
 
-from alexdoor_xas.qualification.pilot_evaluation import PilotEvaluation, autonomous_opening_result
+from alexdoor_xas.qualification.pilot_evaluation import (
+    PilotEvaluation,
+    autonomous_opening_result,
+    coasting_finish_result,
+)
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
 
@@ -53,6 +57,44 @@ def row(t, **changed):
         )
         | changed
     )
+
+
+def test_coasting_finish_requires_retained_clearance_after_a_loaded_learned_switch():
+    setup = ProbeSetup()
+    report = dict(
+        full_task_eligible=True,
+        physical_evaluation=dict(reference_commands=0, physical_violations=[]),
+        observed_opening_goal_deg=42,
+        release_switch_time_s=0.0,
+        stop_sim_time_s=121 / 60,
+        post_stop=dict(passed=True, duration_s=2),
+        post_stop_diagnostic=dict(passed=True, duration_s=4),
+        runner=dict(reason="observed_task_complete"),
+    )
+    initial = row(
+        0.0, valid_contact=True, loaded=True, tool_position=[0, 0, 0], panel_normal=[1, 0, 0]
+    )
+    rows = [initial] + [
+        row(
+            i / 60,
+            loaded=False,
+            tool_position=[-0.03, 0, 0],
+            native_force_n=[0, 0],
+            surface_separation_m=0.03,
+            actual_joint_speed_peak_rad_s=0,
+            door_speed_rad_s=0,
+        )
+        for i in range(1, 122)
+    ]
+    assert coasting_finish_result(report, rows, setup, 1 / 60)["passed"]
+    report["post_stop_diagnostic"]["passed"] = False
+    assert not coasting_finish_result(report, rows, setup, 1 / 60)["passed"]
+    report["post_stop_diagnostic"]["passed"] = True
+    rows[100]["opening_angle_rad"] = np.deg2rad(40)
+    assert not coasting_finish_result(report, rows, setup, 1 / 60)["physical"]
+    rows[100]["opening_angle_rad"] = np.deg2rad(42)
+    rows[0]["valid_contact"] = False
+    assert not coasting_finish_result(report, rows, setup, 1 / 60)["physical"]
 
 
 def holding():

@@ -11,11 +11,19 @@ from alexdoor_xas.qualification.synthetic_probe import hold_entry_angle, retaine
 class ObservedOpening:
     """Recognize loaded opening, hold, withdrawal and settling using sensor evidence."""
 
-    def __init__(self, setup, control_dt, *, opening_goal_deg=None, hold_ramp_s=0.0):
+    def __init__(
+        self, setup, control_dt, *, opening_goal_deg=None, hold_ramp_s=0.0, coast_time_s=None
+    ):
         self.setup = setup
         self.dt = control_dt
         if opening_goal_deg is not None and not setup.tie_deg < opening_goal_deg < 180:
             raise ValueError("Invalid observed opening goal")
+        if coast_time_s is not None and (
+            opening_goal_deg is None or not np.isfinite(coast_time_s) or coast_time_s <= 0
+        ):
+            raise ValueError("Coasting withdrawal requires a goal and a positive fitted time")
+        self.coast_time_s = coast_time_s
+        self.goal_deg = opening_goal_deg
         self.minimum_opening = (
             None if opening_goal_deg is None else np.deg2rad(opening_goal_deg - setup.tie_deg)
         )
@@ -33,10 +41,12 @@ class ObservedOpening:
         self.tail.clear()
         self.identity = self.closed_normal = self.last_time = None
         self.turn_deg = None
+        self.coast_ready = False
+        self.forecast_deg = None
         self.held = self.withdrawing = False
         self.separated_at = self.held_tool = None
 
-    def update(self, observation, contact, tool, joint_speed):
+    def update(self, observation, contact, tool, joint_speed, release_started=False):
         local = observation.estimate.local
         now = observation.time_s
         patch = validate_local_contact(local, now, generation=observation.generation)
@@ -59,10 +69,36 @@ class ObservedOpening:
             self.closed_normal @ normal,
         )
         self.turn_deg = float(np.rad2deg(abs(angle)))
+        current = contact is not None and abs(contact.time_s - now) <= 1e-8
+        if self.coast_time_s is not None:
+            if not release_started:
+                self.coast_ready = False
+                self.forecast_deg = None
+                self.held_tool = None
+                if not current or contact.status != "contact":
+                    self.hold.clear()
+                    return False
+                self.hold.append((now, self.turn_deg))
+                window = self.setup.sustain_s
+                while now - self.hold[0][0] > window + 1e-8:
+                    self.hold.popleft()
+                if now - self.hold[0][0] >= window - 1e-8:
+                    times, angles = np.asarray(self.hold).T
+                    times = times - times.mean()
+                    rate = float(times @ (angles - angles.mean()) / (times @ times))
+                    self.forecast_deg = self.turn_deg + self.coast_time_s * max(0.0, rate)
+                    # Only anticipate release inside the usual opening deceleration band.
+                    entry = hold_entry_angle(
+                        np.deg2rad(self.goal_deg), self.setup, self.setup.hold_settle_s
+                    )
+                    self.coast_ready = abs(angle) >= entry and self.forecast_deg >= self.goal_deg
+                    if self.coast_ready:
+                        self.held_tool = tool.origin.copy()
+                return False
+            eligible = current and self.held_tool is not None and abs(angle) >= self.minimum_opening
+            return self._settled_clear(eligible, now, angle, patch, contact, tool, joint_speed)
         if (
-            contact is None
-            or not np.isfinite(contact.time_s)
-            or abs(contact.time_s - now) > 1e-8
+            not current
             or abs(angle) <= self.setup.orientation_tolerance
             or (self.hold_entry is not None and abs(angle) < self.hold_entry)
             or (
@@ -101,16 +137,18 @@ class ObservedOpening:
                 self.held_tool = tool.origin.copy()
         else:
             self.hold.clear()
-        if self.held and contact.status in ("unloading", "separated"):
+        return self._settled_clear(self.held, now, angle, patch, contact, tool, joint_speed)
+
+    def _settled_clear(self, eligible, now, angle, patch, contact, tool, joint_speed):
+        if eligible and contact.status in ("unloading", "separated"):
             retreat = (self.held_tool - tool.origin) @ patch.world_pose.rot[:, 0]
             self.withdrawing |= retreat >= 0.01
-        intervals = contact.finger_separation_intervals_m
         if not (
-            self.held
+            eligible
             and self.withdrawing
             and contact.status == "separated"
-            and len(intervals) == 2
-            and min(lo for lo, _ in intervals) >= 0.01
+            and len(contact.finger_separation_intervals_m) == 2
+            and all(lo >= 0.01 for lo, _ in contact.finger_separation_intervals_m)
         ):
             self.separated_at = None
             self.tail.clear()

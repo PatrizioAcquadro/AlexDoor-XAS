@@ -979,6 +979,13 @@ def run_pilot(argv, runtime):
             from alexdoor_xas.qualification.pilot_evaluation import autonomous_opening_result
 
             result["autonomous_opening"] = autonomous_opening_result(result)
+            if result.get("release_coast_time_s") is not None:
+                from alexdoor_xas.qualification.pilot_evaluation import coasting_finish_result
+
+                with (args.output / "evaluator-control-state.jsonl").open() as stream:
+                    result["coasting_finish"] = coasting_finish_result(
+                        result, map(json.loads, stream), setup, env.step_dt
+                    )
         if args.mode == "demonstrate":
             result["demonstration_qualified"] = bool(
                 result["passed"] and result["recording_complete"]
@@ -1813,11 +1820,17 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     if args.temporal_act or teacher:
         from alexdoor_xas.policies.observed_a1 import ObservedOpening
 
+        coast_time = a1_recipe.get("release_coast_time_s")
+        if coast_time is not None and (
+            not normal_learned or not args.temporal_act or args.release_checkpoint is None
+        ):
+            raise ValueError("Coasting withdrawal requires an ordinary learned release")
         runner.observed_opening = ObservedOpening(
             setup,
             io.dt,
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
+            coast_time_s=coast_time,
         )
     if args.joint_approach_checkpoint:
         from alexdoor_xas.policies.joint_approach import JointApproach
@@ -1995,6 +2008,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 release_checkpoint=str(args.release_checkpoint),
                 release_switch_time_s=runner.joint_release.started_s,
                 release_park_time_s=runner.joint_release.parked_s,
+                release_coast_time_s=runner.observed_opening.coast_time_s,
+                release_forecast_deg=runner.observed_opening.forecast_deg,
+                observed_opening_goal_deg=runner.observed_opening.goal_deg,
             )
             if args.release_checkpoint
             else {}
