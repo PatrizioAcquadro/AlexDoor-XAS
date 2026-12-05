@@ -162,6 +162,7 @@ def review_demonstration(
                 and meta.get("checkpoint") not in (None, "", "None")
                 and meta["checkpoint"] == report.get("checkpoint")
                 and meta.get("push_checkpoint") == report.get("push_checkpoint")
+                and meta.get("teacher_at_turn_deg") == report.get("teacher_at_turn_deg")
                 and meta.get("teacher_at_approach_gap_m") == approach_gap
                 and outcome.get("passed") is False
                 and not score["reference_cycle_success"]
@@ -193,14 +194,29 @@ def review_demonstration(
         active = kind == 1
         learned = cmd["learned"][:].astype(bool)
         teacher_rows = active & ~learned
-        if correction and not (
-            learned.any()
-            and teacher_rows.any()
-            and np.flatnonzero(learned)[-1] + 1 == np.flatnonzero(teacher_rows)[0]
-            and active[np.flatnonzero(learned)[0] :].all()
-            and learned.sum() == score["learned_commands"] == report["policy_commands"]
-        ):
-            raise ValueError("Expected one learned prefix followed by sensor-teacher corrections")
+        if correction:
+            expert = np.flatnonzero(teacher_rows)
+            prefix = np.flatnonzero(learned)
+            if not (
+                len(prefix)
+                and len(expert)
+                and prefix[0] < expert[0]
+                and active[prefix[0] :].all()
+                and teacher_rows[expert[0] : expert[-1] + 1].all()
+                and learned.sum() == score["learned_commands"] == report["policy_commands"]
+            ):
+                raise ValueError("Expected a learned prefix and a continuous teacher correction")
+            suffix = expert[-1] + 1
+            if suffix < len(active) and not (
+                push_only
+                and report.get("teacher_at_turn_deg") is not None
+                and meta.get("release_checkpoint") == report.get("release_checkpoint")
+                and report.get("release_checkpoint")
+                and report.get("release_switch_time_s") is not None
+                and abs(cmd["time_s"][suffix] - report["release_switch_time_s"]) < 1e-8
+                and learned[suffix:].all()
+            ):
+                raise ValueError("Unexpected learned commands after the teacher correction")
         if not (
             len(state) == len(active) + 1
             and np.allclose(cmd["time_s"][:], state[:-1], rtol=0, atol=1e-9)

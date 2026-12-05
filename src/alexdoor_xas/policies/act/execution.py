@@ -99,7 +99,10 @@ class ObservedApproachTakeover:
 class ObservedContactTakeover:
     """Run ACT until sustained measured contact, then let the sensor teacher act."""
 
-    def __init__(self, teacher, delay_s):
+    def __init__(self, teacher, delay_s=0.0, *, turn_deg=None):
+        if turn_deg is not None and not (0 < turn_deg < 180 and delay_s == 0):
+            raise ValueError("Contact turn must be between 0 and 180 degrees and used alone")
+        self.turn_rad = None if turn_deg is None else np.deg2rad(turn_deg)
         if not np.isfinite(delay_s) or delay_s < 0:
             raise ValueError("Contact takeover delay must be finite and nonnegative")
         self.teacher, self.delay_s = teacher, delay_s
@@ -131,6 +134,8 @@ class ObservedContactTakeover:
             # Start at the currently delivered wrist and contact point. The learner
             # may have moved both since contact was first established.
             patch, angle = self.teacher.observe_panel(observation)
+            if self.turn_rad is not None and angle < self.turn_rad:
+                return None
             self.teacher.begin_push(patch.world_pose, angle, observation.time_s)
             self.active = True
         return self.teacher.propose(observation)

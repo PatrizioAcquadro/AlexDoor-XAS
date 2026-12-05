@@ -209,6 +209,12 @@ def run_pilot(argv, runtime):
         help="Hand control from ACT to the sensor teacher after sustained observed contact",
     )
     takeover_trigger.add_argument(
+        "--teacher-at-turn-deg",
+        type=float,
+        help="At observed panel rotation under load, hand the learned push to the sensor teacher. "
+        "With a release checkpoint, the learner withdraws after a sensor-confirmed hold.",
+    )
+    takeover_trigger.add_argument(
         "--teacher-at-approach-gap-m",
         type=float,
         help="Hand over when both observed fingertip gaps fit within this precontact distance",
@@ -330,6 +336,7 @@ def run_pilot(argv, runtime):
         args.push_checkpoint
         or args.late_push_checkpoint
         or args.teacher_after_contact_s is not None
+        or args.teacher_at_turn_deg is not None
         or args.mode != "rollout"
     ):
         parser.error("Joint push requires an ordinary learned contact switch")
@@ -387,7 +394,9 @@ def run_pilot(argv, runtime):
     if len(selected) != 1 or (not frozen and selected[0]["split"] not in ("train", "development")):
         parser.error("Select one declared condition. Sealed identities require a frozen A1 panel")
     if (
-        args.teacher_after_contact_s is not None or args.teacher_at_approach_gap_m is not None
+        args.teacher_after_contact_s is not None
+        or args.teacher_at_approach_gap_m is not None
+        or args.teacher_at_turn_deg is not None
     ) and (
         args.mode != "rollout"
         or not args.temporal_act
@@ -397,6 +406,7 @@ def run_pilot(argv, runtime):
         or args.intermediate_state
         or frozen
         or selected[0]["split"] != "train"
+        or (args.teacher_at_turn_deg is not None and not 0 < args.teacher_at_turn_deg < 180)
         or (
             args.teacher_after_contact_s is not None
             and not 0 <= args.teacher_after_contact_s < math.inf
@@ -407,7 +417,7 @@ def run_pilot(argv, runtime):
         )
     ):
         parser.error(
-            "Teacher takeover requires train-split ordinary ACT and a valid contact time or gap"
+            "Teacher takeover requires train-split ACT with a valid contact time, turn or gap"
         )
     if args.mode == "replay" and (args.recording is None or args.space is None):
         parser.error("Replay needs a recording and action space")
@@ -1150,7 +1160,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             "Retained opening requires a boolean selection and an observed opening goal"
         )
     takeover_mode = (
-        args.teacher_after_contact_s is not None or args.teacher_at_approach_gap_m is not None
+        args.teacher_after_contact_s is not None
+        or args.teacher_at_approach_gap_m is not None
+        or args.teacher_at_turn_deg is not None
     )
 
     def make_sensor_teacher(binding, io, motion):
@@ -1190,6 +1202,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             use_settling_admittance=teacher_recipe.get("use_settling_admittance", False),
             match_settling_normal=teacher_recipe.get("match_settling_normal", False),
             match_push_normal=teacher_recipe.get("match_push_normal", False),
+            external_withdrawal=takeover_mode and args.release_checkpoint is not None,
             anchored_release=teacher_recipe.get("anchored_release", False),
             delivered_arm_target=io.delivered_arm_target,
             trapezoidal_withdrawal=teacher_recipe.get("trapezoidal_withdrawal", False),
@@ -1280,6 +1293,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             demonstrator = make_sensor_teacher(binding, io, motion)
             if args.teacher_at_approach_gap_m is not None:
                 takeover = ObservedApproachTakeover(demonstrator, args.teacher_at_approach_gap_m)
+            elif args.teacher_at_turn_deg is not None:
+                takeover = ObservedContactTakeover(demonstrator, turn_deg=args.teacher_at_turn_deg)
             else:
                 takeover = ObservedContactTakeover(demonstrator, args.teacher_after_contact_s)
         runner = temporal_a1_runner(
@@ -1403,6 +1418,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             else None,
             teacher_after_contact_s=args.teacher_after_contact_s,
             teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
+            teacher_at_turn_deg=args.teacher_at_turn_deg,
             inspection=inspection,
             control_dt=io.dt,
             family=args.family,
@@ -1987,6 +2003,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         sensor_teacher=teacher,
         teacher_after_contact_s=args.teacher_after_contact_s,
         teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
+        teacher_at_turn_deg=args.teacher_at_turn_deg,
         reference_cycle_success=(
             False if physical_result is None else physical_result["reference_cycle_success"]
         ),

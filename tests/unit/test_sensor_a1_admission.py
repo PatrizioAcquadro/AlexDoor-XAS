@@ -297,3 +297,44 @@ def test_partial_approach_correction_masks_learner_and_requires_teacher_contact(
     path.write_text(json.dumps(report))
     with pytest.raises(ValueError, match="before contact"):
         review_demonstration(tmp_path, approach_only=True)
+
+
+def test_supported_push_excludes_learned_withdrawal_after_teacher_hold(tmp_path):
+    active, rows, trace = write_completed_takeover(tmp_path, None, 2)
+    path = tmp_path / "report.json"
+    report = json.loads(path.read_text())
+    suffix = len(active) - 5
+    report.update(
+        teacher_at_turn_deg=32,
+        release_checkpoint="release.json",
+        release_switch_time_s=suffix / 60,
+        policy_commands=7,
+    )
+    score = report["physical_evaluation"]
+    score.update(learned_commands=7, reference_commands=int(active.sum()) - 7)
+    path.write_text(json.dumps(report))
+    with h5py.File(tmp_path / "rollout.hdf5", "r+") as f:
+        meta = f["metadata"].attrs
+        episode = json.loads(meta["episode"])
+        episode.update(teacher_at_turn_deg=32, release_checkpoint="release.json")
+        meta["episode"] = json.dumps(episode)
+        outcome = json.loads(meta["outcome"])
+        outcome["physical_evaluation"] = score
+        meta["outcome"] = json.dumps(outcome)
+        f["commands/learned"][suffix:] = True
+    for i, row in enumerate(rows):
+        if i > 2:
+            row["valid_contact"] = True
+            row["opening_angle_rad"] = i / 100
+        if i > suffix:
+            row.update(learned_command=True, reference_command=False)
+    trace.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    (tmp_path / "operational-contact.jsonl").write_text(
+        "".join(json.dumps(dict(time_s=row["time_s"], status="contact")) + "\n" for row in rows)
+    )
+    _, eligible = review_demonstration(tmp_path, push_only=True)
+    assert eligible.any() and not eligible[:3].any() and not eligible[suffix:].any()
+    report["release_switch_time_s"] -= 1 / 60
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="Unexpected learned"):
+        review_demonstration(tmp_path, push_only=True)

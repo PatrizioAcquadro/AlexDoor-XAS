@@ -456,10 +456,17 @@ class B1Runner:
                 ):
                     self.joint_push.observe_target(observation.time_s, self.io)
                 prefix = getattr(self.policy, "diagnostic_prefix", None)
-                if self.joint_release is not None and (prefix is None or prefix.handed_off):
+                takeover = getattr(self.policy, "contact_takeover", None)
+                if (
+                    self.joint_release is not None
+                    and (prefix is None or prefix.handed_off)
+                    and (takeover is None or takeover.active)
+                ):
                     row = self.joint_release.action(
                         observation, self.observed_opening, self.io, self.policy.binding
                     )
+                    if row is not None and takeover is not None:
+                        self.policy.reference_command = False
                 if (
                     row is None
                     and self.joint_approach is not None

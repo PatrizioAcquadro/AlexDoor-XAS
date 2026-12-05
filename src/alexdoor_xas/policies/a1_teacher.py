@@ -52,6 +52,7 @@ class SensorA1Teacher:
         match_settling_normal=False,
         match_push_normal=False,
         anchored_release=False,
+        external_withdrawal=False,
         delivered_arm_target=None,
         trapezoidal_withdrawal=False,
         withdrawal_distance_m=None,
@@ -120,6 +121,7 @@ class SensorA1Teacher:
         if anchored_release and not callable(delivered_arm_target):
             raise ValueError("Anchored release requires acknowledged arm targets")
         self.anchored_release = anchored_release
+        self.external_withdrawal = external_withdrawal
         if trapezoidal_withdrawal and not anchored_release:
             raise ValueError("Trapezoidal withdrawal requires an anchored release")
         self.trapezoidal_withdrawal = trapezoidal_withdrawal
@@ -268,7 +270,12 @@ class SensorA1Teacher:
             )
             offset = self.pressure
             settling = self.phase == "hold" or (self.hold_entry is not None and pressure_drive < 1)
-            if settling and self.stable_hold(now, angle) and self.phase == "hold":
+            if (
+                not self.external_withdrawal
+                and settling
+                and self.stable_hold(now, angle)
+                and self.phase == "hold"
+            ):
                 if self.anchored_release:
                     self.release_anchor = ObjectFrame(delivered.origin.copy(), delivered.rot.copy())
                     self.release_normal = normal.copy()

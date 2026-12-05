@@ -614,6 +614,44 @@ def test_teacher_labels_begin_after_both_learned_policies_execute(
             assert not approach.calls
 
 
+def test_observed_turn_hands_over_only_under_load_then_labels_learned_release(replay_runner):
+    from alexdoor_xas.policies.act.execution import ObservedContactTakeover
+
+    runner, io, _, execution, _, _ = replay_runner
+    steps, anchors = [], []
+    teacher = SimpleNamespace(
+        reset=lambda: None,
+        observe_panel=lambda obs: (
+            SimpleNamespace(world_pose=None),
+            np.deg2rad(round(obs.time_s * 60) - 42),
+        ),
+        has_contact=lambda now: round(now * 60) != 48,
+        begin_push=lambda patch, angle, now: anchors.append(round(now * 60)),
+        propose=lambda obs: np.zeros((1, 7)),
+    )
+    execution.contact_takeover = ObservedContactTakeover(teacher, turn_deg=5)
+
+    def release(obs, *_):
+        if round(obs.time_s * 60) >= 56:
+            runner.joint_release.started_s = obs.time_s
+            return np.zeros(7)
+        return None
+
+    runner.joint_release = SimpleNamespace(
+        reset=lambda: None, started_s=None, parked_s=0, action=release
+    )
+    apply = io.execute
+
+    def record(command):
+        steps.append(execution.reference_command)
+        apply(command)
+
+    io.execute = record
+    assert runner.run(max_ticks=18).control_steps == 18
+    assert anchors == [54]
+    assert steps == [False] * 12 + [True] * 2 + [False] * 4
+
+
 def test_approach_takeover_requires_two_current_separated_fingers_and_stays_with_teacher():
     from alexdoor_xas.policies.act.execution import ObservedApproachTakeover
 
