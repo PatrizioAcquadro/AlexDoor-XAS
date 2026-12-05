@@ -1,7 +1,7 @@
 """Observed A1/A2 motion evidence from actual robot state and measured workcell rays."""
 
 import json
-from itertools import product
+from itertools import pairwise, product
 from pathlib import Path
 from time import perf_counter
 
@@ -63,6 +63,7 @@ class PilotMotionEvidence:
         self.io, self.provider, self.space = io, provider, space
         self.config = config
         self.tracking_updates = 0
+        self.tracking_samples = []
         self.load_calibration = load_calibration
         self.model = RobotGeometry(io.env.robot_urdf_path, ARM_JOINTS)
         self.self_clearance = RobotSelfClearance(self.model, BODY_FILTERS)
@@ -164,12 +165,24 @@ class PilotMotionEvidence:
             return row
         columns = observation_columns(observation.features, io.binding)
         q, dq = (columns[key][:7] for key in ("joint_position", "joint_velocity"))
+        predicted = q + io.dt * dq
+        samples = self.tracking_samples
+        if samples:
+            generation, last_time, _, _ = samples[-1]
+            if (
+                generation != observation.generation
+                or abs(observation.time_s - last_time - io.dt) > 1e-8
+            ):
+                samples.clear()
+        samples.append((observation.generation, observation.time_s, q.copy(), predicted))
+        del samples[: -(replan_ticks + 1)]
+        history = [(prior[3], current[2]) for prior, current in pairwise(samples)]
         chain = io.tool_fk.chain
         proposal = chain.array(row)
         paced = pace_position_tracking(
             chain,
             chain.array(q),
-            chain.array(q + io.dt * dq),
+            chain.array(predicted),
             chain.array(io.delivered_arm_target()),
             proposal,
             io.env.limits.reshape(7, 2),
@@ -177,6 +190,7 @@ class PilotMotionEvidence:
             io.dt,
             ROBOT_POSITION_RESPONSE_BOUND_M,
             replan_ticks,
+            forecast_history=np.asarray(history),
         )
         if paced is proposal:
             return row

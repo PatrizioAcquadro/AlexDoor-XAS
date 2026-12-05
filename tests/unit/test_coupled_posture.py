@@ -36,6 +36,11 @@ def test_loaded_tracking_paces_growing_deflection_and_preserves_coasting():
     recovered = pace_position_tracking(chain, q, receding, *parameters)
     assert (recovered - receding).norm() <= 0.013
     assert (recovered - previous).abs().max() <= 1 / 60
+    # A past 2 mm prediction miss justifies reserving that much room when the
+    # next observed wrist is otherwise forecast to remain at the same position.
+    pair = torch.stack((q, receding))[None]
+    with_reserve = pace_position_tracking(chain, q, q, *parameters, forecast_history=pair)
+    assert with_reserve.norm() <= 0.011
 
 
 def test_constrained_response_matches_one_step_momentum_with_passive_follower():

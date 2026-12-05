@@ -7,7 +7,18 @@ import torch
 
 @torch.inference_mode()
 def pace_position_tracking(
-    chain, q, predicted_q, previous, delta, limits, rates, dt, bound, replan_ticks
+    chain,
+    q,
+    predicted_q,
+    previous,
+    delta,
+    limits,
+    rates,
+    dt,
+    bound,
+    replan_ticks,
+    *,
+    forecast_history=(),
 ):
     """Back off the joint setpoint until its FK is within reach of the next measured pose."""
     from alexdoor_xas.kinematics.pose_control import bounded_joint_step
@@ -23,11 +34,20 @@ def pace_position_tracking(
     forward = torch.lerp(target, previous, fraction)
     recovery = torch.lerp(previous, reachable(predicted_q - q), fraction[1:])
     candidates = torch.cat((forward, recovery))
-    poses, _ = chain.forward(
-        torch.cat((q[None], predicted_q[None], candidates)), with_jacobian=False
-    )
+    inputs = [q[None], predicted_q[None], candidates]
+    if len(forecast_history):
+        # Past pairs contain a one-tick encoder forecast and the subsequently
+        # measured joints. Use the same tool FK for planning and its residual.
+        inputs.append(
+            torch.as_tensor(forecast_history, device=q.device, dtype=q.dtype).reshape(-1, 7)
+        )
+    poses, _ = chain.forward(torch.cat(inputs), with_jacobian=False)
     current_position, forecast_position = poses[:2, :3, 3]
-    candidate_positions = poses[2:, :3, 3]
+    candidate_positions = poses[2 : 2 + len(candidates), :3, 3]
+    if len(forecast_history):
+        pairs = poses[2 + len(candidates) :, :3, 3].reshape(-1, 2, 3)
+        miss = (pairs[:, 0] - pairs[:, 1]).norm(dim=1).max()
+        bound = (bound - miss).clamp_min(0)
     # Spend the remaining tracking range over the learned command horizon.
     # Constant elastic deflection can follow the moving panel at full speed.
     current_error = (current_position - candidate_positions[len(forward) - 1]).norm()
