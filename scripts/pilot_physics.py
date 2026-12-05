@@ -1203,6 +1203,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             match_settling_normal=teacher_recipe.get("match_settling_normal", False),
             match_push_normal=teacher_recipe.get("match_push_normal", False),
             external_withdrawal=takeover_mode and args.release_checkpoint is not None,
+            loaded_position_bounds=motion.loaded_position_bounds()
+            if teacher_recipe.get("increment_loaded_setpoint")
+            else None,
             anchored_release=teacher_recipe.get("anchored_release", False),
             delivered_arm_target=io.delivered_arm_target,
             trapezoidal_withdrawal=teacher_recipe.get("trapezoidal_withdrawal", False),

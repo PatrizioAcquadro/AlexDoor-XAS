@@ -197,6 +197,16 @@ class PilotMotionEvidence:
         self.tracking_updates += 1
         return paced.cpu().numpy()
 
+    def loaded_position_bounds(self):
+        """Joint setpoint support at the calibrated stopping load, including stopping travel."""
+        tolerance, caps = self.load_calibration.position_support()
+        halo = np.where(caps >= self.config["stop_force_domain_n"], tolerance, 0)
+        reserve = self.stop + 0.5 * self.acceleration * self.io.dt**2
+        return (
+            np.asarray(self.load_calibration.q_min) - halo[0] + reserve,
+            np.asarray(self.load_calibration.q_max) + halo[1] - reserve,
+        )
+
     def supported_push_target(self, observation, row, replan_ticks, *, align=None):
         """Steer the arm within calibrated loaded postures using its redundant joint."""
         from alexdoor_xas.kinematics.posture import (
@@ -210,14 +220,8 @@ class PilotMotionEvidence:
         columns = observation_columns(observation.features, io.binding)
         q, dq = (columns[key][:7] for key in ("joint_position", "joint_velocity"))
         target = q + row
-        tolerance, caps = self.load_calibration.position_support()
-        halo = np.where(caps >= self.config["stop_force_domain_n"], tolerance, 0)
-        # Plan for the velocity through the current ACT replan horizon. Only the
-        # original one-tick swept volume and stop can authorize the actual action.
-        reserve = self.stop + 0.5 * self.acceleration * io.dt**2
+        lower, upper = self.loaded_position_bounds()
         travel = dq * (io.dt * replan_ticks)
-        lower = np.asarray(self.load_calibration.q_min) - halo[0] + reserve
-        upper = np.asarray(self.load_calibration.q_max) + halo[1] - reserve
         previous = io.delivered_arm_target()
         step_lo, step_hi = loaded_setpoint_step_bounds(q, previous, lower, upper, replan_ticks)
         # Measured velocity and the new command can point in opposite directions.

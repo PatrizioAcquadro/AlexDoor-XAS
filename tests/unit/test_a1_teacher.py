@@ -448,3 +448,29 @@ def test_contact_alignment_removes_tilt_preserving_roll_and_slews_the_first_comm
         step = Rotation.from_matrix(command @ delivered.rot.T).magnitude()
         alpha = -np.expm1(-teacher.dt / teacher.contact.config.force_window_s)
         assert step == pytest.approx(alpha * abs(tilt) if align else 0)
+
+
+def test_loaded_joint_ik_preserves_redundant_preload_at_takeover():
+    import torch
+
+    # Two joints share one Cartesian direction, so their relative spring
+    # deflection is invisible in the pose alone.
+    previous = np.array([0.012, 0, 0, 0, 0, 0, -0.012])
+    jac = torch.eye(6, 7, dtype=torch.float64)
+    jac[0, 6] = 1
+
+    def forward(q):
+        pose = torch.eye(4, dtype=q.dtype).unsqueeze(0)
+        pose[0, :3, 3] = jac[:3] @ q[0]
+        return pose, jac[None]
+
+    t = teacher_fixture(
+        delivered_arm_target=lambda: previous, loaded_position_bounds=(-np.ones(7), np.ones(7))
+    )
+    t.chain = SimpleNamespace(forward=forward, array=torch.as_tensor)
+    measured = np.zeros(7)
+    for advance in [0.0, 0.0002]:
+        step = t.loaded_joint_action(
+            measured, measured, np.array([advance, 0, 0]), np.eye(3), np.array([1.0, 0, 0]), 1.0
+        )
+        np.testing.assert_allclose(step[[0, 6]], previous[[0, 6]] + advance / 2, atol=1e-10)

@@ -53,6 +53,7 @@ class SensorA1Teacher:
         match_push_normal=False,
         anchored_release=False,
         external_withdrawal=False,
+        loaded_position_bounds=None,
         delivered_arm_target=None,
         trapezoidal_withdrawal=False,
         withdrawal_distance_m=None,
@@ -122,6 +123,17 @@ class SensorA1Teacher:
             raise ValueError("Anchored release requires acknowledged arm targets")
         self.anchored_release = anchored_release
         self.external_withdrawal = external_withdrawal
+        self.loaded_position_bounds = loaded_position_bounds
+        if loaded_position_bounds is not None:
+            lo, hi = map(np.asarray, loaded_position_bounds)
+            if not (
+                callable(delivered_arm_target)
+                and lo.shape == hi.shape == (7,)
+                and np.all(np.isfinite(lo) & np.isfinite(hi) & (lo < hi))
+            ):
+                raise ValueError(
+                    "Loaded setpoint IK requires supported bounds and acknowledged targets"
+                )
         if trapezoidal_withdrawal and not anchored_release:
             raise ValueError("Trapezoidal withdrawal requires an anchored release")
         self.trapezoidal_withdrawal = trapezoidal_withdrawal
@@ -319,6 +331,10 @@ class SensorA1Teacher:
             goal = self.start_tool.origin + blend * (goal - self.start_tool.origin)
             arc = Rotation.from_matrix(panel.rot @ self.start_tool.rot.T).as_rotvec()
             orientation = Rotation.from_rotvec(blend * arc).as_matrix() @ self.start_tool.rot
+        if self.loaded_position_bounds is not None and self.phase in ("push", "hold"):
+            return self.loaded_joint_action(
+                q, columns["joint_velocity"][:7], goal, orientation, normal, normal_weight
+            )[None]
         error = np.r_[
             goal - tool.origin, Rotation.from_matrix(orientation @ tool.rot.T).as_rotvec()
         ]
@@ -333,6 +349,33 @@ class SensorA1Teacher:
             low, high = self.step_bounds(q)
             step = self.correct_normal_step(step, low, high, axis, residual)
         return step[None]
+
+    def loaded_joint_action(self, measured, velocity, goal, orientation, normal, normal_weight):
+        # A loaded position servo already holds a joint-space deflection. Solve for
+        # a change to those spring references without reassigning all seven preloads.
+        previous = self.delivered_arm_target()
+        transform, jac = self.chain.forward(self.chain.array(previous)[None])
+        rotation = self.root[:3, :3]
+        pose = self.root @ transform[0].detach().cpu().numpy()
+        jac = jac[0].detach().cpu().numpy()
+        jac = np.vstack((rotation @ jac[:3], rotation @ jac[3:]))
+        error = np.r_[
+            goal - pose[:3, 3], Rotation.from_matrix(orientation @ pose[:3, :3].T).as_rotvec()
+        ]
+        lower, upper = self.loaded_position_bounds
+        speed = self.dt * self.setup.max_joint_speed
+        travel = velocity * self.dt
+        lo = np.clip(lower - np.minimum(travel, 0) - previous, -speed, speed)
+        hi = np.clip(upper - np.maximum(travel, 0) - previous, -speed, speed)
+        step = self.solve_joint_step(jac, error, lo, hi, np.zeros(7))
+        if normal_weight > 0:
+            target, target_jac = self.chain.forward(self.chain.array(previous + step)[None])
+            actual = self.root @ target[0].detach().cpu().numpy()
+            axis = normal @ rotation @ target_jac[0, :3].detach().cpu().numpy()
+            step = self.correct_normal_step(
+                step, lo, hi, axis, normal_weight * (normal @ (goal - actual[:3, 3]))
+            )
+        return (previous - measured) + step
 
     def anchored_withdrawal(self, elapsed):
         """Remove elastic preload and withdraw along the normal observed at handoff."""
@@ -594,6 +637,9 @@ class SensorA1Teacher:
         lo, hi = self.step_bounds(q)
         center = (self.lower + self.upper) / 2
         preferred = np.clip(self.setup.centering_gain * self.dt * (center - q), lo, hi)
+        return self.solve_joint_step(jacobian, error, lo, hi, preferred)
+
+    def solve_joint_step(self, jacobian, error, lo, hi, preferred):
         damping = self.setup.ik_damping
         matrix = np.vstack((jacobian, damping * np.eye(7)))
         rhs = np.r_[error, damping * preferred]
