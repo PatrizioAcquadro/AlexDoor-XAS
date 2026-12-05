@@ -398,6 +398,24 @@ In the first dim teacher command, the target moved 3.58 mm tangentially on elab1
 
 Separate withdrawal probes use the original learned approach and push to reach selected panel angles under load. They test clearance and retention independently of hold initiation. The 85% ordinary search comparison allows six seconds within the same 30 mm travel limit, based on the 5–6 mm/s approach speeds measured in the successful demonstrations. In the failed 85% run the physical gap decreased from 3.42 mm to 0.63 mm in the final 0.53 s. Force, travel, admission and independent task checks remain in effect.
 
+### D1 loaded joint handoffs and measured finger withdrawal
+
+| Steel run | Opening sustained under contact | Final opening | Final hand gap | Outcome |
+|---|---:|---:|---:|---|
+| 85% light, ordinary closed start | 38.85° | 39.61° | 0.24 mm | Lost load before the 40.05° opening target. |
+| Dim, elab1 teacher at 32° | 37.84° | 38.80° | 0.34 mm | Teacher delivered 245 commands. 149 supported push commands qualified. |
+| Dim, Blackwell teacher at 32° | 11.21° | 12.12° | 0.22 mm | Lost material identity before intervention. |
+| Bright, elab4 teacher at 5° | 23.86° | 24.68° | 0.31 mm | Teacher delivered 737 commands. 708 supported push commands qualified before the position-support stop. |
+| Dim, elab1 withdrawal at 39° | 38.37° | 39.18° | 2.99 mm | Six learned withdrawal commands before loss of observed load. |
+| 85% light, elab2 withdrawal at 24° | 23.05° | 24.43° | 5.10 mm | Thirteen learned withdrawal commands. The hand began unloading before the stop. |
+| Dim, Blackwell withdrawal at 32° | 15.60° | 16.46° | 0.17 mm | Perception stopped the run before withdrawal. |
+
+All seven runs passed the independent two- and four-second stops. None completed a cycle. In 85% light the ordinary policy used at most 2.00 s of uninterrupted active contact search before establishing contact. This run does not establish a benefit from the six-second allowance. At the terminal loss-of-load decision the sensor force lower bound was 0.0195 N against a 0.0200 N off threshold. The last 20 native physics samples also showed zero instantaneous fingertip force.
+
+The loaded joint reference extended the dim elab1 intervention from seven to 245 commands. Each qualified correction was used in a separate 512-update ACT fit on a Gautschi H100, from the same 19,456-update parent. Ordinary evaluations introduce the new push weights at the same camera-observed turns used for collection. These are push labels, with zero new withdrawal labels.
+
+In the two probes that reached withdrawal, the reference target moved outward while the measured fingers had already moved farther out. The dim probe's six proposed targets still lay 1.84–2.71 mm inward of the leading measured finger after accounting for the observed normal uncertainty. In 85% light the proposed target moved clear of both measured fingers on the fourth command, then its margin fell from 0.45 to 0.05 mm before the final refusal. Independently replaying the learned action and nonlinear robot FK reproduced the admitted commands' margins within 0.001 mm. On the final 85% sensor sample, encoder-based path pacing moved the proposed margin from −0.14 to +0.28 mm. On the dim samples the corrected proposals reached the 0.45 rad/s command-rate limit and remained inward of the measured hand. Both comparisons use the recorded previous commands and observations at each tick. How consecutive corrected targets affect contact, clearance and retention requires new Steel rollouts. See `feedback-control-dec03/d1-withdrawal-encoder-replay.json` and [[topics/b1-policy-pilot]].
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

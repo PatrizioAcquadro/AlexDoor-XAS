@@ -1,11 +1,13 @@
 """A1 withdrawal learned from changes in acknowledged right-arm targets."""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from alexdoor_xas.assets.purdue import ARM_JOINTS
+from alexdoor_xas.perception.admission import rotational_travel
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.observations import observation_columns
 
@@ -40,10 +42,46 @@ def release_transport(reference_jac, live_jac, reference_frame, live_frame):
     return np.linalg.solve(matrices[1], matrices[0])
 
 
+@dataclass
+class WithdrawalFeedback:
+    measured_q: np.ndarray
+    fingertips: np.ndarray
+    normal: np.ndarray
+    rotation_bound: float
+    joint_rates: np.ndarray
+
+    def step_duration(self, dt, speed, jacobian, target_pose, measured_pose):
+        """Advance on the learned path when a measured finger has outrun its rest target."""
+        offsets = self.fingertips @ target_pose[:3, :3].T
+        lead = (
+            offsets
+            - self.fingertips @ measured_pose[:3, :3].T
+            + target_pose[:3, 3]
+            - measured_pose[:3, 3]
+        )
+        linear, angular = np.split(jacobian @ speed, 2)
+        velocity = linear + np.cross(angular, offsets)
+        inward = lead @ self.normal + rotational_travel(
+            np.linalg.norm(lead, axis=1), self.rotation_bound
+        )
+        outward_rate = -velocity @ self.normal - rotational_travel(
+            np.linalg.norm(velocity, axis=1), self.rotation_bound
+        )
+        duration = dt
+        if np.all(outward_rate > 0):
+            duration += max(0.0, float(np.max(inward / outward_rate)))
+        moving = speed != 0
+        if moving.any():
+            duration = min(
+                duration, float(np.min(dt * self.joint_rates[moving] / abs(speed[moving])))
+            )
+        return duration
+
+
 class JointRelease:
     """Evaluate a demonstrated velocity field at the arm's current target displacement."""
 
-    def __init__(self, checkpoint, *, diagnostic_turn_deg=None):
+    def __init__(self, checkpoint, *, diagnostic_turn_deg=None, track_measured_fingers=False):
         if diagnostic_turn_deg is not None and not 0 < diagnostic_turn_deg < 180:
             raise ValueError("Invalid diagnostic withdrawal turn")
         self.diagnostic_turn_deg = diagnostic_turn_deg
@@ -66,6 +104,9 @@ class JointRelease:
         ):
             raise ValueError("Invalid joint withdrawal model")
         self.reference = model.get("withdrawal_reference")
+        self.track_measured_fingers = track_measured_fingers
+        if track_measured_fingers and self.reference is None:
+            raise ValueError("Measured withdrawal requires a panel-relative release model")
         if self.reference is not None:
             q = np.asarray(self.reference["joint_position_rad"])
             frame = np.asarray(self.reference["frame_in_robot_base"])
@@ -84,7 +125,7 @@ class JointRelease:
         self.live_frame = self.transport = self.previous_ack = None
         self.reference_travel = np.zeros(7)
 
-    def next_target(self, acknowledged, dt, chain=None):
+    def next_target(self, acknowledged, dt, chain=None, feedback=None):
         if self.park is not None:
             return self.park
         displacement = acknowledged - self.anchor
@@ -97,9 +138,11 @@ class JointRelease:
                     self.transport, acknowledged - self.previous_ack
                 )
             displacement = self.reference_travel
-            qs = np.stack((self.reference["joint_position_rad"] + displacement, acknowledged))
-            _, jac = chain.forward(chain.array(qs))
-            ref_jac, live_jac = jac.detach().cpu().numpy().astype(float)
+            qs = [self.reference["joint_position_rad"] + displacement, acknowledged]
+            if feedback is not None:
+                qs.append(feedback.measured_q)
+            poses, jac = chain.forward(chain.array(np.stack(qs)))
+            ref_jac, live_jac = jac[:2].detach().cpu().numpy().astype(float)
             self.transport = release_transport(
                 ref_jac,
                 live_jac,
@@ -113,6 +156,9 @@ class JointRelease:
         time_to_end = remaining / (speed @ self.axis)
         if self.transport is not None:
             speed = self.transport @ speed
+            if feedback is not None:
+                target_pose, measured_pose = poses[1:].detach().cpu().numpy().astype(float)
+                dt = feedback.step_duration(dt, speed, live_jac, target_pose, measured_pose)
         if time_to_end <= dt:
             # Hold the demonstrated endpoint. A single clear depth sample can occur
             # well before this point and may not persist across subsequent frames.
@@ -136,19 +182,39 @@ class JointRelease:
         if evidence is None or not abs(evidence.time_s - now) <= 1e-8:
             raise ValueError("Missing current contact observation during withdrawal")
         acknowledged = io.delivered_arm_target()
-        if self.anchor is None:
-            if evidence.status != "contact":
-                return None
-            if self.reference is not None:
-                patch = validate_local_contact(
-                    observation.estimate.local, now, generation=observation.generation
+        if self.anchor is None and evidence.status != "contact":
+            return None
+        measured = observation_columns(observation.features, binding)["joint_position"][:7]
+        track = (
+            self.track_measured_fingers
+            and self.park is None
+            and evidence.status in ("contact", "unloading")
+        )
+        feedback = None
+        if self.reference is not None and (self.anchor is None or track):
+            patch = validate_local_contact(
+                observation.estimate.local, now, generation=observation.generation
+            )
+            base_rotation = np.asarray(io.calibration["root_world"])[:3, :3]
+            panel_normal = patch.world_pose.rot[:, 0]
+            if self.anchor is None:
+                self.live_frame = base_rotation.T @ panel_basis(panel_normal)
+            if track:
+                from alexdoor_xas.recording.b1_runtime import array
+
+                feedback = WithdrawalFeedback(
+                    measured,
+                    np.concatenate(io.safety.checks.contact_monitor.faces),
+                    base_rotation.T @ panel_normal,
+                    patch.pose_support.rotation_bound_rad,
+                    array(io.env.velocities).reshape(7),
                 )
-                base_rotation = np.asarray(io.calibration["root_world"])[:3, :3]
-                self.live_frame = base_rotation.T @ panel_basis(patch.world_pose.rot[:, 0])
+        if self.anchor is None:
             self.anchor = acknowledged.copy()
             self.started_s = now
-        measured = observation_columns(observation.features, binding)["joint_position"][:7]
-        target = self.next_target(acknowledged, io.dt, io.tool_fk.chain if self.reference else None)
+        target = self.next_target(
+            acknowledged, io.dt, io.tool_fk.chain if self.reference else None, feedback
+        )
         if self.park is not None and self.parked_s is None:
             self.parked_s = now
         return target - measured

@@ -1840,7 +1840,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         if not retained_hold:
             raise ValueError("Learned withdrawal requires an observed retained-opening goal")
         runner.joint_release = JointRelease(
-            args.release_checkpoint, diagnostic_turn_deg=args.diagnostic_release_turn_deg
+            args.release_checkpoint,
+            diagnostic_turn_deg=args.diagnostic_release_turn_deg,
+            track_measured_fingers=a1_recipe.get("track_measured_withdrawal", False),
         )
     delayed_geometry = (
         geometry is not None and case.get("geometry_clock") == "measured_processing_delay"
