@@ -235,8 +235,9 @@ class PilotMotionEvidence:
         _, _, vh = np.linalg.svd(jacobian, full_matrices=True)
         adjusted = nullspace_target_in_box(target, vh[-1], lo, hi)
         paced = np.clip(adjusted, step_lo, step_hi)
-        if np.array_equal(paced, adjusted):
-            row = adjusted - q
+        if np.array_equal(paced, adjusted) or not self.config.get("restore_paced_tool_pose", True):
+            # Keep the joint-paced push when the only secondary task is loaded wrist alignment.
+            row = paced - q
             return row if align is None else align(observation, row, bounds=(lo, hi))
         paced = np.clip(paced, previous - speed, previous + speed)
         pad = None

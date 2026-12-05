@@ -274,3 +274,43 @@ def test_coarsened_next_traversal_requires_fresh_complete_evidence(missing):
         evidence.load_calibration.require_position_motion_support = unsupported
         with pytest.raises(ValueError, match="outside_fixture_load_position_support"):
             evidence.produce(observation, tool, row, 1, {})
+
+
+def test_wrist_only_correction_receives_the_joint_paced_push():
+    import torch
+
+    producer = object.__new__(PilotMotionEvidence)
+    jac = torch.eye(6, 7).unsqueeze(0)
+    chain = SimpleNamespace(array=torch.as_tensor, forward=lambda _: (None, jac))
+    binding = SimpleNamespace(obs_dim=18, config={"visual_dims": (0, 0)})
+    io = SimpleNamespace(
+        dt=1 / 60,
+        binding=binding,
+        tool_fk=SimpleNamespace(chain=chain),
+        delivered_arm_target=lambda: np.zeros(7),
+    )
+    producer.io = io
+    producer.config = dict(
+        stop_force_domain_n=10, max_joint_speed_rad_s=1, restore_paced_tool_pose=False
+    )
+    producer.acceleration = producer.stop = np.zeros(7)
+    upper = np.ones(7)
+    upper[0] = 0.006
+    producer.load_calibration = SimpleNamespace(
+        q_min=-np.ones(7),
+        q_max=upper,
+        position_support=lambda: (np.zeros((2, 7)), np.zeros((2, 7))),
+    )
+    expected = np.array([0.001, 0.003, 0, 0, 0, 0, 0])
+    original = expected.copy()
+    original[0] = 0.005
+
+    def align(obs, row, *, bounds):
+        np.testing.assert_allclose(row, expected)
+        assert np.all((bounds[0] <= row) & (row <= bounds[1]))
+        return row
+
+    result = producer.supported_push_target(
+        SimpleNamespace(features=np.zeros(18)), original, 6, align=align
+    )
+    np.testing.assert_allclose(result, expected)
