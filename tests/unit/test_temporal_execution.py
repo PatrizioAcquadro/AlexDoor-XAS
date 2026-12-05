@@ -240,7 +240,10 @@ def test_late_push_needs_fresh_contact_and_the_same_material(replay_runner):
     runner, _, approach, execution, _, _ = replay_runner
     early, late = PredictionFixture(approach.config), PredictionFixture(approach.config)
     monitor = SimpleNamespace(result=None)
-    selector = ObservedTurnPush(early, late, monitor, 20)
+    last = PredictionFixture(approach.config)
+    with pytest.raises(ValueError, match="increasing"):
+        ObservedTurnPush(early, late, monitor, 20, additional_stages=[(20, last)])
+    selector = ObservedTurnPush(early, late, monitor, 20, additional_stages=[(34, last)])
     execution.contact_push = selector
     selector.reset("door", 0)
 
@@ -266,12 +269,16 @@ def test_late_push_needs_fresh_contact_and_the_same_material(replay_runner):
         observe(1.6, 24, identity="other")
     observe(1.7, 23)
     assert selector.select(1.7) and selector.policy is late
-    assert selector.switch_angle == pytest.approx(23)
+    assert selector.switches[0] == pytest.approx((1.7, 23))
+    observe(1.8, 35, age=0.1)
+    assert selector.select(1.8) and selector.policy is late
+    observe(2.2, 35)
+    assert selector.select(2.2) and selector.policy is last
     runner.stop("observed_stop", 42)
-    assert runner.late_push_switch == pytest.approx((1.7, 23))
-    assert selector.policy is early and selector.late_switch_s is None
+    np.testing.assert_allclose(runner.late_push_switches, [(1.7, 23), (2.2, 35)])
+    assert selector.policy is early and not selector.switches
     runner.reset()
-    assert runner.late_push_switch == (None, None)
+    assert runner.late_push_switches == ()
 
 
 def test_stale_current_state_stops_pending_chunk_before_replan(replay_runner):

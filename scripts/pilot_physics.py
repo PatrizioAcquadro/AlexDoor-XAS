@@ -169,7 +169,7 @@ def run_pilot(argv, runtime):
         action="store_true",
         help="Use redundant arm motion to keep a learned push within its loaded calibration",
     )
-    parser.add_argument("--late-push-checkpoint", type=Path)
+    parser.add_argument("--late-push-checkpoint", type=Path, action="append", default=[])
     parser.add_argument(
         "--align-learned-tool",
         nargs="?",
@@ -180,6 +180,8 @@ def run_pilot(argv, runtime):
     parser.add_argument(
         "--late-push-turn-deg",
         type=float,
+        action="append",
+        default=[],
         help="Observed panel rotation since contact for the late learned push",
     )
     parser.add_argument(
@@ -334,10 +336,16 @@ def run_pilot(argv, runtime):
         and args.teacher_at_approach_gap_m is None
     ):
         parser.error("Joint approach requires an ordinary start with a learned push")
-    if (args.late_push_checkpoint is None) != (args.late_push_turn_deg is None) or (
-        args.late_push_checkpoint is not None and not args.push_checkpoint
+    if len(args.late_push_checkpoint) != len(args.late_push_turn_deg) or (
+        args.late_push_checkpoint and not args.push_checkpoint
     ):
-        parser.error("Late push requires an initial push checkpoint and observed turn")
+        parser.error("Each late push requires an initial push checkpoint and a paired turn")
+    args.push_stages = list(zip(args.late_push_turn_deg, args.late_push_checkpoint, strict=True))
+    if any(not 0 < turn < 180 for turn, _ in args.push_stages) or any(
+        a >= b for a, b in zip(args.late_push_turn_deg, args.late_push_turn_deg[1:], strict=False)
+    ):
+        parser.error("Learned push turns must increase between 0 and 180 degrees")
+    args.late_push_turn_deg, args.late_push_checkpoint = next(iter(args.push_stages), (None, None))
     if args.joint_push_checkpoint is not None and (
         args.push_checkpoint
         or args.late_push_checkpoint
@@ -1333,6 +1341,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             joint_push_checkpoint=args.joint_push_checkpoint,
             late_push_checkpoint=args.late_push_checkpoint,
             late_push_turn_deg=args.late_push_turn_deg,
+            additional_push_stages=args.push_stages[1:],
         )
         observer, policy = runner.observer, runner.policy
     else:
@@ -1462,6 +1471,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 dict(
                     late_push_checkpoint=str(args.late_push_checkpoint),
                     late_push_turn_deg=args.late_push_turn_deg,
+                    push_stages=[(deg, str(path)) for deg, path in args.push_stages],
                 )
                 if args.late_push_checkpoint
                 else {}
@@ -1948,6 +1958,19 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         replan_rgbd_age_s=image_ages,
         replan_encoder_age_s=state_ages,
     )
+    push_transitions = []
+    for i, (threshold, path) in enumerate(args.push_stages):
+        when, turn = (
+            runner.late_push_switches[i] if i < len(runner.late_push_switches) else (None, None)
+        )
+        push_transitions.append(
+            dict(
+                checkpoint=str(path),
+                observed_turn_trigger_deg=threshold,
+                switch_time_s=when,
+                observed_turn_deg=turn,
+            )
+        )
     return dict(
         passed=episode_passed,
         recording_complete=recording_complete,
@@ -1963,15 +1986,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         action_space=policy.action_space,
         checkpoint=str(args.checkpoint),
         **(
-            dict(
-                late_push=dict(
-                    checkpoint=str(args.late_push_checkpoint),
-                    observed_turn_trigger_deg=args.late_push_turn_deg,
-                    switch_time_s=runner.late_push_switch[0],
-                    observed_turn_deg=runner.late_push_switch[1],
-                )
-            )
-            if args.late_push_checkpoint
+            dict(late_push=push_transitions[0], push_transitions=push_transitions)
+            if push_transitions
             else {}
         ),
         **(

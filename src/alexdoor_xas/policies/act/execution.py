@@ -179,25 +179,38 @@ class ContactPushPolicy:
 class ObservedTurnPush(ContactPushPolicy):
     """Choose the late ACT push at a replan after measured contact and panel rotation."""
 
-    def __init__(self, early, late, monitor, turn_deg):
-        if not np.isfinite(turn_deg) or not 0 < turn_deg < 180:
-            raise ValueError("Expected a positive panel turn below 180 degrees")
+    def __init__(self, early, late, monitor, turn_deg, *, additional_stages=()):
+        stages = [(turn_deg, late), *additional_stages]
+        turns = [turn for turn, _ in stages]
+        if not all(0 < turn < 180 for turn in turns) or np.any(np.diff(turns) <= 0):
+            raise ValueError("Expected increasing observed panel turns below 180 degrees")
         super().__init__(early, monitor)
-        self.early, self.late, self.turn_deg = early, late, turn_deg
-        self.anchor = self.identity = self.angle = self.late_switch_s = self.switch_angle = None
+        self.early, self.stages = early, stages
+        self.switches = []
+        self.anchor = self.identity = self.angle = None
+
+    @property
+    def late_switch_s(self):
+        return self.switches[0][0] if self.switches else None
+
+    @property
+    def switch_angle(self):
+        return self.switches[0][1] if self.switches else None
 
     def reset(self, episode_id, generation):
         self.policy = self.early
         super().reset(episode_id, generation)
-        self.late.reset(episode_id, generation)
-        self.anchor = self.identity = self.angle = self.late_switch_s = self.switch_angle = None
+        for _, policy in self.stages:
+            policy.reset(episode_id, generation)
+        self.switches.clear()
+        self.anchor = self.identity = self.angle = None
 
     def observe_observation(self, observation):
         from alexdoor_xas.perception.contracts import validate_local_contact
 
         super().observe_observation(observation)
         self.angle = None
-        if self.contact_since is None or self.late_switch_s is not None:
+        if self.contact_since is None or len(self.switches) == len(self.stages):
             return
         patch = validate_local_contact(
             observation.estimate.local, observation.time_s, generation=observation.generation
@@ -216,13 +229,12 @@ class ObservedTurnPush(ContactPushPolicy):
 
     def select(self, now):
         enabled = super().select(now)
-        if (
-            enabled
-            and self.angle is not None
-            and self.angle >= self.turn_deg
-            and self.late_switch_s is None
-        ):
-            self.policy, self.late_switch_s, self.switch_angle = self.late, now, self.angle
+        index = len(self.switches)
+        if enabled and self.angle is not None and index < len(self.stages):
+            threshold, policy = self.stages[index]
+            if self.angle >= threshold:
+                self.policy = policy
+                self.switches.append((now, self.angle))
         return enabled
 
 
@@ -413,6 +425,7 @@ def temporal_a1_runner(
     joint_push_checkpoint=None,
     late_push_checkpoint=None,
     late_push_turn_deg=None,
+    additional_push_stages=(),
 ):
     """Load a compatible checkpoint and explicitly opt into temporal A1 execution.
 
@@ -437,8 +450,10 @@ def temporal_a1_runner(
         checkpoint, config=config, runtime_asset=io.robot_asset, device=device
     )
     contact_push = None
-    if (late_push_checkpoint is None) != (late_push_turn_deg is None) or (
-        late_push_checkpoint is not None and push_checkpoint is None
+    if (
+        (late_push_checkpoint is None) != (late_push_turn_deg is None)
+        or (late_push_checkpoint is not None and push_checkpoint is None)
+        or (additional_push_stages and late_push_checkpoint is None)
     ):
         raise ValueError("Late push requires an initial push checkpoint and observed turn")
     if joint_push_checkpoint is not None:
@@ -453,10 +468,15 @@ def temporal_a1_runner(
         if late_push_checkpoint is None:
             contact_push = ContactPushPolicy(push_policy, monitor)
         else:
-            late = TemporalActPolicy.from_checkpoint(
-                late_push_checkpoint, config=config, runtime_asset=io.robot_asset, device=device
+            stages = []
+            for turn, path in [(late_push_turn_deg, late_push_checkpoint), *additional_push_stages]:
+                late = TemporalActPolicy.from_checkpoint(
+                    path, config=config, runtime_asset=io.robot_asset, device=device
+                )
+                stages.append((turn, late))
+            contact_push = ObservedTurnPush(
+                push_policy, stages[0][1], monitor, stages[0][0], additional_stages=stages[1:]
             )
-            contact_push = ObservedTurnPush(push_policy, late, monitor, late_push_turn_deg)
     observations = IncrementalObservationBuilder(
         config, episode_id=episode_id, feedback_contract=feedback_contract
     )

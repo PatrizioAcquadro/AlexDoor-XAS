@@ -296,7 +296,7 @@ class B1Runner:
         self.pilot_inference_only = pilot_inference_only
         self.admission_source = admission_source
         self.push_switch_time_s = None
-        self.late_push_switch = (None, None)
+        self.late_push_switches = ()
         self.push_posture = None
         self.push_tracking = None
         self.panel_alignment = None
@@ -319,7 +319,7 @@ class B1Runner:
     def reset(self, seed=0):
         self.pending.clear()
         self.push_switch_time_s = None
-        self.late_push_switch = (None, None)
+        self.late_push_switches = ()
         self.posture_updates = 0
         if self.joint_approach is not None:
             self.joint_approach.reset()
@@ -336,14 +336,15 @@ class B1Runner:
         self.io.reset()
         self.stopped = False
 
+    @property
+    def late_push_switch(self):
+        return self.late_push_switches[0] if self.late_push_switches else (None, None)
+
     def stop(self, reason, steps, *, complete=False):
         switch = getattr(self.policy, "contact_push", None)
         self.push_switch_time_s = None if switch is None else switch.switch_time_s
         # Resetting the temporal observer also resets the policy selector.
-        self.late_push_switch = (
-            getattr(switch, "late_switch_s", None),
-            getattr(switch, "switch_angle", None),
-        )
+        self.late_push_switches = tuple(getattr(switch, "switches", ()))
         self.pending.clear()
         self.source = None
         self.io.stop()
