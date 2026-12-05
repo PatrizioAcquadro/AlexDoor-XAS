@@ -116,6 +116,17 @@ def test_missing_features_retained_and_interruption_stays_incomplete(tmp_path):
         assert len(h5["captures/frame"]) == 1
 
 
+def test_geometry_only_capture_preserves_policy_image_join_and_periodic_clock(tmp_path):
+    path = tmp_path / "geometry-cadence.hdf5"
+    log = writer(path)
+    for tick in range(7):
+        log.observe(sensor(tick), observation(tick, 0), {}, geometry_submitted=tick == 3)
+    log.close()
+    with h5py.File(path) as h5:
+        np.testing.assert_array_equal(h5["captures/frame"][:], [1, 4, 7])
+        assert (h5["control/image_indices"][:] == 0).all()
+
+
 def test_future_features_and_command_or_feedback_clock_refuse(tmp_path):
     log = writer(tmp_path / "bad-clock.hdf5")
     log.observe(sensor(0), observation(0, 0), {})

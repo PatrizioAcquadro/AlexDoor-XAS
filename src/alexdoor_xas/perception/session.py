@@ -565,7 +565,7 @@ class SessionProvider:
         self.frame_transport = frame_transport
         self.geometry_filter = geometry_filter
         self.synchronous_simulation = synchronous_simulation
-        self.inference_period_s = inference_period_s
+        self.default_inference_period_s = inference_period_s
         self.tracking = (
             PanelTracking(PublishedTrackingEngine(), self.config, **tracking_options)
             if tracking
@@ -586,6 +586,7 @@ class SessionProvider:
     def reset(self, *, preload=None):
         if preload is None:
             preload = self.preload_on_reset
+        self.inference_period_s = self.default_inference_period_s
         self.generation += 1
         self.engine.reset(preload=preload)
         if self.tracking:

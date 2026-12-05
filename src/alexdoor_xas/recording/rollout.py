@@ -138,7 +138,7 @@ class RolloutWriter:
             self._flush_group(group)
         self.file.flush()
 
-    def observe(self, sensor, observation, robot_state):
+    def observe(self, sensor, observation, robot_state, *, geometry_submitted=False):
         """Call after the actual observer; its support identifies consumed frames.
 
         Image capture continues at the declared cadence even when the observer
@@ -165,7 +165,7 @@ class RolloutWriter:
         if used and support.recent.acquired_s != t:
             raise ValueError("invalid_rollout_feature_clock")
         periodic = self.last_capture_s is None or t - self.last_capture_s >= self.period - 1e-9
-        if periodic or used and frame not in self.captures:
+        if periodic or (used or geometry_submitted) and frame not in self.captures:
             raw = {key: numpy(value) for key, value in sensor.items()}
             raw.update(time_s=np.float64(t), frame=np.int64(frame))
             rgb, depth, valid = (np.asarray(raw[k]) for k in ("rgb", "depth_m", "valid_depth"))

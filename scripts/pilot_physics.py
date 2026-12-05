@@ -1542,6 +1542,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 actual_tool_position=position,
                 actual_tool_rotation=Rotation.from_quat(quaternion).as_matrix(),
             ),
+            geometry_submitted=getattr(geometry, "last_submitted_s", None) == sensor["time_s"],
         )
         # Independent truth is persisted only here, never passed back to IO or
         # the observer. Native contact records keep their original categories.

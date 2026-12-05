@@ -1330,6 +1330,12 @@ def observed_pilot_runtime(
     if geometry_clock not in ("synchronous_simulation", "measured_processing_delay"):
         raise ValueError("invalid_geometry_clock")
     synchronous = geometry_clock == "synchronous_simulation"
+    period = config.get("geometry_inference_period_s", 0.1)
+    contact_period = config.get("contact_geometry_inference_period_s")
+    if contact_period is not None and not (
+        np.isfinite(contact_period) and env.step_dt <= contact_period <= period
+    ):
+        raise ValueError("Invalid contact geometry inference period")
     geometry = session_provider(
         live_recipe,
         model_root,
@@ -1340,7 +1346,7 @@ def observed_pilot_runtime(
         # simulated dispatch time plus measured worker and adapter wall time.
         clock=(lambda: float(env.capture.sample.time_s)) if synchronous else None,
         synchronous_simulation=synchronous,
-        inference_period_s=config.get("geometry_inference_period_s", 0.1),
+        inference_period_s=period,
         inspection_samples_only=True,
         preserve_inspection_samples=not synchronous,
         preload=False,
@@ -1418,6 +1424,8 @@ def observed_pilot_runtime(
     contact_log = (Path(output) / "operational-contact.jsonl").open("x")
 
     def record_contact(evidence):
+        if contact_period is not None:
+            geometry.inference_period_s = contact_period if evidence.status == "contact" else period
         contact_log.write(json.dumps(asdict(evidence), allow_nan=False) + "\n")
         contact_log.flush()
 
