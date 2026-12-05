@@ -17,6 +17,7 @@ from alexdoor_xas.perception.admission import ActionAdmission, ActionLimits, Act
 from alexdoor_xas.perception.contact_geometry import distal_body_order, observed_front_extent
 from alexdoor_xas.perception.contracts import FieldSupport, validate_local_contact
 from alexdoor_xas.perception.evaluation import json_safe
+from alexdoor_xas.perception.load import motion_stop_position_bounds
 from alexdoor_xas.perception.local_admission import (
     LocalActionSupport,
     MaterialMotionSupport,
@@ -1097,11 +1098,15 @@ class PilotMotionEvidence:
         )
         diagnostics["contact_free_stop_margin_m"] = float(contact_free_stop_margin)
         diagnostics["future_stop_force_domain_n"] = self.config["stop_force_domain_n"]
-        # Apply position support before entry, not only after observing
-        # an envelope exit. These are the same joint travel bounds used by the
-        # independently checked full robot sweep and stopping volumes above.
-        motion_q_lower = np.array([positions[name] - joint_travel[name] for name in ARM_JOINTS])
-        motion_q_upper = np.array([positions[name] + joint_travel[name] for name in ARM_JOINTS])
+        # Check the loaded calibration across the upcoming motion and stop.
+        # Joint position support can use the direction measured by each encoder.
+        motion_q_lower, motion_q_upper = motion_stop_position_bounds(
+            np.array([positions[name] for name in ARM_JOINTS]),
+            dq,
+            io.dt,
+            self.acceleration,
+            self.stop,
+        )
         try:
             self.load_calibration.require_position_motion_support(
                 motion_q_lower,

@@ -15,11 +15,30 @@ from alexdoor_xas.perception.contracts import (
     OPERATIONAL_V1,
 )
 from alexdoor_xas.perception.control import ObservedControlChecks
-from alexdoor_xas.perception.load import ResidualLoadModel
+from alexdoor_xas.perception.load import ResidualLoadModel, motion_stop_position_bounds
 from alexdoor_xas.perception.local_admission import admit_local_action
 from alexdoor_xas.policies.observations import PolicyObservation
 from alexdoor_xas.policies.rollout import ActionAdapter
 from perception_helpers import load_inputs, local_inputs
+
+
+def test_signed_position_bounds_enclose_reversal_and_full_stop_travel():
+    position = np.array([0.68, 0.0, -0.4, 0.1])
+    velocity = np.array([-0.015, 0.0, 0.13, -0.6])
+    acceleration = np.array([38.2, 2.0, 24.0, 0.5])
+    stop = np.array([0.006, 0.003, 0.01, 0.02])
+    dt = 1 / 60
+    lower, upper = motion_stop_position_bounds(position, velocity, dt, acceleration, stop)
+    for t in np.linspace(0, dt, 21):
+        for sign in (-1, 1):
+            q = position + velocity * t + sign * 0.5 * acceleration * t**2
+            assert np.all(lower <= q - stop + 1e-12)
+            assert np.all(upper >= q + stop - 1e-12)
+    symmetric = abs(velocity) * dt + 0.5 * acceleration * dt**2 + stop
+    np.testing.assert_allclose(lower[[0, 1, 3]], (position - symmetric)[[0, 1, 3]])
+    np.testing.assert_allclose(upper[[1, 2]], (position + symmetric)[[1, 2]])
+    assert upper[0] < position[0] + symmetric[0]
+    assert upper[3] == position[3] + stop[3]
 
 
 @pytest.mark.parametrize("space", [A1_JOINT_DELTA, A2_EE_DELTA])

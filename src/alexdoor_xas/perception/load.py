@@ -10,6 +10,17 @@ from alexdoor_xas.perception.admission import admit_load
 from alexdoor_xas.perception.contracts import RobotFeedback
 
 
+def motion_stop_position_bounds(position, velocity, dt, acceleration_bound, stop_travel):
+    """Enclose all joint positions through one control interval and the ensuing stop."""
+    advance = velocity * dt
+    remainder = 0.5 * acceleration_bound * dt**2
+    # The lower bounding parabola is concave and the upper is convex.
+    # Their outer extrema occur at the start or end, including when velocity reverses.
+    lower = position + np.minimum(0, advance - remainder) - stop_travel
+    upper = position + np.maximum(0, advance + remainder) + stop_travel
+    return lower, upper
+
+
 class LoadEnvelopeError(ValueError):
     """Machine-readable empirical-domain refusal without changing its reason."""
 
