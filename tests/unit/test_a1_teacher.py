@@ -229,6 +229,17 @@ def test_pressure_spikes_bound_relative_trim_while_transport_tracks_moving_surfa
     ) == pytest.approx(-0.003 * teacher.dt)
 
 
+@pytest.mark.parametrize("speed", [-0.015, 0.0, 0.015])
+def test_moving_surface_preserves_compression_limit_in_its_own_frame(speed):
+    teacher = teacher_fixture(transport_surface_motion=True, limit_pressure_rate=True)
+    cap = teacher.setup.compression_m
+    for sign in (-1, 1):
+        offset = teacher.loaded_advance(
+            sign * cap, sign * 2, speed, 0.1, pushing=False, motion_fraction=0
+        )
+        assert offset - teacher.dt * speed == pytest.approx(sign * cap)
+
+
 def test_surface_transport_tapers_only_forward_drive_and_preserves_small_pressure_corrections():
     teacher = teacher_fixture(limit_pressure_rate=True, transport_surface_motion=True)
     speed = 0.001

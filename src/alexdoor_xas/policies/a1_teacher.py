@@ -508,7 +508,7 @@ class SensorA1Teacher:
     ):
         # Preserve delivered spring deflection across acquisition. Advance the
         # rest target through the compliant servo; the force loop can slow or
-        # reverse it as pressure builds. The cap is relative to measured FK.
+        # reverse it as pressure builds.
         # Under confirmed support the encoder-measured hand speed tracks the
         # normal motion of the contacting surface, including inertial coasting.
         speed = max(normal_speed, self.push_speed_floor) if pushing else normal_speed
@@ -536,12 +536,12 @@ class SensorA1Teacher:
             # in the common probe. Only the relative pressure trim is limited.
             limit = self.dt * self.setup.compression_m / self.setup.sustain_s
             correction = np.clip(correction, -limit, limit)
+        # Compression is relative to the loaded surface. A translating surface
+        # carries the reference with it even at the compression limit.
+        relative = elastic + self.dt * (speed - transport) + correction
         return float(
-            np.clip(
-                elastic + self.dt * speed + correction,
-                -self.setup.compression_m,
-                self.setup.compression_m,
-            )
+            self.dt * transport
+            + np.clip(relative, -self.setup.compression_m, self.setup.compression_m)
         )
 
     def step_bounds(self, q):
