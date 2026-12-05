@@ -356,6 +356,23 @@ The separate 95% teacher collection on Blackwell sustained 9.78° during its lea
 
 At the 85% and 95% tracking stops, the final applied setpoints exceeded the existing 13 mm position-response allowance. Final orientation errors were 1.05° and 1.12°, respectively, within the 0.04 rad response allowance. Tracking pacing in `13d8a38` uses encoder velocity and the previous acknowledged setpoint to reduce growth in position error. On each run's last 61 recorded commands, GPU replay adjusted five targets at 85% and six at 95%. Against the same measured endpoints the final errors became 12.74 and 12.54 mm. The revised targets need closed-loop evaluation to establish their effect on pressure and door motion. Scores, switch times, force measurements, intake review and replay values are in `feedback-control-dec03/d1-late-push-corrections-and-tracking.json`. [[topics/b1-policy-pilot]]
 
+### D1 tracking forecasts, contact pressure and camera timing
+
+| D1 Steel trial | Sustained opening | Outcome |
+|---|---:|---|
+| Autonomous 85%, tracked wrist | 34.01° | The policy made 41 tracking adjustments and retained continuous physical contact. The last setpoint was 13.010 mm ahead of the measured wrist. The previous run sustained 32.62°. |
+| Autonomous 95%, tracked wrist | 7.16° | No tracking adjustment was requested. At 44.583 s wrist tilt was 0.73° and camera-normal uncertainty was 4.37°. The preceding run sustained 33.90°. |
+| Dim, 22 s takeover with averaged pressure | 34.70° | The teacher issued seven commands before contact load was lost. The earlier single-interval feedback takeover sustained 39.73°. |
+| Bright, 15 s takeover collection | 5.94° | Wrist tilt reached 0.92° with 4.12° camera-normal uncertainty before the teacher took control. |
+
+All four trials stopped before the loaded hold or withdrawal. All passed the two independent stop checks with zero recorded physical violations. Neither takeover supplied qualified commands. No model was trained from these runs.
+
+**Wrist tracking.** The 85% terminal command had 12.949 mm forecast error and 13.010 mm measured error. The wrist moved 0.067 mm away from its one-tick encoder forecast. A Gautschi H100 replay applied the largest prediction miss from the preceding six completed control ticks as a planning reserve. This changed ten of 241 recorded targets. Against the same measured endpoints the revised final target was 12.939 mm away and the maximum across the replay was 12.953 mm. The measured-response limit stayed at 13 mm. A closed-loop trial is needed to evaluate the revised hand motion. See `92f15aa`.
+
+**Teacher pressure.** In the earlier dim near-goal takeover, 26 of 161 teacher ticks used the full 3 mm compression allowance just to retain the existing deflection and follow the moving surface, even before applying a positive pressure correction. At the first such tick, existing deflection was 2.798 mm and measured forward motion per tick was 0.214 mm. The seven-command averaged-pressure takeover never reached this limit. The corrected teacher carries the observed surface displacement separately from the bounded compression. See `76d3987`.
+
+**Camera timing.** The final 95% and bright observations retained local pose certificates from 44.4 and 44.7 s. The last RGB-D frames had arrived at 44.5 and 44.8 s. Both wrist checks stopped the arm 0.083 s after the last frame under continuous physical contact. The follow-up uses 20 Hz RGB-D geometry processing during observed contact and preserves the ACT image-history cadence. Each additional submitted frame is retained for review. This trial uses the synchronous simulation clock. See `6502c41` and [[topics/b1-policy-pilot]]. Scores, qualification decisions and replay records are in `feedback-control-dec03/d1-tracking-pressure-and-rgbd-results.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
