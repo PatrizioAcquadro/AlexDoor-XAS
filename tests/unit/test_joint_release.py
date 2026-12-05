@@ -34,6 +34,15 @@ def test_release_continues_through_first_observed_clearance_and_holds_the_learne
     observation = SimpleNamespace(time_s=1.0, features=np.zeros(18))
     opening = SimpleNamespace(held=False, last_time=1.0, separated_at=None)
     assert policy.action(observation, opening, io, binding) is None
+    probe = JointRelease(checkpoint, diagnostic_turn_deg=32)
+    opening.turn_deg = 31
+    assert probe.action(observation, opening, io, binding) is None
+    opening.turn_deg = 32
+    contact.status = "separated"
+    assert probe.action(observation, opening, io, binding) is None
+    contact.status = "contact"
+    assert probe.action(observation, opening, io, binding) is not None
+    assert not opening.held and policy.started_s is None
     opening.held = True
     np.testing.assert_allclose(
         policy.action(observation, opening, io, binding), ack + 0.1 * np.array(axis)

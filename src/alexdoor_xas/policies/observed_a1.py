@@ -32,6 +32,7 @@ class ObservedOpening:
         self.hold.clear()
         self.tail.clear()
         self.identity = self.closed_normal = self.last_time = None
+        self.turn_deg = None
         self.held = self.withdrawing = False
         self.separated_at = self.held_tool = None
 
@@ -57,6 +58,7 @@ class ObservedOpening:
             self.closed_normal[0] * normal[1] - self.closed_normal[1] * normal[0],
             self.closed_normal @ normal,
         )
+        self.turn_deg = float(np.rad2deg(abs(angle)))
         if (
             contact is None
             or not np.isfinite(contact.time_s)

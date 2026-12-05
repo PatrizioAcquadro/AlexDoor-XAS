@@ -546,6 +546,14 @@ class B1Runner:
                         observation, contact, self.io.tool_pose(), dq[:7]
                     ):
                         return self.stop("observed_task_complete", steps)
+                    release = self.joint_release
+                    if (
+                        getattr(release, "diagnostic_turn_deg", None) is not None
+                        and release.parked_s is not None
+                        and observation.time_s - release.parked_s
+                        >= self.observed_opening.setup.stabilization_min_s
+                    ):
+                        return self.stop("diagnostic_withdrawal_window_complete", steps)
                 if isinstance(self.policy, MatchedReplay) and steps == self.policy.control_ticks:
                     return self.stop("replay_complete", steps)
                 if self.adapter.done:

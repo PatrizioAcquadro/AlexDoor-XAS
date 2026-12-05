@@ -381,6 +381,23 @@ The 85% forecast-reserve trial sustained 33.69° before the tracking stop. At 95
 
 In the dim trial, from 62.00 to 64.85 s the observed panel yaw changed from −36.50° to −40.51°, while encoder wrist yaw went from −38.36° to −44.46°. Requested wrist yaw reached −44.89°. A bounded linearized solve on the final three seconds found capacity for an additional 1°/s correction toward the observed normal at all 31 sampled targets while preserving fingertip translation and tool roll. This is a local kinematic result. The autonomous trial applies wrist feedback after joint pacing, retaining the original push weights and omitting full-pose compensation. The assisted trials switch on observed panel rotation and return control to the learned withdrawal on a sensor-confirmed hold. See `feedback-control-dec03/d1-observed-turn-and-final-wrist.json` and [[topics/b1-policy-pilot]].
 
+### D1 wrist correction and four teacher handoffs
+
+The autonomous dim wrist correction sustained 31.91° versus 39.87° in the preceding run on elab1. The arm made 353 final-target wrist corrections. Its last wrist setpoint was 13.71 mm from the measured wrist against the 13 mm response limit. The door reached 32.58°, and the final clearance was 0.17 mm. The policy never held or withdrew.
+
+| Assisted D1 trial | Sustained opening | Teacher commands | Terminal observation |
+|---|---:|---:|---|
+| Dim, 32° trigger on elab1 | 31.28° | 7 | Contact load was lost after takeover. |
+| Dim, 32° trigger on Blackwell | 31.23° | 6 | Contact load was lost after takeover. |
+| 85% light, 17° trigger | 0.00° | 0 | Contact search reached 3.02 s and 25.08 mm of travel. The measured physical gap was 0.63 mm. |
+| Bright, 18° trigger | 7.06° | 0 | The camera estimate could no longer establish the required clearance from the target relief. |
+
+All five runs passed both independent stops. No D1 run established a hold or issued a learned withdrawal command. Gautschi rejected all four corrections. The two dim interventions lasted less than the half-second required to verify supported teacher push.
+
+In the first dim teacher command, the target moved 3.58 mm tangentially on elab1 and 1.77 mm on Blackwell while advancing 0.24 mm and 0.20 mm along the panel normal. The teacher recomputed a joint solution about the measured encoders. Its planning range also called for an immediate return from joint positions within the preceding learner's loaded operating range. Both first commands moved at least one joint by 0.43°. A one-tick GPU replay requested the same normal travel from each preceding acknowledged setpoint while holding its wrist orientation. Tangential target travel fell below 0.01 mm in both replays, and the largest joint changes fell to 0.124° and 0.104°. These are kinematic target measurements. The simulated contact response requires a new rollout. See `fcb2c80`, `feedback-control-dec03/d1-wrist-stop-and-four-handoffs.json`, and [[topics/b1-policy-pilot]].
+
+Separate withdrawal probes use the original learned approach and push to reach selected panel angles under load. They test clearance and retention independently of hold initiation. The 85% ordinary search comparison allows six seconds within the same 30 mm travel limit, based on the 5–6 mm/s approach speeds measured in the successful demonstrations. In the failed 85% run the physical gap decreased from 3.42 mm to 0.63 mm in the final 0.53 s. Force, travel, admission and independent task checks remain in effect.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

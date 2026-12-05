@@ -183,6 +183,12 @@ def run_pilot(argv, runtime):
         help="Observed panel rotation since contact for the late learned push",
     )
     parser.add_argument(
+        "--diagnostic-release-turn-deg",
+        type=float,
+        help="Probe learned withdrawal from an observed loaded turn before hold. "
+        "Excluded from full-task evaluation and demonstration intake.",
+    )
+    parser.add_argument(
         "--release-checkpoint",
         type=Path,
         help="Learned joint withdrawal after a sensor-confirmed held opening",
@@ -355,6 +361,17 @@ def run_pilot(argv, runtime):
         parser.error("Joint posture and tool alignment feedback require a learned push rollout")
     if args.align_learned_tool == "hold" and args.release_checkpoint is None:
         parser.error("Hold-phase wrist alignment requires the observed hold and learned withdrawal")
+    if args.diagnostic_release_turn_deg is not None and not (
+        args.release_checkpoint
+        and args.push_checkpoint
+        and args.temporal_act
+        and not frozen
+        and 0 < args.diagnostic_release_turn_deg < 180
+        and args.teacher_at_turn_deg is None
+        and args.teacher_after_contact_s is None
+        and args.teacher_at_approach_gap_m is None
+    ):
+        parser.error("Diagnostic withdrawal requires an ordinary learned push and observed turn")
     if args.release_checkpoint is not None and (
         args.mode != "rollout"
         or not (
@@ -1374,8 +1391,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         policy = MatchedReplay(dataset, "reference", absolute_joint_targets=absolute_targets)
     from alexdoor_xas.policies.temporal import TemporalConfig
 
+    withdrawal_probe = args.diagnostic_release_turn_deg is not None
     normal_learned = not (
-        teacher or args.intermediate_state or reference_mode or prefix_mode or takeover_mode
+        withdrawal_probe
+        or teacher
+        or args.intermediate_state
+        or reference_mode
+        or prefix_mode
+        or takeover_mode
     )
     recording = RolloutWriter(
         args.output / "rollout.hdf5",
@@ -1401,6 +1424,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if teacher
             else "operational_reference_diagnostic"
             if reference_mode
+            else "observed_turn_withdrawal_diagnostic"
+            if withdrawal_probe
             else "sensor_teacher_takeover_diagnostic"
             if takeover_mode
             else "observed_prefix_phase_diagnostic"
@@ -1422,6 +1447,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             teacher_after_contact_s=args.teacher_after_contact_s,
             teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
             teacher_at_turn_deg=args.teacher_at_turn_deg,
+            diagnostic_release_turn_deg=args.diagnostic_release_turn_deg,
             inspection=inspection,
             control_dt=io.dt,
             family=args.family,
@@ -1813,7 +1839,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
 
         if not retained_hold:
             raise ValueError("Learned withdrawal requires an observed retained-opening goal")
-        runner.joint_release = JointRelease(args.release_checkpoint)
+        runner.joint_release = JointRelease(
+            args.release_checkpoint, diagnostic_turn_deg=args.diagnostic_release_turn_deg
+        )
     delayed_geometry = (
         geometry is not None and case.get("geometry_clock") == "measured_processing_delay"
     )
@@ -1839,7 +1867,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         if args.temporal_act or teacher:
             episode_passed &= result.reason == "observed_task_complete"
         phase_passed = bool(episode_passed and args.intermediate_state)
-        episode_passed &= not (prefix_mode or takeover_mode)
+        episode_passed &= not (prefix_mode or takeover_mode or withdrawal_probe)
         episode_passed &= not bool(args.intermediate_state)
         outcome = dict(
             passed=episode_passed,
@@ -1985,6 +2013,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if teacher
             else "operational_reference_diagnostic"
             if reference_mode
+            else "observed_turn_withdrawal_diagnostic"
+            if withdrawal_probe
             else "sensor_teacher_takeover_diagnostic"
             if takeover_mode
             else "observed_prefix_phase_diagnostic"
@@ -2007,6 +2037,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         teacher_after_contact_s=args.teacher_after_contact_s,
         teacher_at_approach_gap_m=args.teacher_at_approach_gap_m,
         teacher_at_turn_deg=args.teacher_at_turn_deg,
+        diagnostic_release_turn_deg=args.diagnostic_release_turn_deg,
         reference_cycle_success=(
             False if physical_result is None else physical_result["reference_cycle_success"]
         ),

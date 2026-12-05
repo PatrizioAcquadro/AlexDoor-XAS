@@ -43,7 +43,10 @@ def release_transport(reference_jac, live_jac, reference_frame, live_frame):
 class JointRelease:
     """Evaluate a demonstrated velocity field at the arm's current target displacement."""
 
-    def __init__(self, checkpoint):
+    def __init__(self, checkpoint, *, diagnostic_turn_deg=None):
+        if diagnostic_turn_deg is not None and not 0 < diagnostic_turn_deg < 180:
+            raise ValueError("Invalid diagnostic withdrawal turn")
+        self.diagnostic_turn_deg = diagnostic_turn_deg
         model = json.loads(Path(checkpoint).read_text())
         self.axis = np.asarray(model["progress_axis"], dtype=float)
         self.knots = np.asarray(model["progress_rad"], dtype=float)
@@ -119,8 +122,14 @@ class JointRelease:
 
     def action(self, observation, opening, io, binding):
         now = observation.time_s
-        if self.anchor is None and not opening.held:
-            return None
+        if self.anchor is None:
+            ready = (
+                opening.held
+                if self.diagnostic_turn_deg is None
+                else (opening.turn_deg is not None and opening.turn_deg >= self.diagnostic_turn_deg)
+            )
+            if not ready:
+                return None
         if opening.last_time != now:
             raise ValueError("Missing current opening observation during withdrawal")
         evidence = io.safety.checks.contact_monitor.result
