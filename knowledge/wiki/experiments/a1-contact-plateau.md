@@ -469,6 +469,21 @@ At the first dim ordinary release step, the delivered joint target moved the fin
 
 The optional encoder-based preload correction places the learned joint increment relative to the measured arm when necessary. On the two recorded dim releases the resulting proposals pointed outward from both the encoders and the prior setpoint on all 12 ticks. FK gave minimum outward margins of 0.03–0.52 mm from the measured fingers and 1.31–2.95 mm from the prior targets. On the separate successful 85% diagnostic the correction changed four of the first ten commands. These replay results describe command geometry. Closed-loop trials must measure actual hand clearance, retained opening and speed. See `feedback-control-dec03/d1-preload-withdrawal-replay.json`, `feedback-control-dec03/closed-loop.json` and [[topics/b1-policy-pilot]].
 
+### D1 autonomous opening and hand clearance in dim light
+
+The frozen sensor-only A1 controller from `24197de` completed the open-and-clear task on elab1 and Blackwell at 90% rendered light. Both ordinary starts used seed 6200 and zero teacher commands. The independently scored terminal criterion was in place before the runs: actual opening of at least 41.5° for the 42° goal, force-free hand clearance and measured retreat of at least 10 mm, two seconds retained, a settled tail, completion recognized from sensors, and both stop checks. The separate loaded-hold benchmark scored both trials as failures because the hand started withdrawing while the door was still opening.
+
+| Ordinary D1 dim trial | Opening at withdrawal | Final opening | Final hand gap | Time above the terminal opening with hand clear |
+|---|---:|---:|---:|---:|
+| elab1 | 39.92° | 41.93° | 51.25 mm | 2.10 s |
+| Blackwell | 39.91° | 41.94° | 51.30 mm | 2.05 s |
+
+Throughout the parked interval, the fingers were force-free and remained at least 49.43 mm and 49.38 mm clear, respectively. Peak joint speeds during withdrawal were 0.472 and 0.485 rad/s. Both trials completed under synchronous simulation. These repeats establish the functional outcome at one lighting, placement and seed.
+
+Two different 85%-light controllers in the same batch failed. The 141-command push with wrist feedback selected withdrawal, reached 39.27° and stopped with 3.46 mm of clearance. The 89-command push ended at 27.33° when its load estimate left calibration. The separate 38° diagnostic stopped at 31.88° before its trigger. The 85% teacher takeover applied six commands without sustained supported opening. The 95% teacher trigger was never reached. All seven trials passed both independent stops and recorded zero physical violations. Neither teacher recording supplied qualified training commands. See `feedback-control-dec03/d1-preload-outcomes-dec06.json`.
+
+In the first transfer tests, the frozen dim controller reached 11.40° on nominal D1. Its camera tracked 11 candidate correspondences, but had zero reobserved points supporting the local panel normal at termination. The dim D2 trial stopped before contact after 136 learned commands, with the hand 105.72 mm from the panel when the proposed finger sweep and stop lost support. Both stop checks passed in both trials. The learned joint approach in this controller was fitted to three D1 teacher recordings. New D2 ordinary teacher collections record the synchronized camera patch and encoder features needed for a combined approach fit. [[topics/b1-policy-pilot#Running the D1 open-and-clear policy]]
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

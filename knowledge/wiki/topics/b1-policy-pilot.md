@@ -158,6 +158,16 @@ Adding `--diagnostic-goal-deg` starts the diagnostic hold when the current suppo
 
 For ordinary learned push rollouts, `--align-learned-tool contact` applies wrist alignment only while the current sensor observation confirms contact. The learner controls the entire approach and the existing release controller takes over on its observed hold. The bare `--align-learned-tool` also shapes the final approach. Use `--align-learned-tool hold` to preserve the learned push until the opening monitor starts accumulating its loaded hold. Wrist shaping then requires current contact and ends when learned withdrawal takes over. All three modes use the measured panel normal, encoders and last acknowledged A1 target. During confirmed contact, the wrist correction preserves the first-order velocity of the leading fingertip as the learner moves it. The RGB-D normal, calibrated fingertip covers and target joint configuration identify that point. This allows the tool origin to translate during a turn so the correction can maintain fingertip pressure. During confirmed contact with calibrated wrist FK, a camera cone that fits within the loaded orientation tolerance leaves a specific angular allowance for wrist-to-center error. The wrist controller uses the smaller of this allowance and its usual camera deadband. The acknowledged setpoint still limits the turn per tick. The independent check uses measured wrist orientation.
 
+### Running the D1 open-and-clear policy
+
+The workstation package includes the evaluated runner, four learned model files, operational calibration, task setup and independent scoring references. Run it from the checkout on a free GPU with a new output directory.
+
+```sh
+outputs/evidence/a1-sensor-policy-20261201/a1-coasting-policy/run.sh /media/pacquadr/DATA/AlexDoor-XAS/d1-dim-check D1 dim
+```
+
+The door and lighting arguments configure the simulator. Both doors use the same policy and sensor recipe. The package exits successfully when a complete ordinary recording passes `coasting_finish`. The raw report retains its loaded-hold benchmark in `passed`. Two ordinary D1 dim trials passed the independent open-and-clear criterion. [[experiments/a1-contact-plateau#D1 autonomous opening and hand clearance in dim light]]
+
 ### Running the D2 A1 policy in Steel
 
 The workstation package is `outputs/evidence/a1-sensor-policy-20261201/d2-a1-policy/`. From the checkout, run the following on an available GPU. The first argument is a new recording directory. Nominal lighting is the default.
