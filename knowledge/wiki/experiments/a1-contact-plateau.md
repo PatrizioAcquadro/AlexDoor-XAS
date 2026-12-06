@@ -528,6 +528,28 @@ At 85% on D1 the teacher took over at an observed 3° turn. The door reached 26.
 
 A 24-source ACT push fit added the D1 correction to the successful 23-source checkpoint and completed 256 updates on one Gautschi H100 in 6 min 11 s. A second fit started from the same checkpoint and added both teacher corrections. Both use the same original replay data, per-door and per-phase sampler, batch of eight, normalization and update budget. The short matched fits test whether the additional D2 correction improves the shifted push. The packaged baseline remains the evaluated controller until a revised candidate completes ordinary closed-loop trials. See `feedback-control-dec03/dec06-shared-correction-campaign.json`.
 
+### Testing the learned corrections on both doors
+
+Nine ordinary trials used the same shared approach and withdrawal. All nine passed both independent stop checks and used zero teacher commands. The runs scored as complete retained the opening, cleared the hand and recognized completion from sensors. The terminal angles below include panel motion after the push.
+
+| Push checkpoint | Door and condition | Terminal angle | Hand clearance | Outcome |
+|---|---|---:|---:|---|
+| Original, 19,968 updates | D1, 85% | 37.17° | 1.20 mm | Stopped on wrist alignment |
+| Original | D1, nominal | 22.60° | 0.19 mm | Predicted joint travel exceeded the range verified under load |
+| Original | D2, nominal +5 mm | 42.19° | 48.45 mm | Complete |
+| D1 correction, 20,224 updates | D1, 85% | 41.93° | 50.97 mm | Complete |
+| D1 correction | D1, dim | 12.30° | 0.12 mm | Lost the observed normal needed to estimate load |
+| D1 and D2 corrections, 20,224 updates | D1, 85% | 38.19° | 1.21 mm | Stopped on wrist alignment |
+| D1 and D2 corrections | D1, dim | 41.93° | 51.60 mm | Complete |
+| D1 and D2 corrections | D2, dim | 1.50° | 0.31 mm | Lost observed contact load |
+| D1 and D2 corrections | D2, nominal +5 mm | 1.51° | 0.32 mm | Lost observed contact load |
+
+The original controller now has seven completions in eleven runs across seven conditions on one reset seed. Shifted nominal D2 completed on its second attempt. The D1 correction produced the first completion in this comparison at 85% light. At 37° opening in the two unsuccessful 85% runs above, the target pitched 4.39° and 3.72° away from the panel normal, compared with 1.58° in a successful dim baseline run. Both unsuccessful targets continued to turn away during the final two seconds. This identifies a difference in the delivered joint commands before the alignment stop.
+
+On D2 the jointly trained push lost load 0.90 s after taking over in both conditions. Replaying the same early D2 sensor history on an H100, all three checkpoints proposed an inward first command at each of nine replans. Near the demonstrated 27° intervention, median tool-target distance to the executed teacher target fell from 0.329 mm with the original push to 0.078 mm with the joint correction. The early states establish the proposed direction. They leave the contact loss under closed-loop execution unresolved. Four new trials retain the original push through contact acquisition and switch to the joint correction only with confirmed contact and a camera-observed 27° panel turn. The same rule and weights apply to both doors. A separate nominal D1 teacher collection requests takeover at 18°, before the original joint-travel stop.
+
+The nine trial scores and matched replay are in `feedback-control-dec03/dec06-nine-correction-outcomes.json` and `feedback-control-dec03/dec06-paired-push-onsets.json`. The packaged 19,968-update controller remains the shared baseline.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
