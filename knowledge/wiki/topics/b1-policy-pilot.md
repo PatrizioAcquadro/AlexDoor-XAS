@@ -158,6 +158,17 @@ Adding `--diagnostic-goal-deg` starts the diagnostic hold when the current suppo
 
 For ordinary learned push rollouts, `--align-learned-tool contact` applies wrist alignment only while the current sensor observation confirms contact. The learner controls the entire approach and the existing release controller takes over on its observed hold. The bare `--align-learned-tool` also shapes the final approach. Use `--align-learned-tool hold` to preserve the learned push until the opening monitor starts accumulating its loaded hold. Wrist shaping then requires current contact and ends when learned withdrawal takes over. All three modes use the measured panel normal, encoders and last acknowledged A1 target. During confirmed contact, the wrist correction preserves the first-order velocity of the leading fingertip as the learner moves it. The RGB-D normal, calibrated fingertip covers and target joint configuration identify that point. This allows the tool origin to translate during a turn so the correction can maintain fingertip pressure. During confirmed contact with calibrated wrist FK, a camera cone that fits within the loaded orientation tolerance leaves a specific angular allowance for wrist-to-center error. The wrist controller uses the smaller of this allowance and its usual camera deadband. The acknowledged setpoint still limits the turn per tick. The independent check uses measured wrist orientation.
 
+### Running the shared D1 and D2 policy
+
+The workstation package `outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy/` contains the five-source joint approach, 19,968-update push, learned withdrawal and the evaluated sensor-feedback runtime. From the checkout with a free Steel GPU, select a new recording directory and the simulated door.
+
+```sh
+outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy/run.sh /media/pacquadr/DATA/AlexDoor-XAS/shared-d1-check D1 dim
+outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy/run.sh /media/pacquadr/DATA/AlexDoor-XAS/shared-d2-check D2 dim
+```
+
+The door argument selects the scene and its independent scoring reference. The four actor artifacts and sensor processing are identical. The launcher checks the independently scored open-and-clear outcome, sensor recognition and both stop windows. This package completed the centered 90% lighting condition on both doors. The first D1 85% and shifted D2 nominal trials ended in contact. [[../experiments/a1-contact-plateau#One sensor-only A1 controller for D1 and D2]]
+
 ### Running the D1 open-and-clear policy
 
 The workstation package includes the evaluated runner, four learned model files, operational calibration, task setup and independent scoring references. Run it from the checkout on a free GPU with a new output directory.
