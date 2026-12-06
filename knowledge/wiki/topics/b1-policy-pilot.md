@@ -166,7 +166,7 @@ The workstation package includes the evaluated runner, four learned model files,
 outputs/evidence/a1-sensor-policy-20261201/a1-coasting-policy/run.sh /media/pacquadr/DATA/AlexDoor-XAS/d1-dim-check D1 dim
 ```
 
-The door and lighting arguments configure the simulator. Both doors use the same policy and sensor recipe. The package exits successfully when a complete ordinary recording passes `coasting_finish`. The raw report retains its loaded-hold benchmark in `passed`. Two ordinary D1 dim trials passed the independent open-and-clear criterion. [[experiments/a1-contact-plateau#D1 autonomous opening and hand clearance in dim light]]
+The door and lighting arguments configure the simulator. Both doors use the same policy and sensor recipe. The package exits successfully when a complete ordinary recording passes `coasting_finish`. The raw report retains its loaded-hold benchmark in `passed`. The package has completed ordinary D1 trials at 85% and 90% lighting. Its D2 dim trial stopped before contact. [[experiments/a1-contact-plateau#D1 autonomous opening and hand clearance in dim light]]
 
 ### Running the D2 A1 policy in Steel
 
