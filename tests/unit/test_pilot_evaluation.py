@@ -7,8 +7,22 @@ from alexdoor_xas.qualification.pilot_evaluation import (
     PilotEvaluation,
     autonomous_opening_result,
     coasting_finish_result,
+    pilot_task_passed,
 )
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
+
+
+def test_exit_status_selects_the_configured_task():
+    report = dict(passed=False, full_task_eligible=True, recording_complete=True)
+    assert not pilot_task_passed(report)
+    assert pilot_task_passed(dict(report, passed=True))
+    report.update(release_coast_time_s=1.51, coasting_finish={"passed": True})
+    assert pilot_task_passed(report)
+    assert not pilot_task_passed(dict(report, recording_complete=False))
+    assert not pilot_task_passed(dict(report, full_task_eligible=False))
+    assert not pilot_task_passed(dict(report, passed=True, coasting_finish={"passed": False}))
+    del report["coasting_finish"]
+    assert not pilot_task_passed(dict(report, passed=True))
 
 
 def test_autonomous_opening_uses_sustained_angle_and_both_stops():

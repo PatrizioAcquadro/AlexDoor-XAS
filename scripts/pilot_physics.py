@@ -1054,7 +1054,9 @@ def run_pilot(argv, runtime):
                 write_json(args.output / "stop-failure.json", dict(error=repr(stop_error)))
         if recorder is not None:
             recorder.close()
-    return 0 if result.get("passed") else 1
+    from alexdoor_xas.qualification.pilot_evaluation import pilot_task_passed
+
+    return 0 if pilot_task_passed(result) else 1
 
 
 def replay(env, args, protocol):

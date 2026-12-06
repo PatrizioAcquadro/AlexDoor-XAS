@@ -15,6 +15,17 @@ from alexdoor_xas.qualification.synthetic_probe import (
 REQUIRED_OPENING_FRACTION = 0.8
 
 
+def pilot_task_passed(report):
+    """Select the configured rollout objective for the process exit status."""
+    if report.get("release_coast_time_s") is None:
+        return bool(report.get("passed"))
+    return bool(
+        report.get("full_task_eligible")
+        and report.get("recording_complete")
+        and (report.get("coasting_finish") or {}).get("passed")
+    )
+
+
 def autonomous_opening_result(report):
     """Score sustained loaded opening independently of the subsequent release."""
     score = report["physical_evaluation"]
