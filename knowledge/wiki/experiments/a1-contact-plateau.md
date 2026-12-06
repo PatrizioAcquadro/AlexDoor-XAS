@@ -509,6 +509,21 @@ The selected controller sustained 39.23° of loaded opening on D1 and 40.20° on
 
 The orientation refusals have different causes. For the selected controller on D1 at 85%, measured wrist-to-panel error was 1.05° and panel-normal uncertainty was 5.06°. During the last 0.5 s all 31 samples retained physical contact, with filtered force between 0.33 and 0.40 N. On shifted D2, measured wrist error was 4.40° and panel-normal uncertainty was 0.62°. Over the same interval the independent material orientation error grew from 4.47° to 5.05° with 0.63–0.75 N filtered force. D1 needs better evidence of the occluded surface. D2 needs to track the rotating panel while maintaining contact. The existing 5° contact check is unchanged. Follow-up tests exchange machines for the centered dim runs, vary lighting and translation separately on D2, and collect sensor-teacher corrections at observed turns of 3° on D1 and 27° on D2. The assisted trials have their own data qualification.
 
+### Repeating the shared policy across machines and conditions
+
+The same 19,968-update push and five-source shared approach finished all four follow-up trials from ordinary closed starts. Each completion used zero teacher commands, independently retained the opening with an unloaded, clear hand, recognized completion from sensors and passed both stop windows.
+
+| Door, light and placement | Machine | Sustained loaded opening | Terminal angle | Terminal hand clearance | Time clear at goal |
+|---|---|---:|---:|---:|---:|
+| D1, 90%, centered | elab1 | 39.27° | 41.96° | 51.11 mm | 2.05 s |
+| D2, 90%, centered | Blackwell | 40.69° | 42.11° | 44.83 mm | 2.75 s |
+| D2, 100%, centered | elab2 | 40.31° | 42.12° | 46.27 mm | 2.35 s |
+| D2, 90%, +5 mm | elab4 | 40.38° | 42.16° | 46.23 mm | 2.53 s |
+
+Across the initial four and these four ordinary trials, this controller completed six of eight runs covering six distinct conditions. Each centered dim door repeated on a second machine. The same controller succeeded in D2 nominal light at centered placement and in dim light at +5 mm. It stopped in the original nominal +5 mm trial. This isolates two individually workable changes and leaves their combined effect and run-to-run variation to be distinguished by repetition. All eight used the same reset seed and synchronous perception. The original loaded-hold benchmark remains separate. See `feedback-control-dec03/dec06-shared-validation-results.json`.
+
+In the two +5 mm trials on elab4, median torque-derived normal force near 15° was 0.32 N in dim light and 0.34 N in nominal light. Near 25° it was 0.32 N in the successful dim run and 0.88 N in the failed nominal run. Independently measured contact forces were 0.32 N and 0.92 N respectively at 25°. By 32° the material orientation errors were 0.43° and 4.38°. Higher contact load preceded the orientation stop in this pair. A third nominal run reached the teacher handoff at 27.07° with a smaller load already present before handoff. The comparison identifies an observable early warning and variation in the learned prefix. It does not establish a universal force limit. See `feedback-control-dec03/dec06-shared-contact-profiles.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

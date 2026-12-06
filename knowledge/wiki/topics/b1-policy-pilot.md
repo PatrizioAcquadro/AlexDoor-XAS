@@ -167,7 +167,7 @@ outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy/run.sh /media/pacq
 outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy/run.sh /media/pacquadr/DATA/AlexDoor-XAS/shared-d2-check D2 dim
 ```
 
-The door argument selects the scene and its independent scoring reference. The four actor artifacts and sensor processing are identical. The launcher checks the independently scored open-and-clear outcome, sensor recognition and both stop windows. This package completed the centered 90% lighting condition on both doors. The first D1 85% and shifted D2 nominal trials ended in contact. [[../experiments/a1-contact-plateau#One sensor-only A1 controller for D1 and D2]]
+The door argument selects the scene and its independent scoring reference. The four actor artifacts and sensor processing are identical. The launcher checks the independently scored open-and-clear outcome, sensor recognition and both stop windows. This package completed the centered 90% lighting condition on both doors. Both centered dim cases repeated successfully on different machines. D2 also completed `nominal` and `dim-y-plus5mm`. Select `nominal-y-plus5mm` for the combined condition that stopped during push. Both shifted conditions load the placement-specific scoring reference. The first D1 85% trial also ended in contact. [[../experiments/a1-contact-plateau#One sensor-only A1 controller for D1 and D2]]
 
 ### Running the D1 open-and-clear policy
 
