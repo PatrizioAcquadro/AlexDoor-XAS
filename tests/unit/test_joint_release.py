@@ -43,6 +43,43 @@ def test_withdrawal_paces_both_fingers_within_joint_rates():
     assert feedback.step_duration(0.02, -speed, jac, target, measured) == 0.02
 
 
+def test_preload_correction_requires_two_outward_motions_and_learned_progress():
+    import torch
+
+    def pose(x):
+        matrix = np.eye(4)
+        matrix[0, 3] = x
+        return matrix
+
+    def forward(qs, *, with_jacobian):
+        assert not with_jacobian
+        return torch.from_numpy(np.stack([pose(q[0]) for q in qs])), None
+
+    chain = SimpleNamespace(
+        array=np.asarray, forward=forward, limits=torch.tensor([[-1.0, 1.0]] * 7)
+    )
+    axis = np.array([-1.0, 0, 0, 0, 0, 0, 0])
+    ack = np.zeros(7)
+    step = axis * 0.001
+    fb = WithdrawalFeedback(axis * 0.004, np.zeros((2, 3)), -axis[:3], 0, np.full(7, 0.45))
+
+    def corrected(remaining=0.1):
+        return fb.unload_preload(
+            ack, step, 1 / 60, chain, (pose(0), pose(fb.measured_q[0])), axis, remaining
+        )
+
+    np.testing.assert_allclose(corrected(), axis * 0.005)
+    np.testing.assert_array_equal(corrected(0.003), step)
+    fb.velocity_forecast = axis * 0.80  # The governor leaves too little travel for clearance.
+    np.testing.assert_array_equal(corrected(), step)
+    fb.velocity_forecast = None
+    fb.measured_q = axis * 0.0005  # The original step already withdraws.
+    np.testing.assert_array_equal(corrected(), step)
+    fb.measured_q = axis * 0.004
+    chain.limits[0, 0] = -0.003  # A clipped target cannot withdraw from the measured fingers.
+    np.testing.assert_array_equal(corrected(), step)
+
+
 def test_release_continues_through_first_observed_clearance_and_holds_the_learned_endpoint(
     tmp_path,
 ):

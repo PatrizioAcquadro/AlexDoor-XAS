@@ -51,6 +51,15 @@ class WithdrawalFeedback:
     joint_rates: np.ndarray
     velocity_forecast: np.ndarray | None = None
 
+    def available_rates(self, direction):
+        rates = self.joint_rates
+        if self.velocity_forecast is not None:
+            if not np.isfinite(self.velocity_forecast).all():
+                raise ValueError("Missing encoder velocity during withdrawal")
+            directed = self.velocity_forecast * np.sign(direction)
+            rates = np.maximum(0, rates - np.maximum(0, directed - rates))
+        return rates
+
     def step_duration(self, dt, speed, jacobian, target_pose, measured_pose):
         """Advance on the learned path when a measured finger has outrun its rest target."""
         offsets = self.fingertips @ target_pose[:3, :3].T
@@ -73,22 +82,48 @@ class WithdrawalFeedback:
             duration += max(0.0, float(np.max(inward / outward_rate)))
         moving = speed != 0
         if moving.any():
-            rates = self.joint_rates
-            if self.velocity_forecast is not None:
-                if not np.isfinite(self.velocity_forecast).all():
-                    raise ValueError("Missing encoder velocity during withdrawal")
-                # A ramping rest target can drive the actual elbow faster than the setter.
-                # Reduce the command by the predicted overspeed along the learned direction.
-                directed = self.velocity_forecast * np.sign(speed)
-                rates = np.maximum(0, rates - np.maximum(0, directed - rates))
+            rates = self.available_rates(speed)
             duration = min(duration, float(np.min(dt * rates[moving] / abs(speed[moving]))))
         return duration
+
+    def unload_preload(self, acknowledged, step, dt, chain, poses, progress_axis, remaining):
+        """Test the learned step from the encoders when the push target still biases it inward."""
+        nominal = acknowledged + step
+        desired = self.measured_q - acknowledged + step
+        limit = dt * self.available_rates(desired)
+        candidate = acknowledged + np.clip(desired, -limit, limit)
+        bounds = chain.limits.detach().cpu().numpy()
+        candidate = np.clip(candidate, bounds[:, 0], bounds[:, 1])
+        if not 0 < (candidate - acknowledged) @ progress_axis < remaining:
+            return nominal
+        targets, _ = chain.forward(chain.array(np.stack([nominal, candidate])), with_jacobian=False)
+        nominal_pose, candidate_pose = targets.detach().cpu().numpy().astype(float)
+        previous, measured = poses
+
+        def retreat(start, end):
+            dx = self.fingertips @ (end[:3, :3] - start[:3, :3]).T + end[:3, 3] - start[:3, 3]
+            uncertainty = rotational_travel(np.linalg.norm(dx, axis=1), self.rotation_bound)
+            return np.min(-dx @ self.normal - uncertainty - 1e-9)
+
+        if (
+            retreat(measured, nominal_pose) <= 0
+            and min(retreat(measured, candidate_pose), retreat(previous, candidate_pose)) > 0
+        ):
+            return candidate
+        return nominal
 
 
 class JointRelease:
     """Evaluate a demonstrated velocity field at the arm's current target displacement."""
 
-    def __init__(self, checkpoint, *, diagnostic_turn_deg=None, track_measured_fingers=False):
+    def __init__(
+        self,
+        checkpoint,
+        *,
+        diagnostic_turn_deg=None,
+        track_measured_fingers=False,
+        compensate_preload=False,
+    ):
         if diagnostic_turn_deg is not None and not 0 < diagnostic_turn_deg < 180:
             raise ValueError("Invalid diagnostic withdrawal turn")
         self.diagnostic_turn_deg = diagnostic_turn_deg
@@ -112,6 +147,9 @@ class JointRelease:
             raise ValueError("Invalid joint withdrawal model")
         self.reference = model.get("withdrawal_reference")
         self.track_measured_fingers = track_measured_fingers
+        if compensate_preload and not track_measured_fingers:
+            raise ValueError("Withdrawal preload compensation requires measured finger tracking")
+        self.compensate_preload = compensate_preload
         if track_measured_fingers and self.reference is None:
             raise ValueError("Measured withdrawal requires a panel-relative release model")
         if self.reference is not None:
@@ -162,6 +200,7 @@ class JointRelease:
         speed = np.array([np.interp(progress, self.knots, v) for v in self.velocity.T])
         remaining = max(0.0, self.knots[-1] - progress)
         time_to_end = remaining / (speed @ self.axis)
+        control_dt = dt
         if self.transport is not None:
             speed = self.transport @ speed
             if feedback is not None:
@@ -172,6 +211,16 @@ class JointRelease:
             # well before this point and may not persist across subsequent frames.
             self.park = acknowledged + speed * time_to_end
             return self.park
+        if feedback is not None and self.compensate_preload:
+            return feedback.unload_preload(
+                acknowledged,
+                speed * dt,
+                control_dt,
+                chain,
+                (target_pose, measured_pose),
+                np.linalg.solve(self.transport.T, self.axis),
+                remaining,
+            )
         return acknowledged + speed * dt
 
     def action(self, observation, opening, io, binding):

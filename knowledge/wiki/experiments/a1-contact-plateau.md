@@ -451,6 +451,24 @@ A prospective ordinary controller aims for the existing 42° sensor goal while a
 
 In the 95% trial the wrist encoder was moving away from its upper calibrated position at 0.0154 rad/s. The stopping calculation applied the magnitude of that velocity toward both ends of the range. This put its upper forecast 0.105 mrad outside calibration. Along the recorded stop the joint reached only 0.68242 rad against the 0.69348 rad upper bound. Using signed encoder velocity with the same worst-case acceleration and stop travel places the upper forecast 0.409 mrad inside calibration. On an independent dim recording, velocity pointed toward the boundary and the original 0.090 mrad refusal persisted. The 95% matched trial tests whether the correction lets the ordinary policy reach its 28° learned handoff. See `feedback-control-dec03/d1-signed-load-position-replay.json`.
 
+### D1 release from a loaded joint target
+
+| D1 Steel trial | Sustained under contact | Final opening | Final gap | Terminal observation |
+|---|---:|---:|---:|---|
+| Dim, elab1 ordinary coasting | 39.26° | 40.09° | 4.42 mm | The sensor policy switched at 39.96° and lost load evidence 0.10 s later. |
+| Dim, Blackwell ordinary coasting | 10.72° | 11.62° | 0.20 mm | Wrist alignment stopped the push. |
+| 85% light, ordinary coasting | 37.34° | 38.17° | 0.20 mm | Lost load evidence before the release trigger. |
+| 85% light, 89-command push correction | 38.82° | 39.80° | 0.10 mm | Wrist tracking stopped the push. |
+| 85% light, 141-command push with tracking feedback | 39.26° | 40.10° | 1.67 mm | Wrist alignment stopped the push. The tracking feedback modified one command. |
+| 95% light, direction-aware joint position check | 27.20° | 28.27° | 0.37 mm | Reached the learned handoff at 28.01° and lost load evidence 0.10 s later. |
+| Dim, diagnostic 39° withdrawal | 38.36° | 39.18° | 4.25 mm | Switched at 39.05° and lost load evidence 0.10 s later. |
+
+All seven passed both stops and recorded zero physical violations. All three ordinary coasting trials had zero seconds of qualifying retained opening with hand clearance. The dim workstation trial forecast 42.05° and correctly started withdrawal using sensors. The final native fingertip forces were zero in both dim withdrawals. Peak joint speeds during the two releases were below 0.491 rad/s. Each trial contained zero teacher commands.
+
+At the first dim ordinary release step, the delivered joint target moved the fingers 0.56 mm outward relative to the previous setpoint, yet still pointed about 2.46 mm inward relative to the measured fingers. The preceding push had loaded the arm against the door. Over six ticks the requested target kept moving outward, but the measured hand unloaded first. The contact monitor could no longer verify a push and the A1 target had not established a withdrawal. The 39° diagnostic reproduced that sequence. This accounts for the early stop even though the door continued opening.
+
+The optional encoder-based preload correction places the learned joint increment relative to the measured arm when necessary. On the two recorded dim releases the resulting proposals pointed outward from both the encoders and the prior setpoint on all 12 ticks. FK gave minimum outward margins of 0.03–0.52 mm from the measured fingers and 1.31–2.95 mm from the prior targets. On the separate successful 85% diagnostic the correction changed four of the first ten commands. These replay results describe command geometry. Closed-loop trials must measure actual hand clearance, retained opening and speed. See `feedback-control-dec03/d1-preload-withdrawal-replay.json`, `feedback-control-dec03/closed-loop.json` and [[topics/b1-policy-pilot]].
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

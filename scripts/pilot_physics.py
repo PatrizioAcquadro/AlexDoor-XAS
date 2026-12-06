@@ -1866,6 +1866,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             args.release_checkpoint,
             diagnostic_turn_deg=args.diagnostic_release_turn_deg,
             track_measured_fingers=a1_recipe.get("track_measured_withdrawal", False),
+            compensate_preload=a1_recipe.get("compensate_withdrawal_preload", False),
         )
     delayed_geometry = (
         geometry is not None and case.get("geometry_clock") == "measured_processing_delay"
