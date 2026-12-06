@@ -78,6 +78,11 @@ def test_preload_correction_requires_two_outward_motions_and_learned_progress():
     fb.measured_q = axis * 0.004
     chain.limits[0, 0] = -0.003  # A clipped target cannot withdraw from the measured fingers.
     np.testing.assert_array_equal(corrected(), step)
+    fb.supported_preload = True
+    np.testing.assert_allclose(corrected(), axis * 0.003)
+    np.testing.assert_array_equal(corrected(0.002), step)
+    chain.limits[0, 0] = -0.0005  # The alternative would remove less preload than nominal.
+    np.testing.assert_array_equal(corrected(), step)
 
 
 def test_release_continues_through_first_observed_clearance_and_holds_the_learned_endpoint(

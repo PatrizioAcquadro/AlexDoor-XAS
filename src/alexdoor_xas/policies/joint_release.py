@@ -50,6 +50,7 @@ class WithdrawalFeedback:
     rotation_bound: float
     joint_rates: np.ndarray
     velocity_forecast: np.ndarray | None = None
+    supported_preload: bool = False
 
     def available_rates(self, direction):
         rates = self.joint_rates
@@ -105,9 +106,12 @@ class WithdrawalFeedback:
             uncertainty = rotational_travel(np.linalg.norm(dx, axis=1), self.rotation_bound)
             return np.min(-dx @ self.normal - uncertainty - 1e-9)
 
-        if (
-            retreat(measured, nominal_pose) <= 0
-            and min(retreat(measured, candidate_pose), retreat(previous, candidate_pose)) > 0
+        if retreat(measured, nominal_pose) > 0 or retreat(previous, candidate_pose) <= 0:
+            return nominal
+        # With confirmed load, the setter can unwind compression over several ticks.
+        # The contact monitor checks the delivered command before recognizing unloading.
+        if retreat(measured, candidate_pose) > 0 or (
+            self.supported_preload and retreat(nominal_pose, candidate_pose) > 0
         ):
             return candidate
         return nominal
@@ -235,7 +239,8 @@ class JointRelease:
                 return None
         if opening.last_time != now:
             raise ValueError("Missing current opening observation during withdrawal")
-        evidence = io.safety.checks.contact_monitor.result
+        monitor = io.safety.checks.contact_monitor
+        evidence = monitor.result
         if evidence is None or not abs(evidence.time_s - now) <= 1e-8:
             raise ValueError("Missing current contact observation during withdrawal")
         acknowledged = io.delivered_arm_target()
@@ -271,11 +276,13 @@ class JointRelease:
                 self.previous_velocity = velocity.copy()
                 feedback = WithdrawalFeedback(
                     measured,
-                    np.concatenate(io.safety.checks.contact_monitor.faces),
+                    np.concatenate(monitor.faces),
                     base_rotation.T @ panel_normal,
                     patch.pose_support.rotation_bound_rad,
                     array(io.env.velocities).reshape(7),
                     forecast,
+                    supported_preload=evidence.status == "contact"
+                    and not monitor.elastic_unloading,
                 )
         if self.anchor is None:
             self.anchor = acknowledged.copy()
