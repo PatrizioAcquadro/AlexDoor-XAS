@@ -589,6 +589,23 @@ Two planned seed-6201 evaluations stopped during setup because their independent
 
 The 26-source fit also omitted previously admitted D1 teacher pushes that had been used in separate earlier experiments. The archive comparison starts from the same 19,968-update weights and optimizer, retains the same training budget and normalization, and adds distinct supported teacher windows to the 26-source corpus. Its ordinary-start comparison uses one learned push throughout contact on both doors.
 
+### Second seed and single-push evaluation
+
+The 27° shared policy completed **one of two ordinary starts on reset seed 6201**. Each door had its own qualified reference pair generated at the same seed and placement. Shifted nominal D2 sustained 39.91° under load, then finished at 42.16° with 48.49 mm hand clearance and sensor recognition. Dim D1 sustained 22.34° and stopped at 23.19° with a 0.19 mm gap before the 27° switch. The right gripper-axis joint's forecast through stopping exceeded the upper position range qualified at the required load by 0.0073°. Replaying the forecast with signed measured velocity gave the same crossing. With the earlier panel, this controller completed four of six ordinary runs across two reset seeds. Both stop checks passed in each new-seed trial.
+
+On seed 6200, the 24-source first push followed by the 26-source correction at 18° sustained 38.11° on 85% D1 before a wrist-alignment stop. The door finished at 38.89° with 1.26 mm clearance. In nominal light the first push stopped on alignment at 9.57° with 0.29 mm clearance, before the second push could take over. The separate 85% teacher repeat lost load at 25.33°, before its requested 29° handoff. It issued zero teacher commands. This repeat leaves the revised handoff behavior untested.
+
+The matched Gautschi fit included 20 earlier D1 recordings that passed the teacher masks and exact-window comparison. Their 11,804 eligible commands yielded 11,584 distinct windows, including 834 commands at or above 30° in the recorded angle audit. One H100 completed 256 updates from step 19,968 in 393 s on all 46 sources. In the four ordinary trials below this one learned push checkpoint controlled the entire push. The approach and withdrawal were shared. Both stop windows passed on every run.
+
+| Condition | Sustained loaded opening | Final opening | Final hand clearance | Stop |
+|---|---:|---:|---:|---|
+| D1, 85% | 15.52° | 16.50° | 1.37 mm | Shoulder encoder exceeded load-calibrated range |
+| D1, nominal | 18.99° | 20.22° | 1.13 mm | Same shoulder limit |
+| D1, dim | 25.04° | 26.08° | 0.22 mm | Same shoulder limit |
+| D2, nominal +5 mm | 34.27° | 35.09° | 1.57 mm | Observed wrist alignment |
+
+In all three D1 runs, the right shoulder-X target stayed fixed during the final half-second while the encoder moved outward. At the terminal observation the encoder was 0.013–0.014 rad beyond the delivered target (0.72°–0.82°). The first out-of-range samples exceeded the calibrated upper position by only 0.00004°–0.00128°. This was a load-model support boundary under continued motion. The D2 shoulder stayed well inside the range. Measurements and trial identities are in `feedback-control-dec03/dec06-seed-single-push-and-encoder-return.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
