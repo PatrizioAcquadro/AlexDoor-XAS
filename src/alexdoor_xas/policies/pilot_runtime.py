@@ -224,14 +224,24 @@ class PilotMotionEvidence:
         lower, upper = self.loaded_position_bounds()
         travel = dq * (io.dt * replan_ticks)
         previous = io.delivered_arm_target()
-        step_lo, step_hi = loaded_setpoint_step_bounds(q, previous, lower, upper, replan_ticks)
+        speed = self.config["max_joint_speed_rad_s"] * io.dt
+        step_lo, step_hi = loaded_setpoint_step_bounds(
+            q,
+            previous,
+            lower,
+            upper,
+            replan_ticks,
+            projected_position=q + travel
+            if self.config.get("recover_loaded_encoder_drift")
+            else None,
+            max_step=speed,
+        )
         # Measured velocity and the new command can point in opposite directions.
         # Test each forecast against the same remaining travel.
         lo = np.maximum(lower - np.minimum(travel, 0), step_lo)
         hi = np.minimum(upper - np.maximum(travel, 0), step_hi)
         if np.all((lo <= target) & (target <= hi)):
             return row if align is None else align(observation, row, bounds=(lo, hi))
-        speed = self.config["max_joint_speed_rad_s"] * io.dt
         lo, hi = np.maximum(lo, previous - speed), np.minimum(hi, previous + speed)
         chain = io.tool_fk.chain
         pose, jac = chain.forward(chain.array(q[None]))

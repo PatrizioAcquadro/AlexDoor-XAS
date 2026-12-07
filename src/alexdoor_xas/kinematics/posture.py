@@ -212,15 +212,27 @@ def coupled_margin_preference(
     )
 
 
-def loaded_setpoint_step_bounds(q, previous, lower, upper, replan_ticks):
-    """Pace outward setpoint changes using remaining travel over the next chunk."""
+def loaded_setpoint_step_bounds(
+    q, previous, lower, upper, replan_ticks, *, projected_position=None, max_step=None
+):
+    """Pace setpoints against loaded travel, optionally restoring measured excursions."""
     import numpy as np
 
     if replan_ticks < 1:
         raise ValueError("The push replan horizon must be positive")
-    down = np.minimum(lower - np.minimum(q, previous), 0.0)
-    up = np.maximum(upper - np.maximum(q, previous), 0.0)
-    return previous + down / replan_ticks, previous + up / replan_ticks
+    down = np.minimum(lower - np.minimum(q, previous), 0.0) / replan_ticks
+    up = np.maximum(upper - np.maximum(q, previous), 0.0) / replan_ticks
+    if projected_position is not None:
+        if max_step is None or not np.isfinite(max_step) or max_step <= 0:
+            raise ValueError("Loaded position recovery needs a positive joint step limit")
+        # Credit a measured return already underway. When a held target still lets
+        # the encoder move out, bring back the remaining excursion over one chunk.
+        below = np.maximum(lower - np.maximum(q, projected_position), 0.0)
+        above = np.maximum(np.minimum(q, projected_position) - upper, 0.0)
+        correction = np.clip((below - above) / replan_ticks, -max_step, max_step)
+        down = np.where(correction > 0, np.minimum(correction, up), down)
+        up = np.where(correction < 0, np.maximum(correction, down), up)
+    return previous + down, previous + up
 
 
 def nullspace_target_in_box(target, direction, lower, upper):

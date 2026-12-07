@@ -173,6 +173,27 @@ def test_loaded_setpoint_paces_reversals_and_allows_return_from_boundary(sign):
 
 
 @pytest.mark.parametrize("sign", [-1, 1])
+def test_loaded_setpoint_recovers_encoder_drift_without_overriding_a_return(sign):
+    import numpy as np
+
+    from alexdoor_xas.kinematics.posture import loaded_setpoint_step_bounds
+
+    q = sign * np.array([1.012, 1.012, 1.012, 1.18, 0.90, 1.012])
+    projected = sign * np.array([1.014, 1.006, 0.99, 1.18, 0.93, 1.013])
+    previous = sign * np.array([0.98, 0.98, 0.98, 0.98, 0.90, -1.0])
+    lo, hi = loaded_setpoint_step_bounds(
+        q, previous, -1.0, 1.0, 6, projected_position=projected, max_step=0.008
+    )
+    assert np.all(lo <= hi)
+    held = np.clip(previous, lo, hi)
+    # Full, partial and already-complete measured return; slew cap; interior;
+    # opposite setpoint boundary with no more inward command travel.
+    np.testing.assert_allclose(sign * (held - previous), [-0.002, -0.001, 0, -0.008, 0, 0])
+    inward = previous[:2] - sign * 0.006
+    np.testing.assert_array_equal(np.clip(inward, lo[:2], hi[:2]), inward)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
 def test_paced_pose_compensation_uses_only_free_joint_travel(sign):
     from types import SimpleNamespace
 
