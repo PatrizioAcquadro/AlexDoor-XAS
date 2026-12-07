@@ -299,7 +299,7 @@ observer checks run in fresh Isaac processes with a parked arm. Synthetic input
 visibility faults do not validate physical occluders. Setup, execution success and
 accuracy are separate from useful availability and release qualification.
 
-During component-based tracking, a valid material track can project its original depth samples outside the current surface. If fewer than five samples match, the current component and measured point correspondences can propose a new projection. The estimator must then remeasure the original seed in the current component mask, refit its normal and pass the ordinary identity, conditioning and root-consistency checks. The tracker records the initial and fitted depth counts. An occluded seed with no fresh support still cannot authorize a loaded action.
+During component-based tracking, a valid material track can project its original depth samples outside the current surface. The tracker first checks whether at least five of those samples fit any synchronized candidate plane at the configured metric point error. When none of the planes has that support, a current component and measured correspondences can propose a new projection. The recovery counter records when five or more initial samples were present but lacked this planar support. The estimator must then remeasure the original seed in the current component mask, refit its normal and pass the ordinary identity, conditioning and root-consistency checks. The tracker records the initial and fitted depth counts. An occluded seed with no fresh support still cannot authorize a loaded action. [[../experiments/a1-contact-plateau#The nominal 32° correction and 30-source push]]
 
 ### Serial offline evaluation
 

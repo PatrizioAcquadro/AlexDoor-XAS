@@ -76,14 +76,21 @@ def _normal_span_bound(points, normal, first, error):
     return float(np.arcsin(min(1.0, sine)))
 
 
+def measured_planar_core_mask(points, normal, offset, point_error_m):
+    """Return the supported in-plane depth mask at the declared metric resolution."""
+    within = abs(points @ normal - offset) <= point_error_m * np.linalg.norm(normal)
+    return within if np.count_nonzero(within) >= 5 else None
+
+
 def _planar_core_bound(points, normal, offset, point_error_m):
     # Orientation uses a finite measured planar core at the declared point
     # resolution. The wider surface/relief coverage and its original tolerance
     # remain unchanged at material consumers. Never interpret all shallow relief
     # as either orientation noise or a smaller complete geometry bound.
-    points = points[abs(points @ normal - offset) <= point_error_m]
-    if len(points) < 5:
+    core = measured_planar_core_mask(points, normal, offset, point_error_m)
+    if core is None:
         raise ValueError("missing_measured_planar_core")
+    points = points[core]
     # Each triangle independently bounds the same plane using the COMPLETE
     # core's point/model error. Choose the strongest certificate, never a
     # favorable residual subset. Axis extrema add bounded geometric alternatives

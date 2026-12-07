@@ -83,6 +83,7 @@ def test_same_material_reobservation_retains_baselines_without_changing_native_o
     local_bound = observed_basis(current, 0.001)[2]
     tracker.constrain_local(sample, result)
     assert candidate.local_constraint is not None
+    assert not tracker.diagnostics.get("material_seed_recovery")
     # Independent triangle alternatives can also improve the narrow current
     # patch below20mrad. Fresh seed depth must still strictly improve its bound.
     assert candidate.local_constraint.normal_rotation_bound_rad < min(0.02, local_bound)
@@ -114,26 +115,43 @@ def test_missing_current_material_depth_cannot_reuse_initial_xyz_or_other_compon
     assert candidate.local_constraint_reason == "invalid_observed_normal_support"
 
 
-def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth():
+@pytest.mark.parametrize("off_plane_depth", [False, True])
+def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth(off_plane_depth):
     tracker, candidate, sample, result = scene()
     candidate.pose[:3, 3] += [0.03, 0, 0]
     native = candidate.pose.copy()
-    assert len(tracker.reobserved_material_points(candidate, sample)) == 0
+    if off_plane_depth:
+        # The biased projection sees a second depth surface between the visible panel strips.
+        sample["depth_m"][85:155, 85:155, 0] = 1.03
+    measured = tracker.reobserved_material_points(candidate, sample)
+    if off_plane_depth:
+        assert len(measured) >= 5
+        plane = result["local_surfaces"][0]
+        assert np.all(abs(measured @ plane.normal - plane.offset) > 0.001)
+    else:
+        assert len(measured) == 0
     tracker.constrain_local(sample, result)
     assert candidate.local_constraint is not None
     diag = tracker.diagnostics["local_surface_constraint"][candidate.candidate_id]
-    assert diag["reobserved_normal_points"] == 0 and diag["fitted_seed_depth_points"] >= 5
+    assert (
+        diag["reobserved_normal_points"] == len(measured) and diag["fitted_seed_depth_points"] >= 5
+    )
     recovery = tracker.diagnostics["material_seed_recovery"][candidate.candidate_id]
-    assert recovery == dict(
+    expected = dict(
         captures=1,
         first_s=sample["time_s"],
         last_s=sample["time_s"],
         last_depth_points=diag["fitted_seed_depth_points"],
     )
+    if off_plane_depth:
+        expected.update(off_plane_captures=1, last_off_plane_s=sample["time_s"])
+    assert recovery == expected
     tracker.constrain_local(sample, result)
     assert recovery["captures"] == 1
     np.testing.assert_array_equal(candidate.pose, native)
     sample["valid_depth"][:] = False
+    if off_plane_depth:
+        sample["valid_depth"][85:155, 85:155] = True
     tracker.constrain_local(sample, result)
     assert candidate.local_constraint is None
     assert recovery["captures"] == 1

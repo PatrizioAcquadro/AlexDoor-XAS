@@ -36,6 +36,7 @@ from alexdoor_xas.perception.local_surface import (
     constrained_surface_pose,
     intersect_normal_cones,
     measured_material_surface,
+    measured_planar_core_mask,
     observed_basis,
 )
 from alexdoor_xas.perception.material_zone import (
@@ -735,6 +736,17 @@ class PanelTracking:
                 ]
                 if not choices:
                     raise ValueError("missing_or_ambiguous_current_surface")
+                # Fresh depth may come from another surface when the material seed
+                # is misprojected. Prefer direct support on any current candidate.
+                relocate_seed = not any(
+                    measured_planar_core_mask(
+                        normal_points, surface.normal, surface.offset, config["point_error_m"]
+                    )
+                    is not None
+                    for surface in choices
+                    if surface.observations[0].frame == int(captured["frame"])
+                    and surface.observations[0].acquired_s == float(captured["time_s"])
+                )
                 obj = {
                     k: unpack_array(v) if isinstance(v, dict) and "data" in v else v
                     for k, v in raw.items()
@@ -774,7 +786,7 @@ class PanelTracking:
                             ],
                         )
                         measured_normal = normal_points
-                        if len(measured_normal) < 5:
+                        if relocate_seed:
                             # A biased native pose can project the entire seed off the panel.
                             # Use this component and its measured pairs only to locate the seed.
                             proposal = self._constrained_candidate(candidate, fit())
@@ -811,7 +823,7 @@ class PanelTracking:
                 pending_normal = (normal, constraint.normal_rotation_bound_rad)
                 self.retain_local_certificate(candidate, previous, captured)
                 candidate.local_constraint_reason = ""
-                if len(normal_points) < 5:
+                if relocate_seed:
                     # Preserve successful reobservations after later frames replace the local fit.
                     now = float(captured["time_s"])
                     recovery = self.diagnostics.setdefault("material_seed_recovery", {}).setdefault(
@@ -821,6 +833,11 @@ class PanelTracking:
                     if recovery["last_s"] != now:
                         recovery.update(captures=recovery["captures"] + 1, last_s=now)
                         recovery["last_depth_points"] = selected_count
+                        if len(normal_points) >= 5:
+                            recovery["off_plane_captures"] = (
+                                recovery.get("off_plane_captures", 0) + 1
+                            )
+                            recovery["last_off_plane_s"] = now
             except (ValueError, KeyError) as error:
                 if (
                     candidate.state == "tracked"
