@@ -119,3 +119,12 @@ def test_clearance_ranking_uses_only_reachable_points_and_penalizes_approach():
     np.testing.assert_array_equal(
         rank_away_from_relief(points, reachable, parked, axes, flat), [0, 1, 3]
     )
+    # Once both finger faces clear the relief, prefer the shorter supported approach.
+    np.testing.assert_array_equal(
+        rank_away_from_relief(points, reachable, parked, axes, front, footprint_radius=0.05),
+        [0, 1, 3],
+    )
+    np.testing.assert_array_equal(
+        rank_away_from_relief(points, reachable, parked, axes, front, footprint_radius=0.12),
+        [1, 0, 3],
+    )

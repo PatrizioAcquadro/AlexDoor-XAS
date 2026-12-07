@@ -62,7 +62,7 @@ def distal_body_order(triangles, face, normal, cone_rad, band_m):
     return float(lower.max(1).min())
 
 
-def rank_away_from_relief(points, reachable, parked, tangent_axes, front):
+def rank_away_from_relief(points, reachable, parked, tangent_axes, front, *, footprint_radius=None):
     """Favor observed relief clearance and short approaches among feasible points."""
     candidates = points[reachable]
     cost = np.linalg.norm(candidates - parked, axis=1)
@@ -70,7 +70,10 @@ def rank_away_from_relief(points, reachable, parked, tangent_axes, front):
     if lo is not None and hi is not None:
         tangent = candidates @ tangent_axes
         separation = np.maximum(np.maximum(lo - tangent, tangent - hi), 0)
-        cost -= np.linalg.norm(separation, axis=1)
+        clearance = np.linalg.norm(separation, axis=1)
+        if footprint_radius is not None:
+            clearance = np.minimum(clearance, footprint_radius)
+        cost -= clearance
     return reachable[np.argsort(cost, kind="stable")]
 
 

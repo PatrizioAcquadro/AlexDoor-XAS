@@ -324,7 +324,15 @@ class PanelTracking:
         near_tool = None
         preference = self.config.get("material_zone_preference")
         rank_points = None
-        relief_aware = preference == "reachable_clear_of_relief"
+        relief_aware = preference in (
+            "reachable_clear_of_relief",
+            "reachable_with_fingertip_clearance",
+        )
+        footprint_radius = None
+        if preference == "reachable_with_fingertip_clearance":
+            footprint_radius = np.linalg.norm(
+                np.concatenate(self.distal_faces)[:, 1:], axis=1
+            ).max()
         if relief_aware or preference in ("nearest_to_parked_tool", "reachable_from_parked_tool"):
             near_tool = self.tool_fk(sensor["joint_position"], self.calibration).origin
         if relief_aware or preference == "reachable_from_parked_tool":
@@ -361,7 +369,9 @@ class PanelTracking:
                     points, rotation, front=front, axes=candidate.surface.basis[:, 1:]
                 ):
                     reachable = rank_points(points, rotation)
-                    return rank_away_from_relief(points, reachable, near_tool, axes, front)
+                    return rank_away_from_relief(
+                        points, reachable, near_tool, axes, front, footprint_radius=footprint_radius
+                    )
 
             zone = supported_material_zone(
                 zone_surface,
