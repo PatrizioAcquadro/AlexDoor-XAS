@@ -550,6 +550,25 @@ On D2 the jointly trained push lost load 0.90 s after taking over in both condit
 
 The nine trial scores and matched replay are in `feedback-control-dec03/dec06-nine-correction-outcomes.json` and `feedback-control-dec03/dec06-paired-push-onsets.json`. The packaged 19,968-update controller remains the shared baseline.
 
+### Applying the corrected push after a sensor-observed turn
+
+All four ordinary trials reached the 27° switch with the baseline push. Each used the same policy, the same contact and wrist checks, and zero teacher commands. Both independently replayed stop checks passed in all four. The D2 correction applied from first contact had stopped near 1.5° in both of these D2 conditions. Deferring it allowed both trials to finish.
+
+| Door and light | Sustained loaded opening | Final opening | Final hand clearance | Outcome |
+|---|---:|---:|---:|---|
+| D1, dim | 39.12° | 41.94° | 51.26 mm | Open, clear and recognized |
+| D1, 85% | 31.67° | 32.45° | 0.33 mm | Stopped on uncertain load |
+| D2, dim | 39.99° | 42.22° | 47.90 mm | Open, clear and recognized |
+| D2, nominal +5 mm | 39.97° | 42.16° | 47.93 mm | Open, clear and recognized |
+
+The D1 85% wrist had already reached 3.83° of material orientation error at 25° opening, before the late switch. A previous run with the same early controller had 1.74° at that angle. In the failed switch trial, the lower force bound from joint torque fell from 0.043 N to 0.017 N during the final 100 ms and crossed the 0.020 N contact threshold. All 24 native samples in that window still registered contact force, averaging 0.084 N. The nominal D1 teacher collection below also stopped on uncertain load, but 23 of its final 24 native samples registered zero force. These recordings distinguish weak, still-present physical contact from genuine unloading. Native values are available only to the evaluator.
+
+The controller trained with the D1 correction alone also transferred to D2. It finished dim D2 at 42.15° with 47.34 mm clearance and shifted nominal D2 at 42.10° with 47.77 mm. Its dim D1 repeat stopped on wrist alignment at 39.48° with 1.22 mm clearance. Including the earlier 85% D1 success and dim D1 failure, this controller finished 3/5 ordinary runs, with both dim D1 attempts unsuccessful. All three new transfer trials passed both stop checks.
+
+At nominal light on D1 the teacher took over at the requested 18° turn and sustained 27.77° before stopping at 28.47°. Of 436 teacher commands, 406 qualified for supported-push supervision, giving 395 complete action windows. Gautschi job `20116000` trained the 26-source ACT model for 256 updates from step 19,968 on one H100. Ordinary evaluations apply this correction at an observed 18° on both doors. A separate series repeats the 27° controller with reset seed 6201. All results in the table used seed 6200 and synchronous sensing.
+
+Numerical results are in `feedback-control-dec03/dec06-turn27-and-transfer-outcomes.json`, `dec06-turn27-terminal-support.json` and `dec06-nominal-turn18-correction-training.json` under the A1 evidence directory. The 27° variant is available through the [[../topics/b1-policy-pilot#Running the shared D1 and D2 policy|packaged launcher]].
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

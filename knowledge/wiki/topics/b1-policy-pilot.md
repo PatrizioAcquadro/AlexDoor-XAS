@@ -169,6 +169,8 @@ outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy/run.sh /media/pacq
 
 The door argument selects the scene and its independent scoring reference. The four actor artifacts and sensor processing are identical. The launcher checks the independently scored open-and-clear outcome, sensor recognition and both stop windows. This package completed the centered 90% lighting condition on both doors. Both centered dim cases repeated successfully on different machines. D2 also completed `nominal` and `dim-y-plus5mm`. Select `nominal-y-plus5mm` for the combined condition, which completed on its second attempt. Both shifted conditions load the placement-specific scoring reference. Across seven conditions this package completed 7/11 trials on one reset seed. Both D1 85% runs and the centered nominal D1 run ended in contact. [[../experiments/a1-contact-plateau#Testing the learned corrections on both doors]]
 
+The optional fourth argument `turn27` selects the evaluated two-stage push. For example, `run.sh NEW_OUTPUT D1 dim turn27` runs the original push until the camera measures a 27° panel turn under contact, then runs the jointly corrected push. Both doors use the same switch, weights and learned withdrawal. This variant completed dim D1, dim D2 and shifted nominal D2 in its first four ordinary trials. [[../experiments/a1-contact-plateau#Applying the corrected push after a sensor-observed turn]]
+
 ### Running the D1 open-and-clear policy
 
 The workstation package includes the evaluated runner, four learned model files, operational calibration, task setup and independent scoring references. Run it from the checkout on a free GPU with a new output directory.
