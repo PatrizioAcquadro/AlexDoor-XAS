@@ -569,6 +569,26 @@ At nominal light on D1 the teacher took over at the requested 18° turn and sust
 
 Numerical results are in `feedback-control-dec03/dec06-turn27-and-transfer-outcomes.json`, `dec06-turn27-terminal-support.json` and `dec06-nominal-turn18-correction-training.json` under the A1 evidence directory. The 27° variant is available through the [[../topics/b1-policy-pilot#Running the shared D1 and D2 policy|packaged launcher]].
 
+### Five ordinary trials of the 26-source push
+
+The same shared approach, 19,968-update early push, 26-source late push and learned withdrawal ran on D1 and D2. The camera-triggered switch was set to 18° on both doors. Three of five ordinary starts completed the open-and-clear task. All five ran with zero teacher commands and passed both independently replayed stop checks. All used reset seed 6200 and synchronous Steel sensing.
+
+| Condition | Sustained loaded opening | Final opening | Final hand clearance | Outcome |
+|---|---:|---:|---:|---|
+| D1, 85% | 32.34° | 33.13° | 1.13 mm | Stopped on uncertain or lost contact |
+| D1, nominal | 27.86° | 28.61° | 0.49 mm | Stopped on uncertain or lost contact |
+| D1, dim | 40.39° | 41.92° | 46.75 mm | Open, clear and recognized |
+| D2, dim | 39.83° | 42.25° | 49.25 mm | Open, clear and recognized |
+| D2, nominal +5 mm | 39.66° | 42.18° | 49.97 mm | Open, clear and recognized |
+
+Nominal D1 advanced beyond the baseline's 22.60° stop. Its last 100 ms contained 18 loaded native samples out of 24, averaging 0.061 N across all samples. The torque-derived lower bound fell to 0.016 N. On 85% D1, all 24 final native samples had zero force. Across valid late contact, the six successive commands in a prediction had median inward setpoint speeds of 8.94–10.36 mm/s at 85% and 9.40–9.66 mm/s in nominal light. Late rows did not show a consistent collapse in commanded advance in these recordings.
+
+In a separate 85% D1 teacher collection, the 27° policy handed over at a requested 29°. The first teacher target moved 2.34 mm tangentially compared with 0.24 mm on the preceding learner command. Contact was lost after six teacher commands and the review admitted zero. For comparison, the earlier nominal 18° handoff moved 0.23 mm tangentially on its first teacher command and supplied 406 qualified commands. The matched 29° repeat starts the teacher's joint solution from the already acknowledged loaded target. The 18° policy is available as `turn18` in the runnable package.
+
+Two planned seed-6201 evaluations stopped during setup because their independent references were for seed 6200. They issued no policy commands. The retry generates two independent reference trials for each door at the requested seed and placement, qualifies the pair, and starts the autonomous trial only with its matched reference. Detailed outcomes and force diagnostics are in `feedback-control-dec03/dec06-turn18-panel-and-handoff.json`.
+
+The 26-source fit also omitted previously admitted D1 teacher pushes that had been used in separate earlier experiments. The archive comparison starts from the same 19,968-update weights and optimizer, retains the same training budget and normalization, and adds distinct supported teacher windows to the 26-source corpus. Its ordinary-start comparison uses one learned push throughout contact on both doors.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
