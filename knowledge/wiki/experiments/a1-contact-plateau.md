@@ -637,6 +637,29 @@ Two further ACT fits resumed the same 26-source optimizer at step 20,224. Both r
 
 The nominal inspections chose points 221 and 256 mm from the measured protrusion envelope. The distal finger covers extend 33.44 mm tangentially from the tool center. An experimental selector caps the clearance reward there. When replayed on the two saved nominal sets of reachable points, the top-ranked points were 2.27 mm apart with the cap and 7.71 mm apart with the original ranking. Those values precede the required pixel-support checks. The original selector's actually chosen patches differed by 34.44 mm after all checks. Ordinary D1 nominal and shifted D2 trials with the 26-source controller test the new ranking through execution.
 
+### Continued training and replay of successful late pushes
+
+On seed 6200, 256 more updates of the 26-source optimizer with the qualified 85% D1 correction produced zero finishes in four ordinary Steel trials at the 18° switch. All four passed independent 2 s and 4 s stop checks and used zero teacher commands.
+
+| Door and lighting | Sustained opening | Final opening | Final finger gap | First terminal refusal |
+|---|---:|---:|---:|---|
+| D1, 85% | 38.10° | 38.71° | 0.21 mm | Lost load |
+| D1, dim | 35.35° | 36.03° | 0.05 mm | Lost or uncertain load |
+| D1, nominal | 36.75° | 37.32° | 1.45 mm | Wrist alignment |
+| D2, nominal +5 mm | 28.04° | 29.42° | 1.62 mm | Wrist alignment |
+
+The first two runs had zero and one loaded native sample respectively in the final 24. The nominal D1 and shifted D2 runs still had 23 and 24 loaded samples. Their measured wrist-to-panel angles plus uncertainty reached 5.03° and 5.07° against a 5° limit. Independent geometry put the actual angles at 4.36° and 4.51°, rising from 3.37° and 2.74° respectively over the last second. The observations show two different failure mechanisms. For the wrist stops the immediate refusal came from uncertainty, while the underlying alignment was worsening under load.
+
+The paired continuation on the original 26 sources sustained 32.61° on 85% D1 and 27.40° on dim D1. Both lost support before withdrawal. The experimental fingertip-based contact selector also completed zero of two. Nominal D1 sustained 12.43° and stopped before the late-push switch. Shifted D2 chose an initial patch about 197 mm away from the previously successful run and stopped during approach with 0° opening. The two new policy comparisons use the original contact selector.
+
+The nominal D1 teacher takeover supplied 823 supported applied joint commands from 10.11° to 31.34°. The dim D1 takeover supplied 495 from 24.05° to 33.68°. Both eventually lost contact. Neither supplied qualified commands at or above 35° or any withdrawal. A Gautschi H100 trained a shared 29-source late push for 256 updates from the 26-source optimizer at step 20,224. The 29 sources include the earlier qualified 85% correction.
+
+A second candidate uses that 29-source model as its parent. It learns from the late-push predictions of the two earlier policies on four training-door recordings where each actually opened the door and withdrew. The recordings contributed 215 queries on 85% D1, 182 on dim D1, 188 on shifted nominal D2 and 196 on dim D2. The parent and new head's mean absolute normalized joint-action errors on separated suffixes of those recordings were 0.213 → 0.156, 0.711 → 0.524, 0.084 → 0.045 and 0.079 → 0.042. These numbers measure action reproduction on recorded paths. The two candidates undergo separate ordinary-start closed-loop comparisons on the same four conditions as the table. Both use the same approach, early push, wrist feedback, 18° sensor switch and learned withdrawal on D1 and D2.
+
+In the first 29-source result, nominal D1 sustained 12.95° and ended at 13.81°. It stopped before the 18° switch. All 24 native contact samples in the last 100 ms carried load, but the original RGB-D tracker reobserved zero points on the projected material patch at 49.33 s. Both independent stop checks passed. The frozen runtime predates the measured seed relocation in `102add3`. A separate nominal trial backports that change alone to the same 29-source arm controller. It fits a candidate from measured correspondences and a current component, then requires fresh depth from the original material before using its normal. Isolated tests passed for valid relocation, absent depth and unrelated coplanar components.
+
+The matched trial measurements, native contact diagnostics and original selector comparison are in `feedback-control-dec03/dec07-continuation-and-retention.json` under the local A1 evidence directory. Per-source teacher qualification and the four replay blocks are in `dec07-teacher29-qualification.json` and `dec07-distilled-successful-push-replay.json` there. The source implementation and runtime before the action-head fit were at `12f0fb1`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

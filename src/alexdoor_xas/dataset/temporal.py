@@ -95,6 +95,8 @@ class CachedFrames:
 class RawFrames:
     def __init__(self, source, rows, config, device):
         self.source, self.rows, self.config, self.device = source, np.asarray(rows), config, device
+        self.shape = (len(self.rows), 5, *config.image_size)
+        self.dtype = np.dtype("float32")
         self.reads = 0
 
     def __getitem__(self, rows):

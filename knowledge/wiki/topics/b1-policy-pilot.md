@@ -177,6 +177,12 @@ The optional fourth argument `turn27` selects the evaluated two-stage push. For 
 
 Use `turn18` as the fourth argument to run the 26-source late-push checkpoint at an 18° observed turn. It completed three of five ordinary trials on the original seed and two of four on seed 6201. Dim D1 and nominal +5 mm D2 succeeded on both seeds. D1 at 85% and nominal light remained incomplete. [[../experiments/a1-contact-plateau#D1 light correction and approach variation]]
 
+### Training a shared late push from successful policies
+
+Run `scripts/distill_a1_late_push.py --parent PARENT --source ROLLOUT DONOR --output NEW_DIR` on a GPU, repeating `--source` for each successful training-door recording and the late-push checkpoint used in it. Each recording must pass the ordinary autonomous finish and both stops. The tool reconstructs the camera and joint history at each late-push replan and checks sensor parity against the recorded first policy input. Only complete execution chunks between that switch and withdrawal contribute. The target is the donor ACT prediction before wrist and contact shaping. The deployed runtime applies that shaping once.
+
+Only the parent ACT action head is fitted. Each source has equal weight. A time block separated from the fit by one observation history selects regularization. The final fit uses the full eligible recordings and exports `push.pt` and per-source errors in `replay.json`. Training source membership includes these successful policy recordings as well as the parent's training episodes. Independent ordinary-start trials establish whether the new checkpoint can open the door. [[../experiments/a1-contact-plateau#Continued training and replay of successful late pushes]]
+
 ### Running the D1 open-and-clear policy
 
 The workstation package includes the evaluated runner, four learned model files, operational calibration, task setup and independent scoring references. Run it from the checkout on a free GPU with a new output directory.
