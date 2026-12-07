@@ -616,6 +616,25 @@ The four seed-6200 trials with the 46-source single push and active encoder retu
 
 On 85% D1 the revised teacher took over at 20.04°, pushed to 32.99° and lost contact. All 24 native force samples in the final 100 ms were zero. Of 696 teacher commands, the supported segment contributed 666 commands spanning 20.04°–32.34°, including 138 at or above 30°. It supplied 655 complete training windows and no withdrawal supervision. Gautschi job `20135856` added this recording to the 26-source corpus and ran 256 H100 updates from step 19,968. Four matched ordinary trials keep the 18° switch and change only the late-push checkpoint. Results, intake coverage and trial identities are in `feedback-control-dec03/dec07-encoder-return-and-second-seed.json`.
 
+### D1 light correction and approach variation
+
+The 27-source late push took control at an 18° observed turn. It completed two of four ordinary seed-6200 runs. All six trials below had zero teacher commands and passed both independently rescored stop intervals.
+
+| Late push | Door and condition | Sustained under load | Final opening | Hand clearance | Outcome |
+|---|---|---:|---:|---:|---|
+| 27 sources | D1, 85% | 40.11° | 41.95° | 46.68 mm | Open, clear and recognized |
+| 27 sources | D1, dim | 27.51° | 28.22° | 0.21 mm | Lost contact after the switch |
+| 27 sources | D1, nominal | 12.23° | 13.08° | 0.21 mm | Wrist alignment stopped the original push before the switch |
+| 27 sources | D2, nominal +5 mm | 39.48° | 42.25° | 50.70 mm | Open, clear and recognized |
+| 26 sources, seed 6201 | D1, 85% | 32.28° | 33.05° | 1.19 mm | Load lost or uncertain |
+| 26 sources, seed 6201 | D1, nominal | 27.86° | 28.61° | 0.48 mm | Load lost or uncertain |
+
+The 26-source controller has five finishes in nine independent starts across two reset seeds. In its nominal and 85% D1 repeats the RGB frames at 0, 15, 25 and 35 s were identical across seeds. Those repeats test consistency under closely matched views. On the 27-source dim D1 run, all 24 native force samples in the last 100 ms were zero. On nominal D1 all 24 still had load, averaging 0.39 N. The wrist-to-observed-normal angle was 0.95° and the camera uncertainty was 4.12° against the 5° orientation allowance. Independent terminal wrist-to-panel angle was 1.09°.
+
+Before either nominal seed-6200 trial issued its first approach command, two inspections of the same physical setup selected patches 34.44 mm apart. Both started with the same measured hand position. At first supported push the hand positions differed by 41.72 mm, and the second trial reached push 1.38 s later. The analogous initial patch difference was 17.79 mm on dim D1 and zero on 85% D1. Changes in the nominal prefix preceded use of the new weights. The paired inspection and action traces are in `feedback-control-dec03/dec07-qualified-push-and-initial-target.json`.
+
+Two further ACT fits resumed the same 26-source optimizer at step 20,224. Both ran 256 updates on a Gautschi H100. Job `20169700` kept the 26 sources and job `20169699` added the qualified 85% D1 correction. Their matched 85% and dim trials test whether continued optimization preserves the prior behavior. Separate sensor-teacher collections intervene at 10° in nominal D1 and 24° in dim D1.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
