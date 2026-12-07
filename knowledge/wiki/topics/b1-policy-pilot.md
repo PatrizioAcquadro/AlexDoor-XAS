@@ -173,7 +173,7 @@ The door argument selects the scene and its independent scoring reference. The f
 
 The optional fourth argument `turn27` selects the evaluated two-stage push. For example, `run.sh NEW_OUTPUT D1 dim turn27` runs the original push until the camera measures a 27° panel turn under contact, then runs the jointly corrected push. Both doors use the same switch, weights and learned withdrawal. This variant completed dim D1, dim D2 and shifted nominal D2 in its first four ordinary trials. [[../experiments/a1-contact-plateau#Applying the corrected push after a sensor-observed turn]]
 
-Use `turn18` as the fourth argument to run the 26-source late-push checkpoint at an 18° observed turn. It completed three of five ordinary trials on the original seed. [[../experiments/a1-contact-plateau#Five ordinary trials of the 26-source push]]
+Use `turn18` as the fourth argument to run the 26-source late-push checkpoint at an 18° observed turn. It completed three of five ordinary trials on the original seed and both repeats on seed 6201, at dim D1 and nominal +5 mm D2. [[../experiments/a1-contact-plateau#Earlier push switch on the second seed]]
 
 ### Running the D1 open-and-clear policy
 
