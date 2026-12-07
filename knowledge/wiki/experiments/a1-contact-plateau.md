@@ -660,6 +660,25 @@ In the first 29-source result, nominal D1 sustained 12.95° and ended at 13.81°
 
 The matched trial measurements, native contact diagnostics and original selector comparison are in `feedback-control-dec03/dec07-continuation-and-retention.json` under the local A1 evidence directory. Per-source teacher qualification and the four replay blocks are in `dec07-teacher29-qualification.json` and `dec07-distilled-successful-push-replay.json` there. The source implementation and runtime before the action-head fit were at `12f0fb1`.
 
+### Distilled push and nominal material recovery
+
+The 29-source push completed 0/4 ordinary seed-6200 Steel trials. The distilled version completed 1/4. Both ran with the original selector and an 18° sensor trigger. The table gives sustained opening under load, final opening and final finger clearance. A separate ninth trial used the 29-source push and the fresh-depth tracker on nominal D1. All nine used zero teacher commands, had zero recorded physical violations and passed the independent 2 s and 4 s stops.
+
+| Condition | 29-source sustained / final / gap | Distilled sustained / final / gap |
+|---|---|---|
+| D1, 85% | 36.06° / 36.81° / 0.60 mm | 27.11° / 27.71° / 0.25 mm |
+| D1, dim | 31.51° / 32.35° / 0.73 mm | 17.40° / 18.29° / 0.12 mm |
+| D1, nominal | 12.95° / 13.81° / 0.22 mm | 13.12° / 14.02° / 0.23 mm |
+| D2, nominal +5 mm | 26.36° / 27.82° / 1.72 mm | **39.84° / 42.22° / 49.57 mm** |
+
+On shifted D2, measured finger load and wrist angle were similar at the 18° switch. By 26°, the parent was exerting 0.75 N on a half-second average and its actual wrist tilt was 3.26°. The distilled push recorded 0.41 N and 1.69°, close to its successful 26-source donor at 0.40 N and 1.57°. The parent stopped on wrist alignment. The distilled controller withdrew, recognized completion and retained open clearance for 2.18 s. On dim D1, the distilled controller stopped 0.12 s after the switch. Mean native force around 0.1 s after switching was 0.059 N compared with 0.401 N for the earlier successful donor. The 29-source dim run eventually had zero native force for its last 100 ms. Both 85% runs retained only three or four loaded native samples out of the final 24.
+
+On nominal D1, both original-tracker runs lost visual support for the material normal while all 24 native samples still had load. Both stopped before the late-push switch. With the new tracker, the 29-source policy engaged late push at 50.18 s, sustained 38.72°, ended at 39.23° and stopped with 1.52 mm finger clearance. At the final frame the tracker measured 3,557 current points on the original patch. Wrist tilt plus uncertainty reached 5.04° against the 5° criterion. All 24 native samples still carried load. The projected settled opening was 40.75° against the 42° release goal. The trial had stored only the last local fit. The 29-source original run chose its first patch 34.44 mm from the depth run's first patch. The distilled original run chose the same first patch, but its recorded joint targets already differed before the original stop. These runs establish usable visual support through late push. They leave the exact frame and cause of any intermediate patch recovery unresolved.
+
+A second H100 fit kept the original successful 26-source encoder and action normalization. The strongest of the tested residual penalties reduced the reserved 85% D1 action error from 0.418 to 0.273 but introduced 0.202 error on dim D1 and smaller errors on both D2 trajectories. Mean error rose from 0.104 to 0.127. The trainer rejected the fit before checkpoint export. The nine evaluation runs supplied no new teacher commands.
+
+Two ordinary nominal D1 runs now record successful patch relocations with their camera times. A separate D1 nominal teacher takes over at 32° to target the unsupported end of the push. The distilled D2 controller repeats on seed 6201. A dim D1 comparison delays the same distilled checkpoint to the previously tested 27° switch to isolate the immediate loss of contact. Results and matched-angle traces are in `feedback-control-dec03/dec07-distilled-and-nominal-depth-results.json` and the rejected fit is in `dec07-parent26-head-replay.json`. The evaluated model training code is at `dd36bd5`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

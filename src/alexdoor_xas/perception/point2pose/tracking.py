@@ -811,6 +811,16 @@ class PanelTracking:
                 pending_normal = (normal, constraint.normal_rotation_bound_rad)
                 self.retain_local_certificate(candidate, previous, captured)
                 candidate.local_constraint_reason = ""
+                if len(normal_points) < 5:
+                    # Preserve successful reobservations after later frames replace the local fit.
+                    now = float(captured["time_s"])
+                    recovery = self.diagnostics.setdefault("material_seed_recovery", {}).setdefault(
+                        candidate.candidate_id,
+                        dict(captures=0, first_s=now, last_s=None),
+                    )
+                    if recovery["last_s"] != now:
+                        recovery.update(captures=recovery["captures"] + 1, last_s=now)
+                        recovery["last_depth_points"] = selected_count
             except (ValueError, KeyError) as error:
                 if (
                     candidate.state == "tracked"

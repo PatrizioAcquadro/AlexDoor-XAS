@@ -291,6 +291,8 @@ latency includes restart startup. Old requests cannot contaminate the new sessio
 A process failure latches unavailable until reset; it is never retried for a better
 result. Original finite failures and support times remain visible.
 
+The tracker retains a per-candidate count of distinct captures where measured correspondences relocated the projected material seed and fresh depth supported the accepted local fit. The first and last capture times and the depth-point count on the last recovery survive later ordinary frames until reset. This distinguishes an actual recovery from a later frame with a healthy original projection. [[../experiments/a1-contact-plateau#Distilled push and nominal material recovery]]
+
 Operational replay samples one explicitly supplied pilot recording at stride three
 (20 Hz); full and independently observable denominators remain distinct. Live
 observer checks run in fresh Isaac processes with a parked arm. Synthetic input

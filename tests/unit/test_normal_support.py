@@ -123,10 +123,20 @@ def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth
     assert candidate.local_constraint is not None
     diag = tracker.diagnostics["local_surface_constraint"][candidate.candidate_id]
     assert diag["reobserved_normal_points"] == 0 and diag["fitted_seed_depth_points"] >= 5
+    recovery = tracker.diagnostics["material_seed_recovery"][candidate.candidate_id]
+    assert recovery == dict(
+        captures=1,
+        first_s=sample["time_s"],
+        last_s=sample["time_s"],
+        last_depth_points=diag["fitted_seed_depth_points"],
+    )
+    tracker.constrain_local(sample, result)
+    assert recovery["captures"] == 1
     np.testing.assert_array_equal(candidate.pose, native)
     sample["valid_depth"][:] = False
     tracker.constrain_local(sample, result)
     assert candidate.local_constraint is None
+    assert recovery["captures"] == 1
 
 
 def test_component_normal_evidence_keeps_its_capture_clock_and_clears_on_material_loss():
