@@ -248,10 +248,15 @@ class JointRelease:
             return None
         columns = observation_columns(observation.features, binding)
         measured = columns["joint_position"][:7]
+        # A fresh depth frame can show clearance before the arm finishes withdrawing.
+        # Keep tracking the measured fingers while the acknowledged retreat is active.
         track = (
             self.track_measured_fingers
             and self.park is None
-            and evidence.status in ("contact", "unloading")
+            and (
+                evidence.status in ("contact", "unloading")
+                or (evidence.status == "separated" and monitor.elastic_unloading)
+            )
         )
         feedback = None
         if not track:

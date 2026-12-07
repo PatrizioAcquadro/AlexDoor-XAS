@@ -11,7 +11,7 @@ AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The
 
 The packaged 18° controller has 5/9 ordinary synchronous Steel finishes across two seeds. Dim D1 and shifted nominal D2 repeated successfully. D1 at 85% and nominal light stopped on both seeds. At the same 18° switch the 27-source late push completed 2/4, gaining the 85% D1 finish, retaining shifted D2 and losing the dim D1 finish. Nominal D1 stopped before that checkpoint took control. The 27° switch completed 4/6 across both seeds. The 46-source single push completed 0/4 with standard pacing and 0/4 with encoder return. [[experiments/a1-contact-plateau#D1 light correction and approach variation]]
 
-The 29-source A1 late push completed 0/4 ordinary trials. Its distilled version completed shifted nominal D2 at 42.22° with 49.57 mm hand clearance and stopped on all three D1 trials. A separate 29-source run with fresh-depth tracking opened nominal D1 to 39.23° before wrist alignment stopped the push. The exact use of depth reacquisition during that run was unrecorded. [[experiments/a1-contact-plateau#Distilled push and nominal material recovery]]
+The distilled A1 push completed shifted nominal D2 on two seeds, ending at 42.22° and 42.18° with about 50 mm clearance in both runs. Nominal D1 now has a measured patch recovery and physical withdrawal with the 29-source policy. It stopped with 28.79 mm clearance at 41.36° before recognizing completion. The distilled nominal D1 run stopped during push at 39.64°. A withdrawal correction using measured finger positions is in closed-loop evaluation. [[experiments/a1-contact-plateau#Nominal patch recovery and withdrawal with measured fingers]]
 
 ## Open work
 

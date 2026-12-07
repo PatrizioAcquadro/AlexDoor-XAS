@@ -679,6 +679,26 @@ A second H100 fit kept the original successful 26-source encoder and action norm
 
 Two ordinary nominal D1 runs now record successful patch relocations with their camera times. A separate D1 nominal teacher takes over at 32° to target the unsupported end of the push. The distilled D2 controller repeats on seed 6201. A dim D1 comparison delays the same distilled checkpoint to the previously tested 27° switch to isolate the immediate loss of contact. Results and matched-angle traces are in `feedback-control-dec03/dec07-distilled-and-nominal-depth-results.json` and the rejected fit is in `dec07-parent26-head-replay.json`. The evaluated model training code is at `dd36bd5`.
 
+### Nominal patch recovery and withdrawal with measured fingers
+
+On seed 6200 the 29-source policy recovered nominal D1's original material patch on two camera captures, at 48.40 and 48.55 s. The latter fit used 3,304 fresh depth points. The late push started at 50.18 s. Withdrawal began at a measured coasting forecast of 42.04°. The fingers cleared the door physically. Clearance of at least 10 mm with zero native contact force lasted for the final 0.80 s of execution. Opening reached 41.36° with 28.79 mm final clearance. The retained-opening range starts at 41.5° and the required open-and-clear interval is 2 s. The controller stopped during withdrawal before recognizing completion.
+
+| Steel run | Sustained opening | Final opening | Final gap | Outcome |
+|---|---:|---:|---:|---|
+| Nominal D1, 29 sources | 39.99° | 41.36° | 28.79 mm | Patch recovered, withdrew, stopped before completion |
+| Nominal D1, distilled | 38.94° | 39.64° | 0.79 mm | Valid patch without relocation. Wrist stop while pushing |
+| Dim D1, distilled at 27° | 19.94° | 20.78° | 0.25 mm | Lost load before the 27° handoff |
+| Shifted nominal D2, distilled, seed 6201 | 39.81° | 42.18° | 49.58 mm | Open, clear and recognized for a second seed |
+| Nominal D1, scheduled teacher at 32° | 4.26° | 4.99° | 0.50 mm | Wrist stop before takeover. Zero teacher commands |
+
+The D2 trial retained qualified opening and clearance for 2.05 s. Its first-seed counterpart finished at 42.22° with 49.57 mm clearance. All five runs in the table passed both stop intervals and recorded zero physical violations. The nominal distilled D1 forecast was 41.70° at the wrist stop. Its tracker still measured 3,551 points. The 32° collection qualified for neither full-cycle nor supported-push supervision.
+
+On the 29-source D1 withdrawal, the measured lower bound for both finger gaps became positive between frames where the uncertainty interval still overlapped contact. The controller disabled finger tracking during those clear samples. At 1.15 s into withdrawal the next learned target advanced outward from the previous target but trailed the measured fingers. Its worst-case outward margin was −0.024 mm. The acknowledged unloading state then ended. As the depth sample aged, contact became uncertain again and the wrist guard stopped the arm. The final 24 native force samples were zero.
+
+The correction keeps the existing joint and depth feedback active on a clear frame while a delivered retreat is still in progress. On the recorded D1 observations, GPU replay reproduced all 71 original joint targets to within 0.000001 rad. On the critical tick, the corrected target had outward margins of 0.271 mm from the measured fingers and 0.543 mm from the previous target. All nine relevant D1 clear frames had positive corrected margins from both. On the successful D2 trace the corrected commands matched the original through its 95 such frames to within 0.000001° maximum joint change at the reporting threshold. Each replay used recorded states and acknowledgments. Fresh D1 nominal and D2 shifted trials test execution with the correction.
+
+The scored reports, patch counts, replay summaries and follow-up trial identifiers are in `feedback-control-dec03/dec07-nominal-recovery-and-withdrawal.json`. The original 32° qualification verdicts are in `dec07-teacher32-elab1-review.json`. The frozen tracker with recovery counts was introduced at `94f621f`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

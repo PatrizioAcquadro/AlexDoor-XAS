@@ -220,3 +220,30 @@ def test_observed_frame_preserves_taught_twist_and_acknowledged_progress(tmp_pat
     end = policy.next_target(first, 0.1, chain, feedback)
     np.testing.assert_allclose(end, 0.2 * np.array(axis))
     np.testing.assert_array_equal(policy.park, end)
+
+    # A clear frame can arrive while the arm is still executing its loaded retreat.
+    from perception_helpers import local_inputs
+
+    estimate, *_ = local_inputs()
+    binding = SimpleNamespace(obs_dim=18, config={"visual_dims": (0, 0)})
+    features = np.zeros(18)
+    features[0] = -1.0
+    observation = SimpleNamespace(time_s=1.0, features=features, estimate=estimate, generation=0)
+    monitor = SimpleNamespace(
+        result=SimpleNamespace(time_s=1.0, status="separated"), faces=[feedback.fingertips]
+    )
+    io = SimpleNamespace(
+        dt=0.1,
+        delivered_arm_target=lambda: np.zeros(7),
+        calibration={"root_world": np.eye(4)},
+        tool_fk=SimpleNamespace(chain=chain),
+        env=SimpleNamespace(velocities=feedback.joint_rates),
+        safety=SimpleNamespace(checks=SimpleNamespace(contact_monitor=monitor)),
+    )
+    for unloading, distance in [(True, 0.15), (False, 0.1)]:
+        monitor.elastic_unloading = unloading
+        policy = JointRelease(checkpoint, track_measured_fingers=True)
+        policy.anchor = np.zeros(7)
+        policy.live_frame = np.eye(3)
+        row = policy.action(observation, SimpleNamespace(last_time=1.0), io, binding)
+        np.testing.assert_allclose(row + features[:7], distance * np.array(axis))
