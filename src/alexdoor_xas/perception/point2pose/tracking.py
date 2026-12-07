@@ -736,17 +736,6 @@ class PanelTracking:
                 ]
                 if not choices:
                     raise ValueError("missing_or_ambiguous_current_surface")
-                # Fresh depth may come from another surface when the material seed
-                # is misprojected. Prefer direct support on any current candidate.
-                relocate_seed = not any(
-                    measured_planar_core_mask(
-                        normal_points, surface.normal, surface.offset, config["point_error_m"]
-                    )
-                    is not None
-                    for surface in choices
-                    if surface.observations[0].frame == int(captured["frame"])
-                    and surface.observations[0].acquired_s == float(captured["time_s"])
-                )
                 obj = {
                     k: unpack_array(v) if isinstance(v, dict) and "data" in v else v
                     for k, v in raw.items()
@@ -762,57 +751,72 @@ class PanelTracking:
                 # rather than optimizing only the current fingertip normal. The
                 # original normal and full-pose gates still consume their own
                 # unchanged bounds at each actual action and response.
+                direct, relocate = [], []
                 for current in sorted(
                     choices, key=lambda s: int(s.observations[0].mask().sum()), reverse=True
                 ):
-                    try:
-                        observation = current.observations[0]
-                        if observation.frame != int(
-                            captured["frame"]
-                        ) or observation.acquired_s != float(captured["time_s"]):
-                            raise ValueError("unsynchronized_local_surface")
-                        fit = partial(
-                            constrained_surface_pose,
-                            candidate.surface,
-                            current,
-                            candidate.initial_world @ np.linalg.inv(candidate.map_from_object),
-                            captured["camera_world"],
-                            obj["source_points"][measured],
-                            obj["current_points"][measured],
-                            config["point_error_m"],
-                            use_pair_heading=self.config.get("use_measured_pair_heading") is True,
-                            map_anchor=(candidate.map_from_object @ candidate.object_from_zone)[
-                                :3, 3
-                            ],
-                        )
-                        measured_normal = normal_points
-                        if relocate_seed:
-                            # A biased native pose can project the entire seed off the panel.
-                            # Use this component and its measured pairs only to locate the seed.
-                            proposal = self._constrained_candidate(candidate, fit())
-                            measured_normal = self.reobserved_material_points(
-                                replace(proposal, surface=candidate.surface),
-                                captured,
-                                observation.mask(),
+                    observation = current.observations[0]
+                    if observation.frame != int(
+                        captured["frame"]
+                    ) or observation.acquired_s != float(captured["time_s"]):
+                        failures.append("unsynchronized_local_surface")
+                        continue
+                    core = measured_planar_core_mask(
+                        normal_points, current.normal, current.offset, config["point_error_m"]
+                    )
+                    (relocate if core is None else direct).append(current)
+                # Only a complete direct fit can take precedence over remeasuring
+                # the seed on another component. Five coplanar points alone cannot.
+                for relocate_seed, group in ((False, direct), (True, relocate)):
+                    for current in group:
+                        try:
+                            fit = partial(
+                                constrained_surface_pose,
+                                candidate.surface,
+                                current,
+                                initial_camera,
+                                captured["camera_world"],
+                                obj["source_points"][measured],
+                                obj["current_points"][measured],
+                                config["point_error_m"],
+                                use_pair_heading=self.config.get("use_measured_pair_heading")
+                                is True,
+                                map_anchor=(candidate.map_from_object @ candidate.object_from_zone)[
+                                    :3, 3
+                                ],
                             )
-                        constraint = fit(current_normal_points=measured_normal)
-                        local = self._constrained_candidate(candidate, constraint)
-                        # Identity belongs to the original measured seed.
-                        # A coverage atlas contains other partial views whose
-                        # occlusion today cannot invalidate that seed's match.
-                        if not self.root_consistent(
-                            replace(local, surface=candidate.surface), captured
-                        ):
-                            raise ValueError("local_surface_material_inconsistent")
-                        lever = np.linalg.norm(
-                            reference_points - constraint.registration_origin_map, axis=1
-                        ).max()
-                        error = constraint.position_bound_m + rotational_travel(
-                            lever, constraint.rotation_bound_rad
-                        )
-                        consistent.append((error, constraint, current.normal, len(measured_normal)))
-                    except (ValueError, KeyError) as error:
-                        failures.append(str(error))
+                            measured_normal = normal_points
+                            if relocate_seed:
+                                # A biased native pose can project the entire seed off the panel.
+                                # Use this component and its measured pairs only to locate the seed.
+                                proposal = self._constrained_candidate(candidate, fit())
+                                measured_normal = self.reobserved_material_points(
+                                    replace(proposal, surface=candidate.surface),
+                                    captured,
+                                    current.observations[0].mask(),
+                                )
+                            constraint = fit(current_normal_points=measured_normal)
+                            local = self._constrained_candidate(candidate, constraint)
+                            # Identity belongs to the original measured seed.
+                            # A coverage atlas contains other partial views whose
+                            # occlusion today cannot invalidate that seed's match.
+                            if not self.root_consistent(
+                                replace(local, surface=candidate.surface), captured
+                            ):
+                                raise ValueError("local_surface_material_inconsistent")
+                            lever = np.linalg.norm(
+                                reference_points - constraint.registration_origin_map, axis=1
+                            ).max()
+                            error = constraint.position_bound_m + rotational_travel(
+                                lever, constraint.rotation_bound_rad
+                            )
+                            consistent.append(
+                                (error, constraint, current.normal, len(measured_normal))
+                            )
+                        except (ValueError, KeyError) as error:
+                            failures.append(str(error))
+                    if consistent:
+                        break
                 if not consistent:
                     raise ValueError(failures[0])
                 errors = [entry[0] for entry in consistent]

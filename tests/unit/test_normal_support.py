@@ -115,19 +115,34 @@ def test_missing_current_material_depth_cannot_reuse_initial_xyz_or_other_compon
     assert candidate.local_constraint_reason == "invalid_observed_normal_support"
 
 
-@pytest.mark.parametrize("off_plane_depth", [False, True])
-def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth(off_plane_depth):
+@pytest.mark.parametrize("projection", ["empty", "off_plane", "competing_plane"])
+def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth(projection):
     tracker, candidate, sample, result = scene()
     candidate.pose[:3, 3] += [0.03, 0, 0]
     native = candidate.pose.copy()
+    off_plane_depth = projection != "empty"
     if off_plane_depth:
         # The biased projection sees a second depth surface between the visible panel strips.
-        sample["depth_m"][85:155, 85:155, 0] = 1.03
+        mask = np.zeros(sample["valid_depth"].shape[:2], dtype=bool)
+        mask[85:155, 85:155] = True
+        sample["depth_m"][mask, 0] = 1.03
+        if projection == "competing_plane":
+            cue = dict(
+                shape=mask.shape, masks=[np.packbits(mask).tobytes()], ids=[3], latency_s=0.0
+            )
+            competing = surfaces(cue, sample, tracker.config, dominant_only=True)[0]
+            # This fragment supports a normal but offers no observed edge for a full pose.
+            competing.edge_points.clear()
+            result["local_surfaces"].append(competing)
     measured = tracker.reobserved_material_points(candidate, sample)
     if off_plane_depth:
         assert len(measured) >= 5
         plane = result["local_surfaces"][0]
         assert np.all(abs(measured @ plane.normal - plane.offset) > 0.001)
+        if projection == "competing_plane":
+            assert (
+                np.count_nonzero(abs(measured @ competing.normal - competing.offset) <= 0.001) >= 5
+            )
     else:
         assert len(measured) == 0
     tracker.constrain_local(sample, result)
