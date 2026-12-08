@@ -771,6 +771,25 @@ On shifted D2 the early push switches were within one control tick and the late 
 
 The original policy configuration and seed matrix were recorded at `56c5d37`. Independent scores, matched-angle measurements, GPU replay results and follow-up identifiers are in `feedback-control-dec03/dec08-same-policy-four-seed-trials.json`.
 
+### Dim D1 wrist alignment and shifted D2 teacher correction
+
+Neither ordinary seed-6201 trial cleared the hand. Dim D1 with twelve ticks of encoder forecast history sustained 25.59° and ended at 26.75° with 0.53 mm clearance. The largest tracking error was 12.93 mm. The measured wrist tilt was 4.19° and the camera and robot uncertainty raised the bound to 5.08° against the 5° alignment limit. Contact still registered in 22 of the final 24 native samples. The earlier six-tick run reached 30.91° before its wrist-position stop. Joint targets already differed by more than 0.0001 rad at the start of pushing. The two trajectories therefore do not isolate the effect of the history window at the earlier run's terminal state.
+
+At 26.7° the long-history run's commanded tool axis was 2.16° from the physical panel normal, and its measured axis was 2.94° away. An earlier successful dim policy had 0.76° and 0.58° at the same opening. A further ordinary trial keeps the 30-source weights and long history and applies the existing wrist-alignment correction within the joint travel available after posture pacing.
+
+Shifted D2 on Blackwell sustained 40.47° and ended at 40.74° with 0.22 mm clearance. Its settled-opening forecast reached 41.61°, below the 42° withdrawal trigger. The force lower bound fell to 0.015 N, with 14 of the final 24 native samples still loaded. The same seed also stopped on weak load at 40.25° on elab4. Seed 6200 had finished on Blackwell at 42.09° with 44.34 mm clearance. All four current runs, including the two takeovers, passed the independent 2 s and 4 s stop checks and recorded zero physical violations.
+
+| Teacher handoff on seed 6201 | Final opening | Final clearance | Supervised push data |
+|---|---:|---:|---|
+| Dim D1 at 27.12° | 27.30° | 1.05 mm | 0 of 6 teacher commands qualified |
+| Shifted D2 at 38.05° | 44.66° | 0.67 mm | 196 of 410 teacher commands qualified, giving 185 complete 12-command windows |
+
+At the D1 handoff the previous target led the hand by 3.89 mm along the physical panel normal. The teacher's configured compression range was 3 mm. Its first target moved outward by 0.67 mm while the hand continued forward. Native force fell to zero for all six teacher ticks. The measured lead at 22° was only 1.10 mm. A repeat moves the observed handoff to 22° while preserving the pressure settings. On D2, at 40° the teacher's target led the hand by 2.09 mm, compared with 0.98 mm in the matched autonomous failure. Mean force over the prior 100 ms was 0.431 N and 0.166 N respectively. The qualified teacher segment spans 38.05–41.55° and contains 82 commands at or above 40°. It supplies late-push supervision only.
+
+Gautschi H100 job `20238985` continued the 30-source checkpoint for 256 updates with the D2 correction. It finished at step 20,992 in 385 s and retained all previous training source identities. On 31 six-command predictions from the new training segment, mean absolute joint error decreased from 0.0640° to 0.0561°. Four ordinary runs compare the trained push against the original feedback configuration on nominal and dim D1 (seed 6201) and nominal +5 mm D2 (seeds 6200 and 6201). Their task outcomes are pending.
+
+Run records, stop replays, command eligibility and matched-angle comparisons are in `feedback-control-dec03/dec08-chunk-cross-and-teacher-reviews.json`. The training result and matched-command replay are in `dec08-correction31-training.json` and `dec08-compare-teacher31-results.json`. The encoder-history option is recorded at `0628f3e`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
