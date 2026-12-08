@@ -790,6 +790,27 @@ Gautschi H100 job `20238985` continued the 30-source checkpoint for 256 updates 
 
 Run records, stop replays, command eligibility and matched-angle comparisons are in `feedback-control-dec03/dec08-chunk-cross-and-teacher-reviews.json`. The training result and matched-command replay are in `dec08-correction31-training.json` and `dec08-compare-teacher31-results.json`. The encoder-history option is recorded at `0628f3e`.
 
+### The 31-source push on shifted D2 and the 22° dim D1 handoff
+
+The same 31-source controller completed both shifted nominal D2 seeds in synchronous Steel. Seed 6201 had stopped at 40.25° on elab4 and 40.74° on Blackwell with the previous checkpoint. At 40° on elab4, the new trial averaged 0.248 N over the preceding 100 ms, compared with 0.166 N previously. Its actuator target led the hand by 1.20 mm along the panel normal, compared with 0.98 mm. The hand subsequently withdrew on a sensor forecast of 42.00° and the policy recognized completion. Both D1 runs stopped during pushing. All four used zero teacher commands and passed independent 2 s and 4 s stop replays, with zero recorded physical violations.
+
+| Ordinary trial | Seed | Sustained under load | Final opening | Final hand clearance | Retained open and clear |
+|---|---:|---:|---:|---:|---:|
+| D1 nominal | 6201 | 11.62° | 12.52° | 0.22 mm | 0 s |
+| D1 dim | 6201 | 30.80° | 31.56° | 0.87 mm | 0 s |
+| D2 nominal +5 mm | 6200 | 40.89° | 42.11° | 43.95 mm | 2.98 s |
+| D2 nominal +5 mm | 6201 | 40.71° | 42.10° | 44.76 mm | 2.67 s |
+
+Nominal D1 stopped before the 18° handoff to the newly trained push. Its tool position at first push was 27.9 mm from the previous nominal completion. The camera still measured 144 patch points and all 24 final force samples were loaded. The conservative clearance estimate for protruding door hardware fell 0.030 mm below zero. In dim light the 31-source push did take control. At the stop the observed tilt was 4.35°, with a further 0.69° of uncertainty against the 5° limit. Independent scoring measured 4.38° of tool-axis tilt at 31.5° opening.
+
+The separate 30-source dim trial with wrist alignment after posture pacing made 32 paced wrist adjustments. It sustained 10.31° and ended at 11.09° with a 0.19 mm gap, before the late push took control. The measured tilt was only 0.87°, but the geometry uncertainty was 4.20° on 135 directly reobserved patch points. Both stops passed. Recorded camera replays on this case and the nominal clearance refusal compare the original projection with a fresh depth measurement of the same material after pose correction.
+
+The dim teacher took over at 22.10° with a 1.47 mm inherited target lead. Its first target moved 0.14 mm into the panel, with 0.42 N of native contact force. This addresses the immediate unloading seen at the previous 27° takeover. The teacher sustained 28.29° and ended at 29.20° with a 0.87 mm gap before losing load. Both stops passed. Review qualified 212 of 245 teacher commands between 22.10° and 28.32°, giving 201 complete 12-command push windows. The learner prefix and the unsupported tail supplied no training labels.
+
+Gautschi H100 job `20246119` continued the 31-source checkpoint for 256 updates with the qualified dim correction, reaching step 21,248 in 381 s. On recorded teacher histories, mean absolute joint-command error fell from 0.0576° to 0.0371° on the new dim correction (34 queries) and from 0.0561° to 0.0550° on the earlier shifted D2 correction (31 queries). Four ordinary evaluations use the 32-source checkpoint with the original tracker on the same doors, lights and seeds as the table.
+
+The parent training milestone is `8b554fe`. See `feedback-control-dec03/dec08-correction31-four-trials-and-dim-teacher22.json` for the scored recordings, `dec08-correction32-qualification.json` for source admission and `dec08-correction32-training.json` and `dec08-compare-teacher32-results.json` for the fit and command comparisons.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
