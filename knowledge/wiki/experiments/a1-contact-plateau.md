@@ -752,6 +752,25 @@ On Blackwell all 2,622 shared control ticks had identical joint targets to the p
 
 The four evaluations supplied no new teacher commands. Four further ordinary starts use the nominal D1 finisher's exact runtime, policy settings and five checkpoint files. They cover centered nominal and dim D1 on seed 6201 and nominal +5 mm D2 on seeds 6200 and 6201. Measurements, matched command comparisons and run identifiers are in `feedback-control-dec03/dec07-30-source-paced-nominal-d1.json`. The underlying wrist feedback was present at `c0d7688`.
 
+### The same paced policy on both doors and two seeds
+
+The 30-source controller that completed nominal D1 on seed 6200 completed two of four further ordinary trials. Nominal D1 repeated on seed 6201. Nominal +5 mm D2 completed on seed 6200. Both successes included sensor-recognized completion, independently verified opening and clearance, and stable stops. The learned weights, feedback settings and frozen runtime matched across the four trials. Each used zero teacher commands, recorded zero physical violations and passed both 2 s and 4 s stop checks.
+
+| Synchronous Steel condition | Seed | Sustained under load | Final opening | Final hand clearance | Retained open and clear |
+|---|---:|---:|---:|---:|---:|
+| D1 nominal | 6201 | 39.66° | 41.90° | 49.27 mm | 2.05 s |
+| D1 dim | 6201 | 29.74° | 30.91° | 1.07 mm | 0 s |
+| D2 nominal +5 mm | 6200 | 40.79° | 42.09° | 44.34 mm | 2.83 s |
+| D2 nominal +5 mm | 6201 | 39.96° | 40.25° | 0.18 mm | 0 s |
+
+On dim D1, tracking error reached 13.005 mm against the 13 mm response limit. All 24 native samples in the last 100 ms still had contact, averaging 0.543 N. At 30° the tracking error was 12.93 mm, versus 7.59 mm in an earlier successful dim run with a different push policy. The final one-tick wrist forecast missed the measured endpoint by 0.073 mm. The six most recent forecast errors had peaked at 0.046 mm, so pacing allowed the command. The preceding full ACT chunk contained a 0.084 mm miss.
+
+An optional wrist-pacing mode retains forecast errors for one full prediction chunk (12 ticks here) while replanning every six ticks. Across all 260 dim push ticks with more than 10 mm wrist error, replay against the recorded next encoders reduced the terminal error to 12.944 mm and the peak to 12.990 mm. The candidate changed two of 305 compared nominal D1 targets beyond the six-tick correction and preserved the peak there. Both D2 peak-error commands were unaffected. This replay measures proposed setpoint changes against recorded motion. A dim ordinary start tests the resulting closed-loop behavior. [[topics/b1-policy-pilot]]
+
+On shifted D2 the early push switches were within one control tick and the late push switches within two ticks across the two seeds. At 40° the previous 100 ms of physical finger force averaged 0.166 N on the failure and 0.216 N on the success. It averaged 0.204 N on an earlier seed-6201 finish with a different feedback setting on elab4. The failing trial reached 40.25° with a settled-opening forecast of 41.07°, below the 42° release trigger. Its force lower bound fell to 0.016 N and only 16 of the last 24 native samples had load. Wrist pacing never activated on either D2 run. A repeat of seed 6201 on Blackwell tests the original seed/host pairing. Separate teacher trials take over at an observed 38° on shifted D2 and 27° on dim D1 to collect possible late-push supervision.
+
+The original policy configuration and seed matrix were recorded at `56c5d37`. Independent scores, matched-angle measurements, GPU replay results and follow-up identifiers are in `feedback-control-dec03/dec08-same-policy-four-seed-trials.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

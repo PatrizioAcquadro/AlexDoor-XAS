@@ -151,7 +151,7 @@ class PilotMotionEvidence:
     def close(self):
         self.log.close()
 
-    def pace_tracking_target(self, observation, row, replan_ticks):
+    def pace_tracking_target(self, observation, row, replan_ticks, *, history_ticks=None):
         """Limit loaded setpoint lead using the next encoder-predicted wrist position."""
         from alexdoor_xas.kinematics.posture import pace_position_tracking
         from alexdoor_xas.policies.observations import observation_columns
@@ -176,7 +176,8 @@ class PilotMotionEvidence:
             ):
                 samples.clear()
         samples.append((observation.generation, observation.time_s, q.copy(), predicted))
-        del samples[: -(replan_ticks + 1)]
+        window = replan_ticks if history_ticks is None else history_ticks
+        del samples[: -(window + 1)]
         history = [(prior[3], current[2]) for prior, current in pairwise(samples)]
         chain = io.tool_fk.chain
         proposal = chain.array(row)

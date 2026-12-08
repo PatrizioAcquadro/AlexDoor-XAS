@@ -9,6 +9,7 @@ import os
 import sys
 import traceback
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from time import perf_counter, time
 
@@ -1849,13 +1850,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         )
     if args.calibrated_push_posture:
         runner.push_posture = motion.supported_push_target
-    if a1_recipe.get("pace_loaded_tracking"):
+    if pacing := a1_recipe.get("pace_loaded_tracking"):
         if not args.calibrated_push_posture:
             raise ValueError("Loaded tracking pacing requires calibrated push posture")
-        runner.push_tracking = motion.pace_tracking_target
+        if pacing is not True and pacing != "chunk_history":
+            raise ValueError("Use true or chunk_history for loaded tracking pacing")
+        history_ticks = runner.policy.chunk_size if pacing == "chunk_history" else None
+        runner.push_tracking = partial(motion.pace_tracking_target, history_ticks=history_ticks)
     if a1_recipe.get("align_paced_wrist"):
-        from functools import partial
-
         if not args.calibrated_push_posture or not args.align_learned_tool:
             raise ValueError("Paced wrist alignment requires calibrated posture and tool alignment")
         runner.push_posture = partial(motion.supported_push_target, align=runner.panel_alignment)
