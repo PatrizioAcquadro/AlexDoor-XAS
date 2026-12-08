@@ -151,7 +151,9 @@ class PilotMotionEvidence:
     def close(self):
         self.log.close()
 
-    def pace_tracking_target(self, observation, row, replan_ticks, *, history_ticks=None):
+    def pace_tracking_target(
+        self, observation, row, replan_ticks, *, history_ticks=None, allow_stalled_wrist=False
+    ):
         """Limit loaded setpoint lead using the next encoder-predicted wrist position."""
         from alexdoor_xas.kinematics.posture import pace_position_tracking
         from alexdoor_xas.policies.observations import observation_columns
@@ -193,6 +195,7 @@ class PilotMotionEvidence:
             ROBOT_POSITION_RESPONSE_BOUND_M,
             replan_ticks,
             forecast_history=np.asarray(history),
+            allow_stalled_wrist=allow_stalled_wrist,
         )
         if paced is proposal:
             return row

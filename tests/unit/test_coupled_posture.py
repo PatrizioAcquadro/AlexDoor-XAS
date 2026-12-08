@@ -42,6 +42,19 @@ def test_loaded_tracking_paces_growing_deflection_and_preserves_coasting():
     with_reserve = pace_position_tracking(chain, q, q, *parameters, forecast_history=pair)
     assert with_reserve.norm() <= 0.011
 
+    # The nominal moving target fits both endpoints. A larger advance assumes
+    # the loaded wrist will move in the next tick and must be paced if it stalls.
+    assert (
+        pace_position_tracking(chain, q, request - previous, *parameters, allow_stalled_wrist=True)
+        is request
+    )
+    ahead = request.clone()
+    ahead[0] += 0.001
+    bounded = pace_position_tracking(
+        chain, q, ahead - previous, previous, ahead, *parameters[2:], allow_stalled_wrist=True
+    )
+    assert previous[0] < bounded[0] <= 0.013
+
 
 def test_constrained_response_matches_one_step_momentum_with_passive_follower():
     # One driven coordinate and a passive mimic follower move together. The

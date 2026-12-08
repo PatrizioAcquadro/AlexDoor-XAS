@@ -19,6 +19,7 @@ def pace_position_tracking(
     replan_ticks,
     *,
     forecast_history=(),
+    allow_stalled_wrist=False,
 ):
     """Back off the joint setpoint until its FK is within reach of the next measured pose."""
     from alexdoor_xas.kinematics.pose_control import bounded_joint_step
@@ -44,6 +45,7 @@ def pace_position_tracking(
     poses, _ = chain.forward(torch.cat(inputs), with_jacobian=False)
     current_position, forecast_position = poses[:2, :3, 3]
     candidate_positions = poses[2 : 2 + len(candidates), :3, 3]
+    response_bound = bound
     if len(forecast_history):
         pairs = poses[2 + len(candidates) :, :3, 3].reshape(-1, 2, 3)
         miss = (pairs[:, 0] - pairs[:, 1]).norm(dim=1).max()
@@ -55,8 +57,14 @@ def pace_position_tracking(
     errors = (candidate_positions - forecast_position).norm(dim=1)
     if not torch.isfinite(errors).all() or not torch.isfinite(allowance):
         raise ValueError("Non-finite loaded tracking forecast")
-    inside = torch.where(errors <= allowance)[0]
-    chosen = int(inside[0] if len(inside) else errors.argmin())
+    excess = errors - allowance
+    if allow_stalled_wrist:
+        # Under load the wrist may make less progress than its velocity predicts.
+        # Use the original response bound for the stationary endpoint.
+        stationary = (candidate_positions - current_position).norm(dim=1)
+        excess = torch.maximum(excess, stationary - response_bound)
+    inside = torch.where(excess <= 0)[0]
+    chosen = int(inside[0] if len(inside) else excess.argmin())
     # Preserve the original request exactly when the actuator already bounds it.
     return delta if chosen == 0 else candidates[chosen] - q
 

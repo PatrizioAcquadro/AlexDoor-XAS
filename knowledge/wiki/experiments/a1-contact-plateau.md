@@ -822,6 +822,25 @@ Replay reproduced the original material selection and terminal tracking result u
 
 These numbers describe the current frame's fit. The running guard can retain an earlier observation, and its hardware-clearance calculation also depends on the actual hand path. The two paired ordinary D1 trials use the same 32-source weights, pose, lighting and seed as their baseline and enable only the [[../topics/shared-door-perception#Observed geometry and timing|direct-seed refinement]]. Both first launches stopped before robot control because the tracker constructor rejected the new recipe key. The corrected constructor accepts a boolean refinement flag and was exercised with both deployed recipes before the two fresh starts. Their task outcomes are pending. The per-frame pairs and original run locations are in `feedback-control-dec03/dec08-measured-seed-replay.json`.
 
+### The 32-source push and loaded D1 tracking
+
+Four ordinary trials used the same 32-source A1 controller. Both shifted D2 runs opened, withdrew and recognized completion. Both D1 runs stopped while pushing. Replay of the physical trace reproduced all four verdicts. There were zero teacher commands and zero recorded physical violations. The separate 2 s and 4 s stops passed in every trial.
+
+| Ordinary trial | Seed | Sustained under load | Final opening | Final hand clearance | Retained open and clear |
+|---|---:|---:|---:|---:|---:|
+| D1 nominal | 6201 | 24.34° | 25.35° | 0.76 mm | 0 s |
+| D1 dim | 6201 | 27.79° | 28.93° | 1.63 mm | 0 s |
+| D2 nominal +5 mm | 6200 | 40.28° | 42.11° | 46.58 mm | 2.32 s |
+| D2 nominal +5 mm | 6201 | 40.40° | 42.08° | 46.00 mm | 2.28 s |
+
+On nominal D1 the tool started pushing at the same measured position as in the successful 30-source run. Both switched to the late push at 51.83 s. Joint targets already differed before the switch, by up to 0.11°. The failed trial retained 3,758 depth points and load on all 24 native samples in its final 100 ms. Immediately before the last command the wrist lag was 12.94 mm. The new setpoint lay 13.09 mm from the current wrist and 12.88 mm from the velocity forecast. After the tick the measured lag reached 13.024 mm, outside the 13 mm position envelope used for motion admission. Six- and twelve-sample forecast histories and a forecast from successive encoder positions all left this command outside the envelope in replay.
+
+An optional pacing rule checks if the setpoint would still fit the original position envelope if the loaded wrist stalled for one tick. On the recorded nominal failure it changed 8 of 79 targets examined above 12 mm of lag, reducing the worst replayed error to 12.93 mm. On the successful nominal control it changed 96 of 232 targets examined, with zero excursions. Both shifted D2 traces kept every applied push target within the stationary-wrist bound. A matched nominal trial checks whether the revised commands preserve contact and reach withdrawal when the simulated wrist responds to them. [[../topics/b1-policy-pilot]]
+
+Dim D1 had 3,207 measured patch points at the stop. The observed tilt of 4.30° plus 0.70° of geometry uncertainty and 0.002° of robot uncertainty crossed the 5° tilt budget. At 28.9° opening the commanded and measured tool axes were 3.75° and 4.36° from the physical panel normal. In an earlier successful dim run the corresponding values were 0.98° and 0.77°. The 31- and 32-source dim approaches had already diverged before the trained push took control. In addition to the paired tracker trials, a dim comparison applies the existing wrist alignment during posture pacing with the revised tracker, keeping the 32-source weights fixed.
+
+The original D1 panel covered seed 6201. Two more ordinary starts use the original tracker and unchanged 32-source controller on seed 6200, with the matching independent D1 reference, in nominal and dim light. The training record and tracker startup correction are at `1ce3494` and `19f3ae8` respectively. The scores, matched traces, GPU replays and follow-up run locations are in `feedback-control-dec03/dec08-correction32-four-trials-and-response.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
