@@ -140,8 +140,12 @@ class PanelTracking:
         constraint = config.get("local_surface_constraint")
         if constraint is not None and (
             not isinstance(constraint, dict)
-            or set(constraint) != {"point_error_m", "normal_model_bound_rad"}
-            or not np.isfinite(list(constraint.values())).all()
+            or constraint.keys() - {"refine_direct_seed"}
+            != {"point_error_m", "normal_model_bound_rad"}
+            or not isinstance(constraint.get("refine_direct_seed", False), bool)
+            or not np.isfinite(
+                [constraint["point_error_m"], constraint["normal_model_bound_rad"]]
+            ).all()
             or constraint["point_error_m"] <= 0
             or constraint["normal_model_bound_rad"] < 0
         ):

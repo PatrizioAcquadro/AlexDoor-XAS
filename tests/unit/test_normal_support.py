@@ -12,7 +12,7 @@ from alexdoor_xas.perception.scan import surface_support
 from perception_helpers import camera_sensor, recipe
 
 
-def scene(*, narrow_root=False, perturbation=0.0):
+def scene(*, narrow_root=False, perturbation=0.0, refine_direct_seed=None):
     sample = camera_sensor()
     mask = np.zeros((240, 240), bool)
     mask[25:216, 25:216] = True
@@ -21,6 +21,8 @@ def scene(*, narrow_root=False, perturbation=0.0):
         recipe().config,
         local_surface_constraint=dict(point_error_m=0.001, normal_model_bound_rad=0.001),
     )
+    if refine_direct_seed is not None:
+        config["local_surface_constraint"]["refine_direct_seed"] = refine_direct_seed
     rootmask = mask.copy()
     if narrow_root:
         rootmask[:] = False
@@ -113,7 +115,8 @@ def test_refine_direct_seed_improves_a_partial_projection_with_current_depth():
     direct = candidate.local_constraint
     assert direct is not None
 
-    tracker.config["local_surface_constraint"]["refine_direct_seed"] = True
+    tracker, candidate, sample, result = scene(refine_direct_seed=True)
+    candidate.pose[1, 3] += 0.2
     tracker.constrain_local(sample, result)
     diag = tracker.diagnostics["local_surface_constraint"][candidate.candidate_id]
     assert diag["refined_direct_seed"]
@@ -124,6 +127,11 @@ def test_refine_direct_seed_improves_a_partial_projection_with_current_depth():
     sample["valid_depth"][:] = False
     tracker.constrain_local(sample, result)
     assert candidate.local_constraint is None
+
+
+def test_refine_direct_seed_requires_a_boolean_in_the_recipe():
+    with pytest.raises(ValueError, match="invalid_local_surface_constraint_recipe"):
+        scene(refine_direct_seed="false")
 
 
 def test_missing_current_material_depth_cannot_reuse_initial_xyz_or_other_components():

@@ -820,7 +820,7 @@ Replay reproduced the original material selection and terminal tracking result u
 | D1 nominal, 31 sources | 144 → 3,471 | 2.86° → 0.28° | 158.1 → 125.7 mm |
 | D1 dim, 30 sources with wrist alignment | 135 → 3,461 | 4.14° → 0.31° | 175.9 → 123.4 mm |
 
-These numbers describe the current frame's fit. The running guard can retain an earlier observation, and its hardware-clearance calculation also depends on the actual hand path. The two paired ordinary D1 trials use the same 32-source weights, pose, lighting and seed as their baseline and enable only the [[../topics/shared-door-perception#Observed geometry and timing|direct-seed refinement]]. Their closed-loop outcomes are pending. The per-frame pairs and run locations are in `feedback-control-dec03/dec08-measured-seed-replay.json`.
+These numbers describe the current frame's fit. The running guard can retain an earlier observation, and its hardware-clearance calculation also depends on the actual hand path. The two paired ordinary D1 trials use the same 32-source weights, pose, lighting and seed as their baseline and enable only the [[../topics/shared-door-perception#Observed geometry and timing|direct-seed refinement]]. Both first launches stopped before robot control because the tracker constructor rejected the new recipe key. The corrected constructor accepts a boolean refinement flag and was exercised with both deployed recipes before the two fresh starts. Their task outcomes are pending. The per-frame pairs and original run locations are in `feedback-control-dec03/dec08-measured-seed-replay.json`.
 
 ## Steel evaluation time
 
