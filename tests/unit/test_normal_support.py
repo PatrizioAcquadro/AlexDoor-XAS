@@ -105,6 +105,27 @@ def test_unrelated_coplanar_component_never_supplies_tracked_material_baselines(
     assert observed_basis(result["local_surfaces"][0], 0.001, normal_points=measured)[2] > 0.02
 
 
+def test_refine_direct_seed_improves_a_partial_projection_with_current_depth():
+    tracker, candidate, sample, result = scene()
+    candidate.pose[1, 3] += 0.2
+    native = candidate.pose.copy()
+    tracker.constrain_local(sample, result)
+    direct = candidate.local_constraint
+    assert direct is not None
+
+    tracker.config["local_surface_constraint"]["refine_direct_seed"] = True
+    tracker.constrain_local(sample, result)
+    diag = tracker.diagnostics["local_surface_constraint"][candidate.candidate_id]
+    assert diag["refined_direct_seed"]
+    assert candidate.local_constraint.normal_rotation_bound_rad < direct.normal_rotation_bound_rad
+    assert not tracker.diagnostics.get("material_seed_recovery")
+    np.testing.assert_array_equal(candidate.pose, native)
+
+    sample["valid_depth"][:] = False
+    tracker.constrain_local(sample, result)
+    assert candidate.local_constraint is None
+
+
 def test_missing_current_material_depth_cannot_reuse_initial_xyz_or_other_components():
     tracker, candidate, sample, result = scene(narrow_root=True)
     sample["valid_depth"][:, 35:47] = False

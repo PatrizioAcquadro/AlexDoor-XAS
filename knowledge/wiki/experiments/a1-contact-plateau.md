@@ -811,6 +811,17 @@ Gautschi H100 job `20246119` continued the 31-source checkpoint for 256 updates 
 
 The parent training milestone is `8b554fe`. See `feedback-control-dec03/dec08-correction31-four-trials-and-dim-teacher22.json` for the scored recordings, `dec08-correction32-qualification.json` for source admission and `dec08-correction32-training.json` and `dec08-compare-teacher32-results.json` for the fit and command comparisons.
 
+### Remeasuring a partially visible D1 patch
+
+Replay reproduced the original material selection and terminal tracking result using all 553 published segmentation frames on nominal D1 and 560 on the separate dim wrist-alignment trial. On each of the final four frames per case, the original projection still gave a valid fit. Using the same winning component's measured correspondences to locate the original patch again gave more usable current depth. All eight paired fits reduced both the surface-normal uncertainty and the position bound over the original patch. Removing current depth made every alternative unavailable.
+
+| Last published frame | Current points, direct → remeasured | Normal uncertainty, direct → remeasured | Position and rotation bound over the original patch, direct → remeasured |
+|---|---:|---:|---:|
+| D1 nominal, 31 sources | 144 → 3,471 | 2.86° → 0.28° | 158.1 → 125.7 mm |
+| D1 dim, 30 sources with wrist alignment | 135 → 3,461 | 4.14° → 0.31° | 175.9 → 123.4 mm |
+
+These numbers describe the current frame's fit. The running guard can retain an earlier observation, and its hardware-clearance calculation also depends on the actual hand path. The two paired ordinary D1 trials use the same 32-source weights, pose, lighting and seed as their baseline and enable only the [[../topics/shared-door-perception#Observed geometry and timing|direct-seed refinement]]. Their closed-loop outcomes are pending. The per-frame pairs and run locations are in `feedback-control-dec03/dec08-measured-seed-replay.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

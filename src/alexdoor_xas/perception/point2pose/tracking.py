@@ -710,6 +710,27 @@ class PanelTracking:
             candidates=len(self.candidates),
         )
 
+    def _score_seed_fit(self, candidate, captured, current, fit, reference_points, points):
+        if points is None:
+            # Correspondences locate the seed. Its current depth supports the fit.
+            proposal = replace(
+                self._constrained_candidate(candidate, fit()), surface=candidate.surface
+            )
+            points = self.reobserved_material_points(
+                proposal, captured, current.observations[0].mask()
+            )
+        constraint = fit(current_normal_points=points)
+        local = replace(
+            self._constrained_candidate(candidate, constraint), surface=candidate.surface
+        )
+        if not self.root_consistent(local, captured):
+            raise ValueError("local_surface_material_inconsistent")
+        lever = np.linalg.norm(reference_points - constraint.registration_origin_map, axis=1).max()
+        error = constraint.position_bound_m + rotational_travel(
+            lever, constraint.rotation_bound_rad
+        )
+        return error, constraint, len(points)
+
     def _constrain_from_components(self, captured, result):
         """Constrain only A1/A2 local pose; native/A3/A4 diagnostics stay unchanged."""
         config = self.config.get("local_surface_constraint")
@@ -725,6 +746,7 @@ class PanelTracking:
             candidate.current_alternative = None
             candidate.local_constraint = candidate.local_certificate = None
             normal_points = pending_normal = None
+            refined_direct = False
             try:
                 if candidate.state != "tracked" or candidate.material_recovery_unverified:
                     raise ValueError("unavailable_native_material_identity")
@@ -785,34 +807,11 @@ class PanelTracking:
                                     :3, 3
                                 ],
                             )
-                            measured_normal = normal_points
-                            if relocate_seed:
-                                # A biased native pose can project the entire seed off the panel.
-                                # Use this component and its measured pairs only to locate the seed.
-                                proposal = self._constrained_candidate(candidate, fit())
-                                measured_normal = self.reobserved_material_points(
-                                    replace(proposal, surface=candidate.surface),
-                                    captured,
-                                    current.observations[0].mask(),
-                                )
-                            constraint = fit(current_normal_points=measured_normal)
-                            local = self._constrained_candidate(candidate, constraint)
-                            # Identity belongs to the original measured seed.
-                            # A coverage atlas contains other partial views whose
-                            # occlusion today cannot invalidate that seed's match.
-                            if not self.root_consistent(
-                                replace(local, surface=candidate.surface), captured
-                            ):
-                                raise ValueError("local_surface_material_inconsistent")
-                            lever = np.linalg.norm(
-                                reference_points - constraint.registration_origin_map, axis=1
-                            ).max()
-                            error = constraint.position_bound_m + rotational_travel(
-                                lever, constraint.rotation_bound_rad
+                            points = None if relocate_seed else normal_points
+                            score = self._score_seed_fit(
+                                candidate, captured, current, fit, reference_points, points
                             )
-                            consistent.append(
-                                (error, constraint, current.normal, len(measured_normal))
-                            )
+                            consistent.append((*score, current, fit))
                         except (ValueError, KeyError) as error:
                             failures.append(str(error))
                     if consistent:
@@ -822,9 +821,25 @@ class PanelTracking:
                 errors = [entry[0] for entry in consistent]
                 if errors.count(min(errors)) != 1:
                     raise ValueError("missing_or_ambiguous_current_surface")
-                _, constraint, normal, selected_count = consistent[int(np.argmin(errors))]
+                error, constraint, selected_count, current, fit = consistent[int(np.argmin(errors))]
+                if config.get("refine_direct_seed") and not relocate_seed:
+                    # Keep the unique winning component and the original seed identity.
+                    try:
+                        refined = self._score_seed_fit(
+                            candidate, captured, current, fit, reference_points, None
+                        )
+                    except (ValueError, KeyError):
+                        refined = None
+                    if (
+                        refined is not None
+                        and refined[0] < error
+                        and refined[1].normal_rotation_bound_rad
+                        <= constraint.normal_rotation_bound_rad
+                    ):
+                        _, constraint, selected_count = refined
+                        refined_direct = True
                 candidate.local_constraint = constraint
-                pending_normal = (normal, constraint.normal_rotation_bound_rad)
+                pending_normal = (current.normal, constraint.normal_rotation_bound_rad)
                 self.retain_local_certificate(candidate, previous, captured)
                 candidate.local_constraint_reason = ""
                 if relocate_seed:
@@ -870,6 +885,7 @@ class PanelTracking:
                 else None,
                 "reobserved_normal_points": 0 if normal_points is None else len(normal_points),
                 "fitted_seed_depth_points": selected_count if candidate.local_constraint else 0,
+                "refined_direct_seed": refined_direct,
                 "alignment_normal": None if pending_normal is None else pending_normal[0].tolist(),
                 "alignment_fit_bound_rad": None if pending_normal is None else pending_normal[1],
                 "normal_rotation_bound_rad": None

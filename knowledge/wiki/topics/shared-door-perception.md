@@ -301,6 +301,8 @@ accuracy are separate from useful availability and release qualification.
 
 During component-based tracking, a valid material track can project depth samples onto a different surface. The tracker first tries synchronized components with at least five projected samples within the metric plane error. A direct fit takes precedence only when it also passes the pose and original-material checks. If every direct fit fails, a remaining component can use its measured correspondences to propose a new projection. The estimator must remeasure the original seed inside that component's current mask and refit it. The recovery counter records successful remeasurements, including cases with five or more initial depth samples off the selected plane. [[../experiments/a1-contact-plateau#Four 30-source ordinary starts and the Blackwell tracker trial]]
 
+When `local_surface_constraint.refine_direct_seed` is enabled, a unique, already supported direct match can remeasure the original seed once on its own winning component. The component's measured correspondences locate the seed and the synchronized masked depth supplies its surface points. The estimator adopts the new fit only if it passes the material identity check, reduces the combined position and rotation bound across the original patch, and preserves or improves normal uncertainty. Otherwise it uses the direct fit. The per-frame diagnostic `refined_direct_seed` marks an adopted fit. This optional refinement is separate from recovery after direct matching failed. [[../experiments/a1-contact-plateau#Remeasuring a partially visible D1 patch]]
+
 ### Serial offline evaluation
 
 The [[../experiments/p2p-temporal-renewal-admission|temporal renewal diagnostic]]
