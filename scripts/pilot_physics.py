@@ -1839,6 +1839,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         from alexdoor_xas.policies.joint_approach import JointApproach
 
         runner.joint_approach = JointApproach(args.joint_approach_checkpoint, robot, io.dt)
+    panel_yaw_step = None
+    if a1_recipe.get("follow_observed_panel_turn"):
+        opening = runner.observed_opening
+        if not args.align_learned_tool or opening is None or opening.coast_time_s is None:
+            raise ValueError("Panel turn tracking requires wrist alignment and observed coasting")
+        panel_yaw_step = partial(
+            opening.panel_yaw_step, max_rate=a1_recipe["material_angular_speed_rad_s"]
+        )
     if args.align_learned_tool:
         from alexdoor_xas.policies.panel_alignment import PanelAlignment
 
@@ -1847,6 +1855,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             setup,
             contact_only=args.align_learned_tool in ("contact", "hold"),
             opening=runner.observed_opening if args.align_learned_tool == "hold" else None,
+            panel_yaw_step=panel_yaw_step,
         )
     if args.calibrated_push_posture:
         runner.push_posture = motion.supported_push_target
@@ -2042,6 +2051,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.align_learned_tool
                 else 0,
                 push_posture_updates=runner.posture_updates,
+                max_requested_panel_yaw_step_rad=runner.panel_alignment.max_requested_panel_yaw_step_rad
+                if panel_yaw_step is not None
+                else None,
                 tracking_pace_updates=motion.tracking_updates,
                 joint_push_checkpoint=str(args.joint_push_checkpoint)
                 if args.joint_push_checkpoint

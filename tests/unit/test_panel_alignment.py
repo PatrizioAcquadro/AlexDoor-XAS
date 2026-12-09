@@ -131,3 +131,26 @@ def test_loaded_wrist_uses_remaining_alignment_budget_only_for_a_resolving_camer
     assert rotate(radius, None, 0.01) == 0
     assert rotate(radius / 2, budget, 0.01) == 0
     assert rotate(budget + 0.001, budget, 0.01) == 0
+
+
+def test_moving_panel_adds_only_receding_tilt_within_joint_travel():
+    target = np.zeros(7)
+    axis = np.array([1.0, 0, 0])
+    for direction in (-1, 1):
+        normal = np.array([np.cos(0.1), direction * np.sin(0.1), 0])
+        for yaw, limit, expected in [(0.02, 1, 0.03), (-0.02, 1, 0.01), (0.02, 0.015, 0.015)]:
+            hi = np.full(7, limit)
+            adjusted = aligned_joint_target(
+                target,
+                np.eye(6, 7),
+                axis,
+                axis,
+                normal,
+                0,
+                0.01,
+                -hi,
+                hi,
+                panel_angular_step=np.array([0, 0, direction * yaw]),
+            )
+            np.testing.assert_allclose(adjusted[5], direction * expected)
+            np.testing.assert_array_equal(adjusted[:5], target[:5])

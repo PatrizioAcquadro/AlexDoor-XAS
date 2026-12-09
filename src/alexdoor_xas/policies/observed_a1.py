@@ -41,10 +41,23 @@ class ObservedOpening:
         self.tail.clear()
         self.identity = self.closed_normal = self.last_time = None
         self.turn_deg = None
+        self.yaw_rate_rad_s = None
         self.coast_ready = False
         self.forecast_deg = None
         self.held = self.withdrawing = False
         self.separated_at = self.held_tool = None
+
+    def panel_yaw_step(self, now, identity, *, max_rate):
+        """Use the loaded rate at this observation to transport the next setpoint."""
+        rate = self.yaw_rate_rad_s
+        if (
+            rate is None
+            or self.identity != identity
+            or abs(now - self.last_time) > 1e-8
+            or abs(rate) > max_rate
+        ):
+            return 0.0
+        return rate * self.dt
 
     def update(self, observation, contact, tool, joint_speed, release_started=False):
         local = observation.estimate.local
@@ -69,6 +82,7 @@ class ObservedOpening:
             self.closed_normal @ normal,
         )
         self.turn_deg = float(np.rad2deg(abs(angle)))
+        self.yaw_rate_rad_s = None
         current = contact is not None and abs(contact.time_s - now) <= 1e-8
         if self.coast_time_s is not None:
             if not release_started:
@@ -86,6 +100,8 @@ class ObservedOpening:
                     times, angles = np.asarray(self.hold).T
                     times = times - times.mean()
                     rate = float(times @ (angles - angles.mean()) / (times @ times))
+                    if angles.min() > self.setup.tie_deg:
+                        self.yaw_rate_rad_s = float(np.sign(angle) * np.deg2rad(rate))
                     self.forecast_deg = self.turn_deg + self.coast_time_s * max(0.0, rate)
                     # Only anticipate release inside the usual opening deceleration band.
                     entry = hold_entry_angle(

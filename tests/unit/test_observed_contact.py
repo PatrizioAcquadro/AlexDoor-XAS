@@ -1174,8 +1174,16 @@ def test_coasting_release_forecasts_only_the_handoff_and_measures_completion(dir
         assert not progress.coast_ready
     assert not update(31, 39.0 + 2 * 31 / 60)
     assert progress.coast_ready and not progress.held
+    now = 31 / 60
+    assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.15) == pytest.approx(
+        direction * np.deg2rad(2) / 60
+    )
+    assert progress.panel_yaw_step(now, (1, "p"), max_rate=0.15) == 0
+    assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.01) == 0
+    assert progress.panel_yaw_step(32 / 60, (0, "p"), max_rate=0.15) == 0
     for i in range(32, 161):
         assert not update(i, 40.5, status="separated", gap=0.03, started=True)
+        assert progress.panel_yaw_step(i / 60, (0, "p"), max_rate=0.15) == 0
     for i in range(161, 221):
         assert not update(i, 42, status="separated", gap=0.03, started=True)
     assert not update(221, 42, status="separated", gap=0.005, started=True)
