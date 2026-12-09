@@ -232,3 +232,71 @@ original masked ACT objective. Checkpoint selection includes held-out start
 error amortized over a chunk and mean signed approach bias per joint in
 addition to stage-balanced error. These diagnostics guide selection. Only
 closed-loop task outcomes determine whether the controller works.
+
+### Revision 2 training and checks
+
+Implementation `45ea3b5` trained from scratch in Gilbreth job 13009441 on
+one A100. The previous throughput comparison supported retaining one GPU
+and batch 512. The 24,000 updates took 261 s of training and 286 s of
+allocation (0.079 GPU-hours). Validation selected update 23,000. Deployed
+features agreed with the training inputs at 10,401 eligible decisions across
+four geometry recordings, two held out. On the same two recent held-out
+starts used for the original diagnosis the initial errors fell from about
+5.9 mrad to below 0.01 mrad per joint. The new checkpoint produced the
+teacher's positive wrist movement. This resolves the initial sign error
+in replay. It does not establish contact or complete-task success.
+
+The local directory `outputs/evidence/a1-full-act-20261209/revision2/`
+preserves the effective train and validation split, selected weights,
+training log, observed context, offline checks and matched comparison.
+
+### Revision 2 results under the unchanged execution limits
+
+The first-command fix carried into Steel on both doors. Both initial wrist
+commands moved in the intended direction. The matched pair still scored
+**0/2**. Neither hand reached the door. There was no physical violation,
+no teacher action and no sensor finish. All four stop windows passed.
+The D1 launcher initially resolved the frozen setup outside its directory.
+The retry passed the original corpus check with a local copy of the same
+setup. That startup failure had no action and is separate from the trial.
+
+| Door | Commands | Gap at 6 s, first ACT | Gap at 6 s, revised ACT | Gap at 6 s, frozen success | Revised final gap |
+|---|---:|---:|---:|---:|---:|
+| D1 | 480 | 132.9 mm | 26.2 mm | 25.9 mm | 27.7 mm |
+| D2 | 578 | 26.5 mm | 51.8 mm | 48.1 mm | 31.2 mm |
+
+Six seconds is measured from the first arm command. The hand still needs
+to align and establish contact. Being closer at this instant does not imply
+a better task outcome. Both revised trials stopped because predicted joint
+positions through the next motion and stop exceeded the calibrated load
+range. D1 reached this condition on gripper Y and D2 on shoulder Z.
+The actual joints remained within their mechanical limits. CUDA replay
+reproduced all 1,058 requests from the sensor and acknowledgement histories.
+
+On D1 the forecast barely crossed the boundary while the physical finger
+gap closely matched the successful approach. A conservative bound on
+relative motion over the two-second stop prevented the runtime from
+certifying contact-free motion. The observed stopped trajectory alone
+cannot establish what would have happened under the rejected command.
+On D2 the shoulder continued to advance past the range visited by the
+successful approach. Comparing 576 ticks with a recent centered D2 teacher,
+the accumulated shoulder increment difference was 3.3 mrad on the teacher's
+history and 21.3 mrad on the actor's history. Averaging six or twelve
+overlapping increment predictions increased the latter difference in
+fixed-trace replay. These comparisons diagnose sensitivity to feedback.
+Neither the exact contact point nor an exact joint trajectory is a task
+acceptance condition.
+
+### Calibrated setpoint comparison
+
+The optional `--limit-a1-setpoints` flag applies a common saturation to the
+seven joint targets before motion admission on every tick. It uses the
+existing loaded position bounds, including only extensions qualified at
+the stopping force, and reserves one control interval at the configured
+joint speed. The loaded bounds already include acceleration and stopping
+travel. For a reset outside this planning range the previous acknowledged
+target can be held or moved inward. The limit never forces a return step.
+It cannot supply a task trajectory, choose a contact or trigger withdrawal.
+The network, learned observations, physical limits, calibration and all
+independent refusal and completion checks stay unchanged. The rollout report
+stores the range and the number of limited predictions.

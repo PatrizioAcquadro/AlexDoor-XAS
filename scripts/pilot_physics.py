@@ -143,6 +143,11 @@ def run_pilot(argv, runtime):
         help="One ACT checkpoint, with measured feedback on every tick",
     )
     parser.add_argument(
+        "--limit-a1-setpoints",
+        action="store_true",
+        help="Keep full-task ACT requests inside the calibrated planning range",
+    )
+    parser.add_argument(
         "--diagnostic-hold-s",
         type=float,
         help="Extend only the independent reference hold; retain the setup's push planning horizon",
@@ -331,6 +336,8 @@ def run_pilot(argv, runtime):
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     frozen = "frozen_temporal_a1" in protocol
+    if args.limit_a1_setpoints and not args.full_a1_act:
+        parser.error("The calibrated setpoint limit requires full-task ACT")
     if args.full_a1_act and (
         not args.temporal_act
         or frozen
@@ -1366,7 +1373,13 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         if args.full_a1_act:
             from alexdoor_xas.policies.act.full_a1 import full_task_runner
 
-            runner = full_task_runner(args.checkpoint, observer, io, motion)
+            runner = full_task_runner(
+                args.checkpoint,
+                observer,
+                io,
+                motion,
+                max_speed=setup.max_joint_speed if args.limit_a1_setpoints else None,
+            )
         else:
             runner = temporal_a1_runner(
                 args.checkpoint,
@@ -2083,6 +2096,10 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if args.release_checkpoint
             else dict(
                 full_a1_act=True,
+                target_bounds_rad=policy.target_bounds.tolist()
+                if args.limit_a1_setpoints
+                else None,
+                limited_predictions=policy.limited_predictions,
                 release_switch_time_s=runner.observed_opening.coast_anchor_s,
                 release_coast_time_s=runner.observed_opening.coast_time_s,
                 observed_opening_goal_deg=runner.observed_opening.goal_deg,

@@ -78,6 +78,14 @@ class FullTaskHistory:
         )
 
 
+def limit_setpoint(delta, measured, previous, bounds):
+    """Saturate outward requests without forcing a return from an outlying reset."""
+    lower, upper = bounds
+    return np.clip(
+        delta, np.minimum(lower, previous) - measured, np.maximum(upper, previous) - measured
+    )
+
+
 class FullTaskACT:
     action_space = A1_JOINT_DELTA
     n_action_steps = 1
@@ -98,9 +106,12 @@ class FullTaskACT:
         self.model.load_state_dict(payload["state"])
         self.history = FullTaskHistory(binding.config["inspection"]["waypoints"][-1][0])
         self.delivered_target = delivered_target
+        self.target_bounds = None
+        self.limited_predictions = 0
 
     def reset(self, seed=0):
         self.history.reset()
+        self.limited_predictions = 0
 
     @torch.inference_mode()
     def predict(self, snapshot):
@@ -136,17 +147,32 @@ class FullTaskACT:
             snapshot = self.history.snapshot(
                 observation.time_s, observation.generation, self.delivered_target(), geometry
             )
-            return self.predict(snapshot)
+            action = self.predict(snapshot)
+            if self.target_bounds is None:
+                return action
+            x = snapshot["obs"]["measured"]
+            limited = limit_setpoint(action, x[:7], x[:7] + x[14:21], self.target_bounds)
+            self.limited_predictions += int(not np.array_equal(limited, action))
+            return limited
 
         return source
 
 
-def full_task_runner(checkpoint, observer, io, motion):
+def full_task_runner(checkpoint, observer, io, motion, *, max_speed=None):
     if abs(io.dt - DT) > 1e-9:
         raise ValueError("Expected the A1 training control clock")
     policy = FullTaskACT(
         checkpoint, observer.binding, io.robot_asset, io.delivered_arm_target, io.tool_pose
     )
+    if max_speed is not None:
+        # The loaded bounds already include acceleration and stopping travel.
+        # Allow one tick of joint motion, as in the shared planning bounds.
+        lower, upper = motion.loaded_position_bounds()
+        reserve = max_speed * io.dt
+        bounds = np.stack([lower + reserve, upper - reserve])
+        if not np.isfinite(bounds).all() or (bounds[0] >= bounds[1]).any() or reserve <= 0:
+            raise ValueError("Invalid calibrated A1 setpoint range")
+        policy.target_bounds = bounds
     update = observer.update
 
     def measured(sensor):

@@ -113,3 +113,17 @@ def test_full_sampling_excludes_whole_holdouts_and_increases_real_starts():
         np.testing.assert_allclose(w[doors == door].sum(), 1.0)
     assert np.all(w[idx % 4 >= 2] == 0) and np.all(w[idx % 4 < 2] > 0)
     assert w[0] > w[1] > w[20] and w[n] == w[n + 1] == w[n + 20]
+
+
+def test_calibrated_setpoint_limits_do_not_force_or_prevent_recovery():
+    from alexdoor_xas.policies.act.full_a1 import limit_setpoint
+
+    q = np.array([1.0, -1.0, 1.2, -1.2, 1.2, -1.2, 0.0])
+    previous = q.copy()
+    req = np.array([0.01, -0.01, 0.01, -0.01, -0.02, 0.02, 0.03])
+    bounds = (-np.ones(7), np.ones(7))
+    np.testing.assert_allclose(
+        limit_setpoint(req, q, previous, bounds), [0.0, 0.0, 0.0, 0.0, -0.02, 0.02, 0.03]
+    )
+    q[0] = 0.995
+    assert np.isclose(limit_setpoint(req[None], q, previous, bounds)[0, 0], 0.005)
