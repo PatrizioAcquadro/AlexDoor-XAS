@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -226,6 +227,19 @@ def run_case(case, root):
 
 
 def run_policy(case, root, reference, result_name):
+    # Match the Point2Pose subprocess's CUDA tool lookup, including cached kernels.
+    cuda_bin = Path(os.environ.get("CUDA_HOME", "/usr/local/cuda")) / "bin"
+    search = os.pathsep.join((str(cuda_bin), os.environ.get("PATH", os.defpath)))
+    if shutil.which("nvcc", path=search) is None:
+        save(
+            root / result_name,
+            dict(
+                status="unavailable",
+                first_failure_stage="perception_toolkit",
+                reason="Point2Pose requires nvcc in CUDA_HOME/bin or PATH",
+            ),
+        )
+        return
     output = root / "policy"
     run_simulation(
         case,

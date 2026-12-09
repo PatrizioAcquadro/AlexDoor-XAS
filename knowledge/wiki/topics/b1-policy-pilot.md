@@ -195,6 +195,8 @@ On a free GPU, set `ISAAC_PHYSICS_PROFILE=newton_steel_native` and run `scripts/
 
 Each case writes `NEW_ROOT/ASSET_ID/dim/result.json`. The `score RECORDING_DIRECTORY` action reads the passive control-state recording and the HDF5 command stream to recompute the original open-and-clear verdict. It reports sustained and final angles, final hand clearance, sensor completion and both independent stop windows. The reference-normalized loaded-hold benchmark is unavailable when the pair falls outside qualification or cannot be matched. For an earlier queue that stopped at the reference step, `record-without-reference` records the baseline for those cases without replacing the original reference disposition.
 
+Set `CUDA_HOME` to the installed toolkit used by the host's Point2Pose runtime when its compiler is outside `PATH`. Include the toolkit's compatible host compiler on `PATH` for a cold kernel build. PyCUDA queries `nvcc` before using its compiled kernel cache.
+
 ### Training a shared late push from successful policies
 
 Run `scripts/distill_a1_late_push.py --parent PARENT --source ROLLOUT DONOR --output NEW_DIR` on a GPU, repeating `--source` for each successful training-door recording and the late-push checkpoint used in it. Each recording must pass the ordinary autonomous finish and both stops. The tool reconstructs the camera and joint history at each late-push replan and checks sensor parity against the recorded first policy input. Only complete execution chunks between that switch and withdrawal contribute. The target is the donor ACT prediction before wrist and contact shaping. The deployed runtime applies that shaping once.
