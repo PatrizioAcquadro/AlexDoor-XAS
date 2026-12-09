@@ -44,6 +44,7 @@ manipulation success remain distinct.
 - [[experiments/observed-cycle-collection|Observed teacher collection and contact studies]]
 - [[experiments/policy-pilot-results|Policy selection, execution and demonstration audit]]
 - [[experiments/a1-contact-plateau|Why sensor-only ACT loses contact on D2]]
+- [[experiments/a1-full-act|Experiment 2 — One ACT for the complete A1 cycle]]
 
 ### Perception foundations, selection and diagnosis
 
