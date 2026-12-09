@@ -817,6 +817,11 @@ class PanelTracking:
                             )
                             consistent.append((*score, current, fit))
                         except (ValueError, KeyError) as error:
+                            # A thin strip can pass the plane-distance check without
+                            # spanning a normal. Remeasure the seed on this component
+                            # too, but only if no direct fit succeeds.
+                            if not relocate_seed and str(error) == "unconditioned_observed_plane":
+                                relocate.append(current)
                             failures.append(str(error))
                     if consistent:
                         break
@@ -856,7 +861,9 @@ class PanelTracking:
                     if recovery["last_s"] != now:
                         recovery.update(captures=recovery["captures"] + 1, last_s=now)
                         recovery["last_depth_points"] = selected_count
-                        if len(normal_points) >= 5:
+                        if any(current is surface for surface in direct):
+                            recovery["narrow_captures"] = recovery.get("narrow_captures", 0) + 1
+                        elif len(normal_points) >= 5:
                             recovery["off_plane_captures"] = (
                                 recovery.get("off_plane_captures", 0) + 1
                             )

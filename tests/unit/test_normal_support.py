@@ -201,6 +201,31 @@ def test_component_can_relocate_a_misprojected_seed_only_with_current_seed_depth
     assert recovery["captures"] == 1
 
 
+def test_narrow_direct_projection_requires_fresh_depth_on_the_same_material():
+    from scipy.spatial.transform import Rotation
+
+    tracker, candidate, sample, result = scene()
+    candidate.pose[:3, :3] = Rotation.from_euler("z", 2, degrees=True).as_matrix()
+    candidate.pose[0, 3] -= 0.015
+    native = candidate.pose.copy()
+    strip = tracker.reobserved_material_points(candidate, sample)
+    assert len(strip) >= 5 and np.ptp(strip[:, 1]) == 0
+    tracker.constrain_local(sample, result)
+    assert candidate.local_constraint is not None
+    recovery = tracker.diagnostics["material_seed_recovery"][candidate.candidate_id]
+    assert recovery["narrow_captures"] == 1 and "off_plane_captures" not in recovery
+    assert recovery["last_depth_points"] > len(strip)
+    np.testing.assert_array_equal(candidate.pose, native)
+
+    # The same pairs with only the original line of depth cannot certify a plane.
+    uv, _ = project(strip, sample["intrinsics"], sample["camera_world"])
+    sample["valid_depth"][:] = False
+    sample["valid_depth"][:, round(uv[0, 0])] = True
+    tracker.constrain_local(sample, result)
+    assert candidate.local_constraint is None
+    assert candidate.local_constraint_reason == "unconditioned_observed_plane"
+
+
 def test_component_normal_evidence_keeps_its_capture_clock_and_clears_on_material_loss():
     from dataclasses import replace
 
