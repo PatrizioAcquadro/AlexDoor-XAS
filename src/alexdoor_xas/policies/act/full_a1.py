@@ -7,7 +7,15 @@ import torch
 
 from alexdoor_xas.action.spaces import A1_JOINT_DELTA
 from alexdoor_xas.assets.identity import RobotAssetRef, assert_checkpoint_runtime_compatible
-from alexdoor_xas.dataset.full_a1 import DT, HORIZON, LAGS, features, inspection_depth
+from alexdoor_xas.dataset.full_a1 import (
+    DT,
+    HORIZON,
+    LAGS,
+    features,
+    inspection_depth,
+    motion_features,
+)
+from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.act.config import ActModelCfg
 from alexdoor_xas.policies.act.model import ACTModel
 from alexdoor_xas.policies.rollout import B1Runner
@@ -22,6 +30,8 @@ class FullTaskHistory:
 
     def reset(self):
         self.positions.clear()
+        self.travel = 0.0
+        self.initial_offset = None
         self.depth = self.last = self.generation = self.velocity = None
 
     def append(self, sensor, generation):
@@ -33,14 +43,17 @@ class FullTaskHistory:
         ):
             raise ValueError("Discontinuous A1 observations")
         self.last, self.generation = t, generation
-        self.positions.append(as_numpy(sensor["joint_position"])[:7].astype(float))
+        q = as_numpy(sensor["joint_position"])[:7].astype(float)
+        if self.positions:
+            self.travel += np.linalg.norm(q - self.positions[-1])
+        self.positions.append(q)
         self.velocity = as_numpy(sensor["joint_velocity"])[:7].astype(float)
         if abs(t - self.static_time) < 1e-9:
             self.depth = inspection_depth(
                 as_numpy(sensor["depth_m"]), as_numpy(sensor["valid_depth"])
             )
 
-    def snapshot(self, now, generation, previous):
+    def snapshot(self, now, generation, previous, geometry=None):
         if (
             self.last != now
             or generation != self.generation
@@ -51,6 +64,10 @@ class FullTaskHistory:
         q = self.positions[-1]
         history = [self.positions[-1 - lag] for lag in LAGS]
         x = features(q, self.velocity, previous, history, self.depth)
+        if geometry is not None:
+            if self.initial_offset is None:
+                self.initial_offset = geometry[:3].copy()
+            x = np.concatenate([x, motion_features(self.travel, self.initial_offset, geometry)])
         if not np.isfinite(x).all():
             raise ValueError("Nonfinite A1 inputs")
         return dict(
@@ -65,12 +82,16 @@ class FullTaskACT:
     action_space = A1_JOINT_DELTA
     n_action_steps = 1
 
-    def __init__(self, checkpoint, binding, robot_asset, delivered_target):
+    def __init__(self, checkpoint, binding, robot_asset, delivered_target, tool_pose=None):
         payload = torch.load(checkpoint, map_location="cuda:0", weights_only=True)
         self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
         assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
         cfg = ActModelCfg(**payload["cfg"])
-        if payload["format"] != "full-a1-act-v1" or cfg.chunk_size != HORIZON:
+        self.geometry = payload["format"] == "full-a1-act-v2"
+        self.tool_pose = tool_pose
+        if (
+            not self.geometry and payload["format"] != "full-a1-act-v1"
+        ) or cfg.chunk_size != HORIZON:
             raise ValueError("Expected a full-cycle A1 checkpoint")
         self.center, self.spread, self.scale = (payload[k] for k in ("center", "spread", "scale"))
         self.model = ACTModel(len(self.center), 7, cfg).cuda().eval()
@@ -97,8 +118,23 @@ class FullTaskACT:
             raise ValueError("Full-task ACT requires current encoder feedback for every row")
 
         def source(observation):
+            geometry = None
+            if self.geometry:
+                patch = validate_local_contact(
+                    observation.estimate.local,
+                    observation.time_s,
+                    generation=observation.generation,
+                )
+                pose = self.tool_pose()
+                geometry = np.concatenate(
+                    (
+                        patch.world_pose.origin - pose.origin,
+                        patch.world_pose.rot[:, 0],
+                        pose.rot[:, 0],
+                    )
+                )
             snapshot = self.history.snapshot(
-                observation.time_s, observation.generation, self.delivered_target()
+                observation.time_s, observation.generation, self.delivered_target(), geometry
             )
             return self.predict(snapshot)
 
@@ -108,7 +144,9 @@ class FullTaskACT:
 def full_task_runner(checkpoint, observer, io, motion):
     if abs(io.dt - DT) > 1e-9:
         raise ValueError("Expected the A1 training control clock")
-    policy = FullTaskACT(checkpoint, observer.binding, io.robot_asset, io.delivered_arm_target)
+    policy = FullTaskACT(
+        checkpoint, observer.binding, io.robot_asset, io.delivered_arm_target, io.tool_pose
+    )
     update = observer.update
 
     def measured(sensor):

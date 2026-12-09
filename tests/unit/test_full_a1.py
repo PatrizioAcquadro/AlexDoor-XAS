@@ -58,3 +58,58 @@ def test_deployed_history_rejects_clock_and_reset_boundaries():
     history.append(sensor, 2)
     with pytest.raises(ValueError, match="Missing"):
         history.snapshot(0, 2, np.zeros(7))
+
+
+def test_context_uses_only_observed_geometry_and_does_not_promote_takeovers():
+    import pytest
+    from scripts.context_full_a1 import context
+
+    from alexdoor_xas.policies.act.full_a1 import FullTaskHistory
+
+    first = 250
+    n = first + HORIZON + 2
+    q = np.zeros((n, 7))
+    q[first + 1 :, 2] = 0.002
+    data = dict(q=q, mask=np.arange(n) >= first, stage=np.where(np.arange(n) < first, 5, 0))
+    samples = np.zeros((n - first, 10))
+    samples[:, 0] = np.arange(first, n)
+    samples[:, 1] = np.linspace(0.2, 0.1, n - first)
+    samples[:, 4] = samples[:, 7] = 1
+    extra, start = context(data, samples)
+    assert np.flatnonzero(start).tolist() == [0]
+    history = FullTaskHistory(0.0)
+    for i in range(first + 2):
+        sensor = dict(joint_position=q[i], joint_velocity=np.zeros(7), time_s=i / 60)
+        if i == 0:
+            sensor.update(depth_m=np.ones((600, 960, 1)), valid_depth=np.ones((600, 960, 1), bool))
+        history.append(sensor, 1)
+        if i >= first:
+            obs = history.snapshot(i / 60, 1, q[i - 1], samples[i - first, 1:])["obs"]["measured"]
+            np.testing.assert_allclose(obs[109:], extra[i - first], atol=1e-7)
+    assert extra[1, 1] == pytest.approx(0.2) and extra[1, 4] < 0.2
+    data["stage"][first - 1] = -1
+    assert not context(data, samples)[1].any()
+    assert not context(data, [])[0][:, -1].any()
+    with pytest.raises(ValueError, match="Missing measured"):
+        context(data, samples[:-1])
+
+
+def test_full_sampling_excludes_whole_holdouts_and_increases_real_starts():
+    from scripts.train_full_a1 import GEOMETRY_VALIDATION, weights
+
+    sources = []
+    for door in ["D1", "D2"]:
+        for scope in ("cycle", "push", "cycle", "cycle"):
+            sources.append(dict(door=door, split="train", scope=scope, episode=str(len(sources))))
+        sources[-1]["split"] = "validation"
+        sources[-2]["episode"] = sorted(GEOMETRY_VALIDATION)[int(door[-1]) - 1]
+    n = 100
+    idx = np.repeat(np.arange(len(sources)), n)
+    step = np.arange(len(idx)) % n
+    data = dict(source=idx, stage=(step >= 50).astype(int), crossing=step == 49)
+    start = (step == 0) & (idx % 4 != 1)
+    w, doors = weights(sources, data, start, np.ones(len(idx), bool))
+    for door in ("D1", "D2"):
+        np.testing.assert_allclose(w[doors == door].sum(), 1.0)
+    assert np.all(w[idx % 4 >= 2] == 0) and np.all(w[idx % 4 < 2] > 0)
+    assert w[0] > w[1] > w[20] and w[n] == w[n + 1] == w[n + 20]

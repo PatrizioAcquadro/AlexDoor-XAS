@@ -19,29 +19,60 @@ from alexdoor_xas.policies.common.training import torch_save_atomic
 
 BATCH = 512
 SEED = 9217
-UPDATES = 12000
+UPDATES = 24000
+# Extra whole recordings for validation of the live camera features.
+GEOMETRY_VALIDATION = {
+    "elab5-d1-light095-patch-teacher-01",
+    "elab4-d2-plus5-patch-teacher-01",
+}
 
 
-def weights(sources, data):
-    """Half uniform within each door, plus stage and transition coverage."""
-    source = data["source"]
-    stage, crossing = data["stage"], data["crossing"]
+def weights(sources, data, start, geometry):
+    """Balance doors and episodes. Only inspection-to-approach earns startup mass."""
+    source, stage = data["source"], data["stage"]
     door = np.array([r["door"] for r in sources])[source]
-    train = np.array([r["split"] == "train" for r in sources])[source]
+    train = np.array(
+        [r["split"] == "train" and r["episode"] not in GEOMETRY_VALIDATION for r in sources]
+    )[source]
+    full = np.array([r["scope"] in ("cycle", "native_cycle") for r in sources])[source]
+    ordinary = np.isin(source, source[start])
+    # A kickoff window must be continuous and supervised in its entirety.
+    early = np.zeros_like(start)
+    for i in np.flatnonzero(start):
+        early[i : i + HORIZON] = source[i : i + HORIZON] == source[i]
     w = np.zeros(len(source))
     for d in ("D1", "D2"):
         sel = train & (door == d)
-        w[sel] += 0.5 / sel.sum()
-        for s in np.unique(stage[sel]):
-            rows = sel & (stage == s)
-            w[rows] += 0.4 / (len(np.unique(stage[sel])) * rows.sum())
-        transitions = sel & crossing
-        w[transitions] += 0.1 / transitions.sum()
+
+        def add(mask, mass, group=source, sel=sel, d=d):
+            rows = mask & sel
+            if not rows.any():
+                raise ValueError(f"Missing sampling group on {d}")
+            ids = group[rows]
+            counts = np.bincount(ids)
+            w[rows] += mass / (np.count_nonzero(counts) * counts[ids])
+
+        w[sel] += 0.10 / sel.sum()
+        add(full, 0.25)
+        add(geometry & ordinary, 0.22)
+        add(~ordinary, 0.08)
+        add(sel, 0.15, stage)
+        add(data["crossing"], 0.10)
+        add(start, 0.03)
+        add(early & ~start, 0.07)
     return w, door
 
 
+def trajectory_loss(pred, labels, padding, mu, logvar):
+    """Train the dispatched row and net chunk displacement alongside masked ACT."""
+    loss = act_loss(pred, labels, padding, mu, logvar, kl_weight=1.0)["loss"]
+    error = (pred - labels).masked_fill(padding[..., None], 0.0)
+    drift = error.sum(1) / (~padding).sum(1, keepdim=True).sqrt()
+    return loss + error[:, 0].abs().mean() + 0.25 * drift.abs().mean()
+
+
 @torch.no_grad()
-def validate(model, x, y, pad, validation, scale, groups):
+def validate(model, x, y, pad, validation, scale, groups, starts, approaches):
     model.eval()
     predictions = torch.cat([model.predict(x[j]) for j in validation.split(BATCH)])
     err = (predictions - y[validation]).abs() * scale * 1000
@@ -49,8 +80,21 @@ def validate(model, x, y, pad, validation, scale, groups):
     values = {}
     for k, rows in groups.items():
         values[k] = err[rows][valid[rows]].mean().item()
+    # Each term is expressed in mrad. Include first dispatch and signed bias on
+    # complete validation approaches, separately from the long steady regions.
+    signed = (predictions[:, 0] - y[validation, 0]) * scale * 1000
+    first = err[starts, 0].mean()
+    bias = torch.stack([signed[g].mean(0).abs().mean() for g in approaches]).mean()
+    stage_mean = float(np.mean(list(values.values())))
+    score = stage_mean + float(first) / HORIZON + float(bias)
     model.train()
-    return float(np.mean(list(values.values()))), values, float(err[:, 0].mean())
+    return score, dict(
+        stage_mean_mrad=stage_mean,
+        first_mrad=float(err[:, 0].mean()),
+        start_mrad=float(first),
+        approach_bias_mrad=float(bias),
+        by_stage_mrad=values,
+    )
 
 
 def train(args):
@@ -72,10 +116,39 @@ def train(args):
     )
     manifest = json.loads((args.data / "manifest.json").read_text())
     sources = manifest["sources"]
-    with np.load(args.data / "data.npz") as data:
-        w, doors = weights(sources, data)
-        x, y, pad = (torch.as_tensor(data[k], device="cuda") for k in ("x", "y", "pad"))
+    with np.load(args.data / "data.npz") as data, np.load(args.context) as context:
+        start, extra = context["start"], context["extra"]
+        w, doors = weights(sources, data, start, extra[:, -1] > 0)
+        x = torch.as_tensor(np.column_stack((data["x"], extra)), device="cuda")
+        y, pad = (torch.as_tensor(data[k], device="cuda") for k in ("y", "pad"))
         stage = data["stage"][w == 0]
+        starts = torch.as_tensor(start[w == 0], device="cuda")
+        vs = data["source"][w == 0]
+        approaches = [
+            torch.as_tensor((vs == j) & (stage == 0), device="cuda") for j in vs[start[w == 0]]
+        ]
+        if not rank:
+            print(
+                json.dumps(
+                    dict(
+                        train_windows=int((w > 0).sum()),
+                        validation_windows=int((w == 0).sum()),
+                        train_episodes=len(np.unique(data["source"][w > 0])),
+                        genuine_starts=int(start[w > 0].sum()),
+                        start_mass=float(w[start].sum() / w.sum()),
+                        geometry_mass=float(w[extra[:, -1] > 0].sum() / w.sum()),
+                        full_mass=float(
+                            w[
+                                np.array(
+                                    [r["scope"] in ("cycle", "native_cycle") for r in sources]
+                                )[data["source"]]
+                            ].sum()
+                            / w.sum()
+                        ),
+                    )
+                ),
+                flush=True,
+            )
         groups = {
             f"{d}/{manifest['phases'][s]}": torch.as_tensor(
                 (doors[w == 0] == d) & (stage == s), device="cuda"
@@ -119,7 +192,7 @@ def train(args):
         obs, labels, padding = x[b], y[b], pad[b]
         opt.zero_grad(set_to_none=True)
         pred, mu, logvar = net(obs, labels, padding)
-        loss = act_loss(pred, labels, padding, mu, logvar, kl_weight=1.0)["loss"]
+        loss = trajectory_loss(pred, labels, padding, mu, logvar)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0, error_if_nonfinite=True)
         opt.step()
@@ -145,11 +218,11 @@ def train(args):
                 )
         if i % 1000 == 0 or i == steps:
             if not rank:
-                score, metrics, first = validate(model, x, y, pad, validation, scale, groups)
+                score, metrics = validate(
+                    model, x, y, pad, validation, scale, groups, starts, approaches
+                )
                 print(
-                    json.dumps(
-                        dict(step=i, stage_mean_mrad=score, first_mrad=first, by_stage_mrad=metrics)
-                    ),
+                    json.dumps(dict(step=i, selection=score, **metrics)),
                     flush=True,
                 )
                 if score < best and not args.benchmark:
@@ -157,7 +230,7 @@ def train(args):
                     torch_save_atomic(
                         args.output / "best.pt",
                         dict(
-                            format="full-a1-act-v1",
+                            format="full-a1-act-v2",
                             cfg=asdict(cfg),
                             robot=sources[0]["robot"],
                             state=model.state_dict(),
@@ -165,7 +238,8 @@ def train(args):
                             spread=spread,
                             scale=scale,
                             step=i,
-                            stage_mean_mrad=score,
+                            selection=score,
+                            stage_mean_mrad=metrics["stage_mean_mrad"],
                         ),
                     )
             if world > 1:
@@ -177,6 +251,7 @@ def train(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--context", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--benchmark", action="store_true")
     train(parser.parse_args())

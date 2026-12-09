@@ -68,7 +68,7 @@ Validation reserves 961/943 approach, 338/346 acquisition, 3,210/9,465 push,
 
 ## Fit and checkpoint selection
 
-Run `scripts/train_full_a1.py --data dataset --output run` on CUDA. The input
+The original fit used `scripts/train_full_a1.py` at `11994b1` on CUDA. The input
 has 109 values. These are current arm positions, velocities, acknowledged
 target deflections, position changes over 6, 30, 120 and 240 ticks and a
 6 × 10 pooled depth view at the last inspection waypoint. Only the arm and
@@ -184,3 +184,51 @@ checks the observed terminal window with encoder forward kinematics and
 recomputes both stops from the saved arrays. The matching comparison uses
 the original December 6 panel. Implementation revisions are `d4c1ac6`
 for intake, `11994b1` for training and `d1c39b2` for execution.
+
+## Revision 2 — Learning the approach from an ordinary start
+
+The first ACT drew recent genuine first commands only 0.023% of the time.
+The mean absolute first-command error was about 5.9 mrad per joint on the
+recent held-out D1 and D2 approaches. Both missed the initial wrist motion.
+The deployed network uses the first of twelve predictions and integrates
+its increments into acknowledged targets. The original loss gave every row
+the same weight. Even on recorded teacher inputs, signed first-row errors
+accumulated during approach. A good mean over thousands of steady push rows
+can coexist with a missed start and substantial closed-loop drift.
+
+The 27 recent ordinary D1 training starts had identical original inputs but
+different camera-selected contact points. Their joint positions spread by
+up to 0.46 rad at six seconds. A pooled inspection image cannot resolve that
+choice. The live actor now uses the observed patch offset at the first
+decision and current decision, the observed normal and its difference from
+the measured tool axis. Encoder path length summarizes motion since reset.
+These 14 additional values include geometry availability. The actor never
+receives a stage, episode index, door identifier or command schedule.
+Revision 1 checkpoints retain the original input path.
+
+Use `scripts/extract_full_a1_geometry.py` on the recording hosts and
+`scripts/context_full_a1.py` on the merged numerical dataset. Only measured
+patch and tool geometry at the decision clock enters the new context.
+Missing geometry stays masked on older sources. Of 245 reviewed recordings,
+34 carry these measurements, including eight D1 and two D2 ordinary approaches.
+Two additional whole recordings, one per door with geometry, are held out
+alongside the original five. The 238 training recordings supply 450,756
+eligible targets, 448,292 windows and 151 genuine first commands. Seven
+validation recordings supply 22,170 windows. Only one ordinary D2 training
+cycle has the full geometry stream. D1 still lacks a recent complete cycle.
+
+Run the revised trainer with `--context context.npz` alongside the original
+`--data` and a fresh `--output`. Per door, the sampling mixture assigns
+3% to starts following uninterrupted inspection, 7% to the next eleven
+rows, 25% to complete cycles, 22% to ordinary episodes with geometry, 8%
+to corrections and other partial supervision without genuine starts,
+15% to equal stage coverage, 10% to transitions and 10% to all rows.
+The episode groups weight sources equally within each group. Overlap gives
+complete cycles 51% of draws. Existing correction masks remain in force.
+The failed learned rollouts contribute no targets.
+
+The revised loss adds first-row and net chunk displacement errors to the
+original masked ACT objective. Checkpoint selection includes held-out start
+error amortized over a chunk and mean signed approach bias per joint in
+addition to stage-balanced error. These diagnostics guide selection. Only
+closed-loop task outcomes determine whether the controller works.

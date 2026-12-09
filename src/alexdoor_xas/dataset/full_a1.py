@@ -31,3 +31,19 @@ def windows(mask, horizon=HORIZON):
     real = np.asarray(mask, bool)
     padded = np.pad(real, (0, horizon - 1), constant_values=True)
     return np.flatnonzero(np.lib.stride_tricks.sliding_window_view(padded, horizon).all(-1))
+
+
+def motion_features(travel, initial, current):
+    """Encoder path length and measured panel geometry, with explicit missingness."""
+    offset, normal, axis = np.split(np.asarray(current), 3, axis=-1)
+    return np.concatenate(
+        [
+            np.log1p(np.asarray(travel)[..., None] / 0.005),
+            initial,
+            offset,
+            normal,
+            normal - axis,
+            np.linalg.norm(normal, axis=-1, keepdims=True) > 0.5,
+        ],
+        axis=-1,
+    )
