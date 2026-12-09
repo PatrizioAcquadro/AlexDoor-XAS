@@ -29,6 +29,14 @@ def install_initial_corner_fallback(sampler, *, depth_interval_m, min_inliers):
             borderType=cv2.BORDER_CONSTANT,
             borderValue=0,
         )
+        depth_radius = sampler.sample_depth_edge_window
+        depth_span = sampler.sample_depth_edge_thres
+        if depth_radius > 0 and depth_span > 0:
+            # Exclude depth edges before corner ranking so they cannot spend the seed budget.
+            kernel = np.ones((2 * depth_radius + 1, 2 * depth_radius + 1), np.uint8)
+            measured = np.where(valid, depth, 0)
+            span = cv2.dilate(measured, kernel) - cv2.erode(measured, kernel)
+            core &= span <= depth_span
         corners = cv2.goodFeaturesToTrack(
             cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2GRAY),
             maxCorners=sampler.num_points,
@@ -39,13 +47,6 @@ def install_initial_corner_fallback(sampler, *, depth_interval_m, min_inliers):
         if corners is None:
             raise ValueError("no_textured_initial_track_support")
         points = np.rint(corners[:, 0]).astype(np.int32)
-        keep = sampler._depth_edge_keep_mask(
-            depth_m=depth,
-            pts_global=points,
-            patch_radius=sampler.sample_depth_edge_window,
-            max_span_m=sampler.sample_depth_edge_thres,
-        )
-        points = points[keep]
         if len(points) < min_inliers:
             raise ValueError("insufficient_measured_initial_track_support")
         print(f"Point2Pose initial corner fallback seeded {len(points)} tracks for object {obj_id}")

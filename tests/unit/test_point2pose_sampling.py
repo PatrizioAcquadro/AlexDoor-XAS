@@ -36,12 +36,15 @@ def test_initial_corner_fallback_requires_texture_and_depth_and_preserves_native
         sample_depth_edge_window=2,
         sample_depth_edge_thres=0.01,
         _frame_depth_meters=lambda frame: depth,
-        _depth_edge_keep_mask=lambda **kw: np.ones(len(kw["pts_global"]), dtype=bool),
     )
     install_initial_corner_fallback(sampler, depth_interval_m=(0.1, 2), min_inliers=4)
     context = SimpleNamespace(frame=frame)
     fallback = sampler.sample(context, 0)
     assert len(fallback) == 4 and (fallback < 35).all()
+    depth[:, 20:34] = 1.1
+    with pytest.raises(ValueError, match="no_textured_initial_track_support"):
+        sampler.sample(context, 0)
+    depth[:, :45] = 1.0
     frame.rgb.fill(0)
     with pytest.raises(ValueError, match="no_textured_initial_track_support"):
         sampler.sample(context, 0)
