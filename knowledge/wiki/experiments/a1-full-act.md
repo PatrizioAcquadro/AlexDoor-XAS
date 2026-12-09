@@ -167,10 +167,8 @@ gripper Y by +7.5 mrad. The network chose −0.103 and −0.236 mrad.
 The 23 older D1 and 24 older D2 approach starts all moved that joint in
 the negative direction from different measured inputs. This identifies
 an error on supported starts. The relative contributions of mixed teacher
-styles, sparse start sampling and the loss remain unresolved. Next, measure
-short-horizon approach drift and the error at the first dispatch separately
-from the mean loss. Test increased sampling of real starts within the same
-single ACT design before expanding the evaluation panel.
+styles, sparse start sampling and the loss remain unresolved. Revision 2
+addresses these together, so it cannot isolate the benefit of each change.
 
 ### Evidence
 
@@ -217,15 +215,33 @@ eligible targets, 448,292 windows and 151 genuine first commands. Seven
 validation recordings supply 22,170 windows. Only one ordinary D2 training
 cycle has the full geometry stream. D1 still lacks a recent complete cycle.
 
+| Revision 2 training stage | D1 eligible | D1 masked | D2 eligible | D2 masked |
+|---|---:|---:|---:|---:|
+| Approach | 25,126 | 620 | 63,035 | 489 |
+| Acquisition | 8,642 | 60 | 21,450 | 59 |
+| Push | 61,830 | 3,046 | 239,746 | 4,885 |
+| Hold | 4,020 | 1,124 | 4,512 | 2,275 |
+| Withdrawal | 6,002 | 6,958 | 9,543 | 6,905 |
+| Settle | 2,040 | 2,280 | 4,810 | 13,350 |
+
+These are counts inside admitted training recordings. D1 contributes 83
+recordings with 36 genuine starts and D2 contributes 155 with 115 starts.
+There are 484/1,363 D1/D2 windows crossing acquisition into push and
+187/407 crossing withdrawal into settling. Windows from one recording
+share observations and do not represent independent attempts.
+
 Run the revised trainer with `--context context.npz` alongside the original
 `--data` and a fresh `--output`. Per door, the sampling mixture assigns
 3% to starts following uninterrupted inspection, 7% to the next eleven
 rows, 25% to complete cycles, 22% to ordinary episodes with geometry, 8%
 to corrections and other partial supervision without genuine starts,
 15% to equal stage coverage, 10% to transitions and 10% to all rows.
-The episode groups weight sources equally within each group. Overlap gives
-complete cycles 51% of draws. Existing correction masks remain in force.
-The failed learned rollouts contribute no targets.
+The episode groups weight sources equally within each group. Accounting for
+overlap, the sampling share of genuine first commands rose from 0.028% to
+3.02% and complete cycles rose from 42.6% to 51.0%. The training budget
+doubled, so sources without an ordinary start also received more expected
+draws despite their smaller share (21.9% to 17.3%). Existing correction masks
+remain in force. The failed learned rollouts contribute no targets.
 
 The revised loss adds first-row and net chunk displacement errors to the
 original masked ACT objective. Checkpoint selection includes held-out start
@@ -289,8 +305,8 @@ acceptance condition.
 
 ### Calibrated setpoint comparison
 
-The optional `--limit-a1-setpoints` flag applies a common saturation to the
-seven joint targets before motion admission on every tick. It uses the
+The optional `--limit-a1-setpoints` flag in `890c9cb` bounds all seven joint
+targets before motion admission on every tick. It uses the
 existing loaded position bounds, including only extensions qualified at
 the stopping force, and reserves one control interval at the configured
 joint speed. The loaded bounds already include acceleration and stopping
@@ -300,3 +316,21 @@ It cannot supply a task trajectory, choose a contact or trigger withdrawal.
 The network, learned observations, physical limits, calibration and all
 independent refusal and completion checks stay unchanged. The rollout report
 stores the range and the number of limited predictions.
+
+On D2 the limit affected 279 of 826 dispatched commands. The hand made
+continuous valid contact for the final 0.60 s. The door began to move but
+the wrist X forecast left the calibrated load range. The measured wrist
+deflection from its acknowledged target grew to about 0.5° under contact.
+The joint remained inside its mechanical limits. Limiting a target alone
+cannot bound measured deflection under load. The hand was still loaded at
+the last command and there was no withdrawal or completion signal.
+
+| Door | Sustained under contact | Final opening | Final gap | Retained open and clear | Sensor finish | Two- and four-second stops |
+|---|---:|---:|---:|---:|---|---|
+| D2 | 0.02° | 0.78° | 0.26 mm | 0 s | No | Both passed |
+
+Independent scoring found zero teacher commands and no physical violations.
+CUDA replay reproduced all 826 D2 requests. The separate loaded-hold
+benchmark also failed. This is an additional execution comparison with
+the same checkpoint. The primary matched result remains 0/2. The D1
+setpoint comparison is still pending.
