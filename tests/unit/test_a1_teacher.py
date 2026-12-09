@@ -111,6 +111,23 @@ def test_bounded_teacher_uses_redundant_joint_at_calibration_edge():
     assert np.all(q + step <= teacher.upper)
 
 
+def test_precontact_reanchor_requires_room_for_both_projected_fingertips():
+    teacher = teacher_fixture(reanchor_precontact=True)
+    teacher.contact.faces = (np.array([[0.0, 0.1, 0.0]]),) * 2
+    patch = SimpleNamespace(
+        world_pose=ObjectFrame(np.zeros(3), np.eye(3)),
+        finger_clearance_m=(0.04, 0.02),
+    )
+    tool = ObjectFrame(np.array([-0.031, 0.013, 0.0]), np.eye(3))
+    tangent = teacher.fit_precontact_footprint(patch, tool, -0.001, 0.0)
+    np.testing.assert_allclose(tangent, [0.0, 0.013, 0.0])
+    assert teacher.fit_precontact_footprint(patch, tool, -0.02, 0.0) is None
+    patch.finger_clearance_m = (0.04, 0.013)
+    assert teacher.fit_precontact_footprint(patch, tool, -0.001, 0.0) is None
+    patch.finger_clearance_m = (0.04, None)
+    assert teacher.fit_precontact_footprint(patch, tool, -0.001, 0.0) is None
+
+
 @pytest.mark.parametrize("sign", [-1, 1])
 def test_normal_correction_redistributes_at_a_joint_bound_and_preserves_infeasible_step(sign):
     step = np.zeros(3)

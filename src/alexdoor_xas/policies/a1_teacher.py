@@ -57,6 +57,7 @@ class SensorA1Teacher:
         delivered_arm_target=None,
         trapezoidal_withdrawal=False,
         withdrawal_distance_m=None,
+        reanchor_precontact=False,
     ):
         self.binding, self.robot_asset = binding, robot_asset
         self.lower, self.upper = map(np.asarray, planning_bounds)
@@ -67,6 +68,7 @@ class SensorA1Teacher:
         self.contact, self.setup, self.dt = contact, setup, dt
         self.resolve_tangent = resolve_tangent
         self.resolve_acquisition_tangent = resolve_acquisition_tangent
+        self.reanchor_precontact = reanchor_precontact
         self.follow_normal = follow_normal
         self.align_contact_normal = align_contact_normal
         if loaded_wrist_rate_rad_s is not None and (
@@ -169,10 +171,15 @@ class SensorA1Teacher:
         self.release_anchor = self.release_normal = self.release_preload = None
         self.approach_error = np.inf
         self.approach_progress_time = None
+        self.precontact_reanchor_m = None
         self.hold_angles = deque()
 
     def chunk_source(self, observe, **options):
         return self.propose
+
+    def action(self, observation, _io, _binding):
+        """Use the sensor-guided controller until the runner hands off at contact."""
+        return self.propose(observation)[0]
 
     def transition(self, phase, now):
         self.phase, self.phase_start = phase, now
@@ -219,6 +226,25 @@ class SensorA1Teacher:
         self.best_angle, self.progress_time = angle, now
         self.transition("push", now)
 
+    def fit_precontact_footprint(self, patch, tool, normal_error, rotation_error):
+        if (
+            not self.reanchor_precontact
+            or abs(normal_error) > self.setup.position_tolerance
+            or rotation_error > self.setup.orientation_tolerance
+            or any(m is None or not np.isfinite(m) for m in patch.finger_clearance_m)
+        ):
+            return None
+        panel = patch.world_pose
+        tangent = panel.rot.T @ (tool.origin - panel.origin)
+        tangent[0] = 0.0
+        radius = max(np.linalg.norm(face, axis=1).max() for face in self.contact.faces)
+        shift = np.linalg.norm(tangent) + 2 * radius * np.sin(rotation_error / 2)
+        if shift >= min(patch.finger_clearance_m):
+            return None
+        # This picks a different point in the observed patch. The live action
+        # guard still checks the actual covers, uncertainty and swept path.
+        return tangent
+
     def propose(self, observation):
         now = observation.time_s
         patch, angle = self.observe_panel(observation)
@@ -237,10 +263,11 @@ class SensorA1Teacher:
         normal_weight = 0.0
         if self.phase == "approach":
             goal = panel.origin + normal * offset
+            residual = tool.origin - goal
+            rotation_error = Rotation.from_matrix(panel.rot @ tool.rot.T).magnitude()
             error = max(
-                np.linalg.norm(tool.origin - goal) / self.setup.position_tolerance,
-                Rotation.from_matrix(panel.rot @ tool.rot.T).magnitude()
-                / self.setup.orientation_tolerance,
+                np.linalg.norm(residual) / self.setup.position_tolerance,
+                rotation_error / self.setup.orientation_tolerance,
             )
             if error <= 1:
                 self.transition("contact", now)
@@ -248,7 +275,14 @@ class SensorA1Teacher:
                 if error <= self.approach_error - 1:
                     self.approach_error, self.approach_progress_time = error, now
                 elif now - self.approach_progress_time >= self.setup.stall_s:
-                    raise ValueError("teacher_stalled_before_precontact")
+                    tangent = self.fit_precontact_footprint(
+                        patch, tool, normal @ residual, rotation_error
+                    )
+                    if tangent is None:
+                        raise ValueError("teacher_stalled_before_precontact")
+                    self.contact_tangent = tangent
+                    self.precontact_reanchor_m = float(np.linalg.norm(tangent))
+                    self.transition("contact", now)
         if self.phase == "contact":
             offset = contact_ramp_offset(now - self.phase_start, self.setup)
             if loaded:

@@ -165,10 +165,16 @@ def run_pilot(argv, runtime):
         type=Path,
         help="Use a second learned A1 checkpoint after 0.30 s of observed contact",
     )
-    parser.add_argument(
+    approach = parser.add_mutually_exclusive_group()
+    approach.add_argument(
         "--joint-approach-checkpoint",
         type=Path,
         help="Use a fitted joint approach until the sustained observed contact switch",
+    )
+    approach.add_argument(
+        "--observed-ik-approach",
+        action="store_true",
+        help="Use guarded sensor-guided IK for acquisition before the learned push",
     )
     parser.add_argument(
         "--joint-push-checkpoint",
@@ -361,7 +367,7 @@ def run_pilot(argv, runtime):
         or args.calibrated_push_posture
     ):
         parser.error("Full-task ACT requires a single policy and an ordinary unassisted rollout")
-    if args.joint_approach_checkpoint and not (
+    if (args.joint_approach_checkpoint or args.observed_ik_approach) and not (
         args.temporal_act
         and args.mode == "rollout"
         and args.push_checkpoint
@@ -372,6 +378,13 @@ def run_pilot(argv, runtime):
         and args.teacher_at_approach_gap_m is None
     ):
         parser.error("Joint approach requires an ordinary start with a learned push")
+    if args.observed_ik_approach and (
+        protocol.get("a1_development_selection")
+        or args.teacher_after_contact_s is not None
+        or args.teacher_at_turn_deg is not None
+        or args.diagnostic_release_turn_deg is not None
+    ):
+        parser.error("Observed IK acquisition is an ordinary diagnostic controller")
     if len(args.late_push_checkpoint) != len(args.late_push_turn_deg) or (
         args.late_push_checkpoint and not args.push_checkpoint
     ):
@@ -1280,6 +1293,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             delivered_arm_target=io.delivered_arm_target,
             trapezoidal_withdrawal=teacher_recipe.get("trapezoidal_withdrawal", False),
             withdrawal_distance_m=teacher_recipe.get("withdrawal_distance_m"),
+            reanchor_precontact=args.observed_ik_approach,
         )
 
     if teacher:
@@ -1465,6 +1479,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         or prefix_mode
         or takeover_mode
     )
+    full_task_eligible = normal_learned and not args.observed_ik_approach
     recording = RolloutWriter(
         args.output / "rollout.hdf5",
         dict(
@@ -1497,15 +1512,18 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if prefix_mode
             else "intermediate_phase_diagnostic"
             if args.intermediate_state
+            else "observed_ik_acquisition_with_learned_push"
+            if args.observed_ik_approach
             else "learned_rollout_evaluation",
             intermediate_state=str(args.intermediate_state) if args.intermediate_state else None,
-            full_task_eligible=normal_learned,
+            full_task_eligible=full_task_eligible,
             reference_recording=str(args.reference_recording) if reference_mode else None,
             reference_prefix_recording=str(args.reference_prefix_recording)
             if prefix_mode
             else None,
             reference_prefix_commands=args.reference_prefix_commands if prefix_mode else None,
             calibrated_push_posture=args.calibrated_push_posture,
+            **({"observed_ik_approach": True} if args.observed_ik_approach else {}),
             joint_approach_checkpoint=str(args.joint_approach_checkpoint)
             if args.joint_approach_checkpoint
             else None,
@@ -1590,13 +1608,20 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     recording.file["commands"].attrs["kind_codes"] = json.dumps(
         dict(inspection_hold=0, joints=1, delta=2, pose=3)
     )
+    observed_ik_commands = 0
 
     def record_step(command, goal):
-        nonlocal pending, applied_evaluation_goal
+        nonlocal pending, applied_evaluation_goal, observed_ik_commands
         if pending is not None:
             raise RuntimeError("unrecorded_control_step")
         request = np.full(12, np.nan)
         kind, width, stage = 0, 0, "inspect"
+        guided = bool(
+            command is not None
+            and args.observed_ik_approach
+            and runner.policy.contact_push.switch_time_s is None
+        )
+        observed_ik_commands += int(guided)
         if command is not None:
             kind = {"joints": 1, "delta": 2, "pose": 3}[command.kind]
             value = (
@@ -1607,6 +1632,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             width, stage = len(value), policy.phase if teacher else command.stage
             if takeover_mode and policy.reference_command:
                 stage = takeover.teacher.phase
+            if guided:
+                stage = runner.joint_approach.phase
             request[:width] = value
         # FK of the targets actually submitted, including A1. This is a robot
         # model quantity for recording/evaluation, never a replacement command.
@@ -1626,6 +1653,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 and not reference_mode
                 and not getattr(policy, "reference_command", False)
                 and not getattr(io, "initializing_phase", False)
+                and not guided
             ),
             reference=np.bool_(
                 command is not None
@@ -1892,6 +1920,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         from alexdoor_xas.policies.joint_approach import JointApproach
 
         runner.joint_approach = JointApproach(args.joint_approach_checkpoint, robot, io.dt)
+    elif args.observed_ik_approach:
+        runner.joint_approach = make_sensor_teacher(binding, io, motion)
     panel_yaw_step = None
     if follow_turn:
         opening = runner.observed_opening
@@ -1970,19 +2000,21 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         if args.temporal_act or teacher:
             episode_passed &= result.reason == "observed_task_complete"
         phase_passed = bool(episode_passed and args.intermediate_state)
-        episode_passed &= not (prefix_mode or takeover_mode or withdrawal_probe)
+        episode_passed &= not (
+            prefix_mode or takeover_mode or withdrawal_probe or args.observed_ik_approach
+        )
         episode_passed &= not bool(args.intermediate_state)
         outcome = dict(
             passed=episode_passed,
             intermediate_phase_success=phase_passed,
-            full_task_eligible=normal_learned,
+            full_task_eligible=full_task_eligible,
             termination=result.reason,
             learned_commands=(
                 physical_result["learned_commands"]
                 if physical_result is not None
                 else 0
                 if reference_mode or teacher
-                else result.control_steps
+                else result.control_steps - observed_ik_commands
             ),
             reference_commands=(
                 physical_result["reference_commands"]
@@ -2069,7 +2101,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         passed=episode_passed,
         recording_complete=recording_complete,
         intermediate_phase_success=phase_passed,
-        full_task_eligible=normal_learned,
+        full_task_eligible=full_task_eligible,
         intermediate_state=str(args.intermediate_state) if args.intermediate_state else None,
         physical_evaluation=physical_result,
         prescribed_material_evaluation=material_evaluation.result()
@@ -2156,6 +2188,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             if prefix_mode
             else "intermediate_phase_diagnostic"
             if args.intermediate_state
+            else "observed_ik_acquisition_with_learned_push"
+            if args.observed_ik_approach
             else "operational_rollout_attempt_no_admission_bypass"
         ),
         reference_recording=str(args.reference_recording) if reference_mode else None,
@@ -2177,12 +2211,20 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             False if physical_result is None else physical_result["reference_cycle_success"]
         ),
         inspection_ticks=len(rows),
+        **(
+            dict(
+                observed_ik_commands=observed_ik_commands,
+                observed_ik_reanchor_m=runner.joint_approach.precontact_reanchor_m,
+            )
+            if args.observed_ik_approach
+            else {}
+        ),
         policy_commands=(
             physical_result["learned_commands"]
             if physical_result is not None
             else 0
             if reference_mode or teacher
-            else result.control_steps
+            else result.control_steps - observed_ik_commands
         ),
         retained_inputs="rollout.hdf5",
         rollout_image_compression=args.rollout_compression,
