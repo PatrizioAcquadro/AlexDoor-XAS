@@ -99,6 +99,9 @@ def score(directory):
 
     report = read(directory / "report.json")
     runtime = read(directory / "runtime.json")
+    perception = directory / "perception"
+    if not (perception / "startup.json").is_file() and any(perception.glob("*/sam3.log")):
+        raise ValueError("Perception workers did not finish startup; see the retained worker logs")
     with h5py.File(directory / "rollout.hdf5", "r") as recording:
         complete = bool(recording.attrs["complete"]) and report["recording_complete"]
         stages = recording["commands/stage"][:]
@@ -161,6 +164,11 @@ def score(directory):
 
 
 def run_simulation(case, mode, output, extra):
+    frozen_source = (BUNDLE / "runtime/src").resolve()
+    checkout_package = Path("src/alexdoor_xas")
+    if checkout_package.exists() and checkout_package.resolve() != frozen_source / "alexdoor_xas":
+        raise ValueError("Use the isolated deployment root to keep workers on the bundled source")
+    inherited_path = os.environ.get("PYTHONPATH")
     command = [
         "scripts/isaac-run.sh",
         BUNDLE / "runtime/scripts/pilot_physics.py",
@@ -186,6 +194,8 @@ def run_simulation(case, mode, output, extra):
         ISAAC_PHYSICS_PROFILE=STEEL,
         OPENCV_FOR_THREADS_NUM="2",
         OPENBLAS_NUM_THREADS="1",
+        # SAM3 and Point2Pose use new interpreters, without the parent's sys.path.
+        PYTHONPATH=os.pathsep.join(filter(None, (str(frozen_source), inherited_path))),
     )
 
     with output.with_suffix(".log").open("x") as log:
