@@ -1142,7 +1142,8 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
 
 
 @pytest.mark.parametrize("direction", [-1, 1])
-def test_coasting_release_forecasts_only_the_handoff_and_measures_completion(direction):
+@pytest.mark.parametrize("coasting", [True, False])
+def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coasting):
     from types import SimpleNamespace
 
     from scipy.spatial.transform import Rotation
@@ -1155,7 +1156,13 @@ def test_coasting_release_forecasts_only_the_handoff_and_measures_completion(dir
     from perception_helpers import supported_patch
 
     setup = ProbeSetup(angular_speed=np.deg2rad(1))
-    progress = ObservedOpening(setup, 1 / 60, opening_goal_deg=42, coast_time_s=1.5)
+    progress = ObservedOpening(
+        setup,
+        1 / 60,
+        opening_goal_deg=42,
+        coast_time_s=1.5 if coasting else None,
+        track_panel_turn=not coasting,
+    )
     select = LocalContactSelection("chosen", "p", 0, "policy")
 
     def update(tick, degrees, *, status="contact", gap=0, started=False):
@@ -1173,7 +1180,7 @@ def test_coasting_release_forecasts_only_the_handoff_and_measures_completion(dir
         assert not update(i, 39.0 + 2 * i / 60)
         assert not progress.coast_ready
     assert not update(31, 39.0 + 2 * 31 / 60)
-    assert progress.coast_ready and not progress.held
+    assert bool(progress.coast_ready) == coasting and not progress.held
     now = 31 / 60
     assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.15) == pytest.approx(
         direction * np.deg2rad(2) / 60
@@ -1181,6 +1188,12 @@ def test_coasting_release_forecasts_only_the_handoff_and_measures_completion(dir
     assert progress.panel_yaw_step(now, (1, "p"), max_rate=0.15) == 0
     assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.01) == 0
     assert progress.panel_yaw_step(32 / 60, (0, "p"), max_rate=0.15) == 0
+    if not coasting:
+        assert progress.forecast_deg is None
+        assert not update(32, 40.5, status="separated", gap=0.03)
+        assert not update(33, 40.5)
+        assert progress.panel_yaw_step(33 / 60, (0, "p"), max_rate=0.15) == 0
+        return
     for i in range(32, 161):
         assert not update(i, 40.5, status="separated", gap=0.03, started=True)
         assert progress.panel_yaw_step(i / 60, (0, "p"), max_rate=0.15) == 0

@@ -12,7 +12,14 @@ class ObservedOpening:
     """Recognize loaded opening, hold, withdrawal and settling using sensor evidence."""
 
     def __init__(
-        self, setup, control_dt, *, opening_goal_deg=None, hold_ramp_s=0.0, coast_time_s=None
+        self,
+        setup,
+        control_dt,
+        *,
+        opening_goal_deg=None,
+        hold_ramp_s=0.0,
+        coast_time_s=None,
+        track_panel_turn=False,
     ):
         self.setup = setup
         self.dt = control_dt
@@ -32,11 +39,14 @@ class ObservedOpening:
             if opening_goal_deg is None
             else hold_entry_angle(np.deg2rad(opening_goal_deg), setup, hold_ramp_s)
         )
+        self.track_panel_turn = track_panel_turn or coast_time_s is not None
+        self.turn_history = deque()
         self.hold = deque()
         self.tail = deque()
         self.reset()
 
     def reset(self):
+        self.turn_history.clear()
         self.hold.clear()
         self.tail.clear()
         self.identity = self.closed_normal = self.last_time = None
@@ -58,6 +68,21 @@ class ObservedOpening:
         ):
             return 0.0
         return rate * self.dt
+
+    def _loaded_turn_rate(self, now, angle):
+        """Fit opening speed on continuous contact and expose the signed wrist rate."""
+        self.turn_history.append((now, self.turn_deg))
+        window = self.setup.sustain_s
+        while now - self.turn_history[0][0] > window + 1e-8:
+            self.turn_history.popleft()
+        if now - self.turn_history[0][0] < window - 1e-8:
+            return None
+        times, angles = np.asarray(self.turn_history).T
+        times = times - times.mean()
+        rate = float(times @ (angles - angles.mean()) / (times @ times))
+        if angles.min() > self.setup.tie_deg:
+            self.yaw_rate_rad_s = float(np.sign(angle) * np.deg2rad(rate))
+        return rate
 
     def update(self, observation, contact, tool, joint_speed, release_started=False):
         local = observation.estimate.local
@@ -84,24 +109,18 @@ class ObservedOpening:
         self.turn_deg = float(np.rad2deg(abs(angle)))
         self.yaw_rate_rad_s = None
         current = contact is not None and abs(contact.time_s - now) <= 1e-8
+        rate = None
+        if self.track_panel_turn:
+            if current and contact.status == "contact" and not release_started:
+                rate = self._loaded_turn_rate(now, angle)
+            else:
+                self.turn_history.clear()
         if self.coast_time_s is not None:
             if not release_started:
                 self.coast_ready = False
                 self.forecast_deg = None
                 self.held_tool = None
-                if not current or contact.status != "contact":
-                    self.hold.clear()
-                    return False
-                self.hold.append((now, self.turn_deg))
-                window = self.setup.sustain_s
-                while now - self.hold[0][0] > window + 1e-8:
-                    self.hold.popleft()
-                if now - self.hold[0][0] >= window - 1e-8:
-                    times, angles = np.asarray(self.hold).T
-                    times = times - times.mean()
-                    rate = float(times @ (angles - angles.mean()) / (times @ times))
-                    if angles.min() > self.setup.tie_deg:
-                        self.yaw_rate_rad_s = float(np.sign(angle) * np.deg2rad(rate))
+                if rate is not None:
                     self.forecast_deg = self.turn_deg + self.coast_time_s * max(0.0, rate)
                     # Only anticipate release inside the usual opening deceleration band.
                     entry = hold_entry_angle(

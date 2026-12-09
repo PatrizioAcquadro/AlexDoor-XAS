@@ -1834,6 +1834,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
             coast_time_s=coast_time,
+            track_panel_turn=a1_recipe.get("follow_observed_panel_turn", False),
         )
     if args.joint_approach_checkpoint:
         from alexdoor_xas.policies.joint_approach import JointApproach
@@ -1842,8 +1843,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     panel_yaw_step = None
     if a1_recipe.get("follow_observed_panel_turn"):
         opening = runner.observed_opening
-        if not args.align_learned_tool or opening is None or opening.coast_time_s is None:
-            raise ValueError("Panel turn tracking requires wrist alignment and observed coasting")
+        if not args.align_learned_tool or opening is None:
+            raise ValueError("Panel turn tracking requires wrist alignment and an opening observer")
         panel_yaw_step = partial(
             opening.panel_yaw_step, max_rate=a1_recipe["material_angular_speed_rad_s"]
         )
