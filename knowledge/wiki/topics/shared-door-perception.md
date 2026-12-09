@@ -189,9 +189,21 @@ recovery. After semantic loss, local material identity remains unavailable as
 `material_recovery_unverified`; native geometric recovery alone cannot certify
 that the originally observed material returned.
 
+The optional `point2pose_controls.recover_prior_supported_registration` retries
+a failed first cluster search on the current RGB-D frame. It selects pairs
+whose current 3D locations agree with the previous map pose within the
+register's existing inlier distance. The native solver estimates a fresh
+transform on those pairs. It must still pass the usual minimum support,
+pose, residual and observed material checks. A successful first search or
+a partially consumed cluster pool skips the retry. The native log records
+`prior_supported_registration_cluster` when the retry yields a candidate.
+The worker records whether this option is enabled in `runtime.json`.
+
 The pinned CAD-free pipeline retains the loss/SDF publication fixes, clustered
 registration, full-frame 480/four-iteration TAPIR, SuperPoint, vectorized SDF
-Jacobian and 120 active references. Partial batch admission preserves native point
+Jacobian and a default budget of 120 active references. The optional
+`renewal_reference_batches` setting controls early renewal and the active
+budget in sampler batches. Partial batch admission preserves native point
 order. The existing renewal-only 10 mm/radius-2 depth gate leaves initialization
 sampling unchanged. Retirement still requires promoted metric inlier support,
 visible outlier observations and geometric distribution; historical landmarks

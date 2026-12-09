@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from alexdoor_xas.perception.point2pose.registration import install_prior_supported_recovery
 from alexdoor_xas.perception.point2pose.renewal import ACTIVE_REFERENCE_BUDGET
 from alexdoor_xas.perception.point2pose.sampling import install_reference_depth_edge_filter
 from alexdoor_xas.perception.point2pose.worker import configure_reference_renewal
@@ -59,3 +60,32 @@ def test_reference_renewal_uses_geometry_sampler_batch_size_and_preserves_defaul
     for invalid in (True, 0, -1, 1.5):
         with pytest.raises(ValueError, match="positive integer"):
             configure_reference_renewal(config, invalid)
+
+
+def test_registration_retry_requires_fresh_native_consensus_and_preserves_remaining_ids():
+    source = np.zeros((12, 3))
+    current = source.copy()
+    current[6:, 0] = 0.03
+    seen = []
+
+    def search(p0, tgt_pcd, weights, mask, init_pose):
+        ids = np.flatnonzero(mask)
+        seen.append(ids.tolist())
+        if len(ids) != 6:
+            return None
+        actual = ids[:5]
+        mask[actual] = False
+        return {"inliers": actual, "ninliers": len(actual)}
+
+    solver = SimpleNamespace(_RANSAC=search, _min_inliers=5, _sample_size=4, _inlier_thres=0.004)
+    install_prior_supported_recovery(solver)
+    pool = np.ones(12, dtype=bool)
+    result = solver._RANSAC(source, current, None, pool, np.eye(4))
+    assert result["prior_supported_recovery"]
+    assert seen == [list(range(12)), list(range(6))]
+    assert np.flatnonzero(pool).tolist() == list(range(5, 12))
+    # No second recovery on the leftover pool, and no pose when current depth disagrees.
+    assert solver._RANSAC(source, current, None, pool, np.eye(4)) is None
+    assert solver._RANSAC(source, current + 0.04, None, np.ones(12, bool), np.eye(4)) is None
+    assert solver._RANSAC(source, current, None, np.ones(12, bool), None) is None
+    assert len(seen) == 5

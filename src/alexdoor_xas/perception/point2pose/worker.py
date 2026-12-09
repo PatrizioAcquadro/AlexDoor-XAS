@@ -109,6 +109,12 @@ class OfficialPipeline:
         config.visualization.params.save_images = False
         config.sampler.params.debug_dir = request["log_dir"]
         self.pipeline = ModularPipeline(config)
+        if request.get("recover_prior_supported_registration", False):
+            from alexdoor_xas.perception.point2pose.registration import (
+                install_prior_supported_recovery,
+            )
+
+            install_prior_supported_recovery(self.pipeline.frontend.register)
         builder = panel_sdf_builder(type(self.pipeline.sdf_builder), request["depth_error_m"])
         self.pipeline.sdf_builder = builder(config.reconstructor.params)
         self.reference_depth_edge_filter = bool(request.get("reference_depth_edge_filter", False))
@@ -165,6 +171,9 @@ class OfficialPipeline:
             sources=json.loads((root / "sources.json").read_text()),
             native_fixes=native_fixes,
             active_reference_budget=self.renewal.budget,
+            recover_prior_supported_registration=request.get(
+                "recover_prior_supported_registration", False
+            ),
             allow_partial_reference_batch=request.get("allow_partial_reference_batch", False),
             refit_seed_rollback=False,
             config=self.config,
