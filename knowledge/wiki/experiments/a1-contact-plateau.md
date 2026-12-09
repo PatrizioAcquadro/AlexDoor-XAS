@@ -1003,6 +1003,29 @@ The nominal D1 loss occurred at 48.80 s. The native pose estimate jumped 130 mm 
 
 With the revised worker, the paired 579-frame nominal replay reproduced the initial mask and retained support throughout all 175 push frames. The rejected estimate triggered one retry. At 48.80 s it recovered 12 measured pairs and a surface fit on 3,851 points. No previously supported frame lost support. This is recorded-image evidence. An ordinary start tests the resulting actions.
 
+### Nominal D1 finish and verified wrist feedback
+
+Eight ordinary Steel starts covered several controllers. Only one met the complete finish criterion. All eight recordings had zero teacher commands, zero physical violations and passing 2 s and 4 s stops. Independent scoring reproduced every recorded finish. The 24-source early push handed off to the 32-source push at 18° of observed turn. The 33- and 34-source models each handled the whole push.
+
+| Door and lighting | Push | Sustained under load | Final opening | Hand clearance | Result |
+|---|---|---:|---:|---:|---|
+| D1 nominal 6201 | 24 then 32 with camera recovery | 39.81° | 41.92° | 47.96 mm | Complete, retained 2.05 s |
+| D1 dim 6201 | Direct 34 | 38.29° | 41.99° | 52.00 mm | Sensor complete, evaluator retained 1.983 s |
+| D1 dim 6201 | Last-target 34 | 30.38° | 31.51° | 0.29 mm | Response outside admitted range |
+| D1 dim 6201 | Last-target 34 repeat | 37.87° | 41.54° | 55.57 mm | Withdrew, lost material identity after 0.033 s above threshold |
+| D2 +5 mm 6200 | Direct 34 | 14.73° | 15.64° | 1.69 mm | Wrist alignment |
+| D2 +5 mm 6200 | Last-target 34 | 8.15° | 9.07° | 2.17 mm | Wrist alignment |
+| D2 +5 mm 6200 | Single 33 | 27.73° | 28.30° | 1.83 mm | Wrist alignment |
+| D2 +5 mm 6201 | Single 33 | 2.62° | 3.37° | 0.71 mm | Lost load, 5/24 final force samples positive |
+
+The nominal D1 worker with `88fe96e` recorded three recovered six-pair clusters. Both recovery paths share a log message. These entries do not identify which path was necessary for the finish.
+
+Dim D1 with direct A1 prediction physically opened and cleared. At 68.300 s, the start of the sensor's two-second finish window, the evaluator measured 41.49365°, 49.18 mm clearance and +0.439°/s. It first recorded 41.5° at 68.317 s. At 70.300 s the door was still opening at +0.124°/s. The tool drifted 0.011 mm in the last half second. Both stop records had zero contact force and less than 0.001 mm of tool travel. They contain no further door angles. The one-tick difference explains the strict failure without evidence of a closing door or recontact. The original score and criteria stand.
+
+The four `follow150` runs in this table used an older frozen pilot that ignored `follow_observed_panel_turn`. These are the dim repeat and all D2 runs except direct 34. They retain ordinary wrist alignment and provide no test of the additional feedback. The corrected trials check the deployed pilot and require a nonzero, bounded `max_requested_panel_yaw_step_rad` in the report. Measured wrist motion establishes how much of that request reached the robot.
+
+On the corrected last-target 34 run at D2 +5 mm, seed 6200, the largest requested panel step was 0.000677 rad. At 9°, encoder yaw speed increased from 0.92 to 1.94°/s against a panel speed of 1.96°/s. The panel-to-wrist yaw gap fell from 4.55° to 0.73°. The applied target's lead over the measured tool along the panel normal fell from +0.11 mm at 7.49° to −0.04 mm at 9.01°. Over the same range the observed force lower bound fell from 0.197 to 0.083 N. All 24 final simulator force samples were zero, versus 24 positive samples in the control. The corrected run sustained 8.25°, stopped at 9.05° and passed both stops. Wrist tracking improved while contact failed. A separate 7° sensor-teacher handoff tests whether the weaker load is recoverable. The paired traces and run locations are in `feedback-control-dec03/dec09-nominal-finish-and-wrist-runtime.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
