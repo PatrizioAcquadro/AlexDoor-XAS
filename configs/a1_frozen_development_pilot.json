@@ -1,0 +1,17 @@
+{
+  "scope": "december_6_baseline_zero_shot_development_pilot",
+  "reference_repeats": 2,
+  "recipe": "rgbd-conv-v1",
+  "replan_ticks": 6,
+  "rollout_max_ticks": 9000,
+  "inference_seed": 23,
+  "ddim_steps": 10,
+  "episodes": [
+    {"asset_id": "modern-door-2fb8d024", "split": "development", "seed": 6200, "condition": "dim", "lighting_scale": 0.9},
+    {"asset_id": "psx-industrial-001-4f5561b", "split": "development", "seed": 6200, "condition": "dim", "lighting_scale": 0.9},
+    {"asset_id": "psx-industrial-002-4f5561b", "split": "development", "seed": 6200, "condition": "dim", "lighting_scale": 0.9},
+    {"asset_id": "psx-industrial-003-4f5561b", "split": "development", "seed": 6200, "condition": "dim", "lighting_scale": 0.9},
+    {"asset_id": "psx-industrial-004-4f5561b", "split": "development", "seed": 6200, "condition": "dim", "lighting_scale": 0.9},
+    {"asset_id": "void-frame-studio-animated-classic-door-08bdf51b", "split": "development", "seed": 6200, "condition": "dim", "lighting_scale": 0.9}
+  ]
+}

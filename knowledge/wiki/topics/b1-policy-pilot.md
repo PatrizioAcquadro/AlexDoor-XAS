@@ -187,6 +187,14 @@ The optional fourth argument `turn27` selects the evaluated two-stage push. For 
 
 Use `turn18` as the fourth argument to run the 26-source late-push checkpoint at an 18° observed turn. It completed three of five ordinary trials on the original seed and two of four on seed 6201. Dim D1 and nominal +5 mm D2 succeeded on both seeds. D1 at 85% and nominal light remained incomplete. [[../experiments/a1-contact-plateau#D1 light correction and approach variation]]
 
+### Zero-shot development pilot with the December 6 baseline
+
+`configs/a1_frozen_development_pilot.json` declares the six development doors, centered placement, 90% dome lighting and reset seed 6200. This one-seed pilot uses the original shared bundle in synchronous native Steel. It does not take part in formal checkpoint selection or sealed evaluation.
+
+On a free GPU, set `ISAAC_PHYSICS_PROFILE=newton_steel_native` and run `scripts/isaac-run.sh scripts/a1_frozen_development.py run NEW_ROOT ASSET_ID ...` from the deployment root. The harness starts two independent reference processes per door, pairs their results with the bundled evaluator, and runs the original baseline against the matched qualified reference. A missing or unqualified pair leaves the case unavailable. Use the bundle's inspection and Point2Pose configurations, compatible installed perception dependencies and prepared scene files. The actor receives RGB-D, proprioception and acknowledged commands. Door selection and reference checks run outside the actor.
+
+Each case writes `NEW_ROOT/ASSET_ID/dim/result.json`. The `score RECORDING_DIRECTORY` action reads the passive control-state recording and the HDF5 command stream to recompute the original open-and-clear verdict. It reports the loaded-hold outcome separately, with sustained and final angles, final hand clearance, sensor completion and both independent stop windows.
+
 ### Training a shared late push from successful policies
 
 Run `scripts/distill_a1_late_push.py --parent PARENT --source ROLLOUT DONOR --output NEW_DIR` on a GPU, repeating `--source` for each successful training-door recording and the late-push checkpoint used in it. Each recording must pass the ordinary autonomous finish and both stops. The tool reconstructs the camera and joint history at each late-push replan and checks sensor parity against the recorded first policy input. Only complete execution chunks between that switch and withdrawal contribute. The target is the donor ACT prediction before wrist and contact shaping. The deployed runtime applies that shaping once.
