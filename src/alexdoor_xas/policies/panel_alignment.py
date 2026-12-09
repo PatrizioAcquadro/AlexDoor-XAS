@@ -6,6 +6,16 @@ from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.observations import observation_columns
 
 
+def lagging_yaw_step(step, previous_axis, normal, up, tolerance):
+    """Reserve half the alignment range for ordinary wrist tracking."""
+    # Compare signed headings in the horizontal plane. Pitch alone must not
+    # trigger extra yaw, nor should the wrist follow a panel turning toward it.
+    sine = up @ np.cross(previous_axis, normal)
+    cosine = previous_axis @ normal - (up @ previous_axis) * (up @ normal)
+    lag = np.sign(step) * np.arctan2(sine, cosine)
+    return np.copysign(np.clip(lag - tolerance / 2, 0.0, abs(step)), step)
+
+
 def aligned_joint_target(
     target,
     jac,
@@ -102,6 +112,7 @@ class PanelAlignment:
         contact_only=False,
         opening=None,
         panel_yaw_step=None,
+        follow_only_when_lagging=False,
         support_weak_load=False,
     ):
         from alexdoor_xas.recording.b1_runtime import array
@@ -110,6 +121,8 @@ class PanelAlignment:
         self.contact_only = contact_only
         self.opening = opening
         self.panel_yaw_step = panel_yaw_step
+        self.follow_only_when_lagging = follow_only_when_lagging
+        self.panel_yaw_requests = 0
         self.weak_load_setup = setup if support_weak_load else None
         self.weak_contact_updates = 0
         self.root = np.asarray(io.calibration["root_world"])[:3, :3]
@@ -167,6 +180,15 @@ class PanelAlignment:
             if self.panel_yaw_step is not None:
                 identity = (observation.generation, patch.patch_id)
                 yaw_step = self.panel_yaw_step(observation.time_s, identity)
+                if self.follow_only_when_lagging:
+                    yaw_step = lagging_yaw_step(
+                        yaw_step,
+                        poses[0, :3, 0],
+                        normal_base,
+                        self.root[2],
+                        self.orientation_tolerance,
+                    )
+                self.panel_yaw_requests += int(yaw_step != 0)
                 self.max_requested_panel_yaw_step_rad = max(
                     self.max_requested_panel_yaw_step_rad, abs(yaw_step)
                 )

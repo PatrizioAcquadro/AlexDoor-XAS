@@ -1820,6 +1820,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             n_action_steps=1 if teacher else None if reference_mode else protocol["replan_ticks"],
             admission_source=motion,
         )
+    follow_turn = a1_recipe.get("follow_observed_panel_turn", False)
+    if not isinstance(follow_turn, bool) and follow_turn != "when_lagging":
+        raise ValueError("Use true, false or when_lagging for panel turn tracking")
     if args.temporal_act or teacher:
         from alexdoor_xas.policies.observed_a1 import ObservedOpening
 
@@ -1834,14 +1837,14 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
             coast_time_s=coast_time,
-            track_panel_turn=a1_recipe.get("follow_observed_panel_turn", False),
+            track_panel_turn=bool(follow_turn),
         )
     if args.joint_approach_checkpoint:
         from alexdoor_xas.policies.joint_approach import JointApproach
 
         runner.joint_approach = JointApproach(args.joint_approach_checkpoint, robot, io.dt)
     panel_yaw_step = None
-    if a1_recipe.get("follow_observed_panel_turn"):
+    if follow_turn:
         opening = runner.observed_opening
         if not args.align_learned_tool or opening is None:
             raise ValueError("Panel turn tracking requires wrist alignment and an opening observer")
@@ -1860,6 +1863,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             contact_only=args.align_learned_tool in ("contact", "hold"),
             opening=runner.observed_opening if args.align_learned_tool == "hold" else None,
             panel_yaw_step=panel_yaw_step,
+            follow_only_when_lagging=follow_turn == "when_lagging",
             support_weak_load=support_weak_load,
         )
     if args.calibrated_push_posture:
@@ -2056,6 +2060,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.align_learned_tool
                 else 0,
                 push_posture_updates=runner.posture_updates,
+                panel_yaw_requests=runner.panel_alignment.panel_yaw_requests
+                if panel_yaw_step is not None
+                else None,
                 weak_contact_updates=runner.panel_alignment.weak_contact_updates
                 if support_weak_load
                 else None,

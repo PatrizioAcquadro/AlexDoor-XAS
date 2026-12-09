@@ -1,7 +1,27 @@
 import numpy as np
 import pytest
 
-from alexdoor_xas.policies.panel_alignment import aligned_joint_target
+from alexdoor_xas.policies.panel_alignment import aligned_joint_target, lagging_yaw_step
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_panel_following_only_uses_excess_receding_yaw(direction):
+    up = np.array([0.0, 0, 1])
+    # A pitched wrist in a rotated base still compares horizontal headings.
+    angle = 0.8
+    wrist = np.array([np.cos(angle) * np.cos(0.08), np.sin(angle) * np.cos(0.08), np.sin(0.08)])
+
+    def request(lag, step=0.02):
+        yaw = angle + direction * lag
+        normal = np.array([np.cos(yaw), np.sin(yaw), 0.0])
+        return lagging_yaw_step(direction * step, wrist, normal, up, 0.1)
+
+    assert request(0.04) == 0
+    assert request(0.05) == pytest.approx(0)
+    assert request(0.055) == pytest.approx(direction * 0.005)
+    assert request(0.09) == pytest.approx(direction * 0.02)
+    assert request(-0.09) == 0
+    assert request(0.09, 0) == 0
 
 
 def test_alignment_preserves_translation_and_spin_within_joint_rate_limits():
