@@ -1068,7 +1068,26 @@ The nominal D1 [[../topics/shared-door-perception|camera comparison]] used a pri
 
 The dim comparison initially stopped before inference. The periodic resource log omitted the 21.10 s frame, while all 798 RGB-D captures had been submitted and published with no replacements. Both repaired replays processed the 798 recorded timestamps and matched the original masks and material selection. Increasing the active budget from 150 to 180 points raised supported push coverage from 398/399 to 399/399. At 59.50 s, the new fit had 14 measured pairs and 3,586 current depth points, versus zero pairs in the control. Peak sampled GPU memory increased from 9.13 to 9.38 GB. Median inference time went from 498 to 501 ms. Across supported push frames the 95th-percentile absolute error in native panel yaw was 0.035° for both settings. The recovered final frame differed from the independent evaluator by 0.017° in dim light and 0.44° in the separate nominal comparison. These yaw checks do not establish complete pose accuracy.
 
-The four ordinary follow-ups keep the earlier controller fixed, allow narrow-patch remeasurement and use six reference batches. If either D1 trial fails, the same machine will compare five and six reference batches on the earlier controller's recorded failure. The original outcomes, paired traces and job locations are in `feedback-control-dec03/dec09-earlier-push-camera-refit.json`.
+The original outcomes, paired traces and job locations are in `feedback-control-dec03/dec09-earlier-push-camera-refit.json`.
+
+### Camera recovery and wrist lag on D1
+
+The same earlier push ran with six reference batches and narrow-patch remeasurement. All four ordinary Steel recordings were complete with zero teacher commands and zero reported physical violations. Independent evaluation reproduced both finishes, both failures and all eight successful stop checks. Neither D1 run began withdrawal. Both D2 runs recognized completion from sensors. The separate loaded-hold benchmark passed 0/4.
+
+| Ordinary start | Sustained under load | Final opening | Final gap | Open and clear |
+|---|---:|---:|---:|---|
+| D1 nominal 6201 | 28.67° | 29.82° | 1.47 mm | Wrist alignment stop |
+| D1 dim 6201 | 27.66° | 28.81° | 1.55 mm | Wrist alignment stop |
+| D2 +5 mm 6200 | 40.40° | 42.11° | 46.00 mm | Retained 2.50 s |
+| D2 +5 mm 6201 | 40.48° | 42.12° | 45.92 mm | Retained 2.47 s |
+
+Paired camera replays used the preceding five-batch D1 recordings at all 793 nominal and 907 dim timestamps. Initial masks and selection matched within each replay pair. Six batches raised measured push support from 388/389 to 389/389 and 496/497 to 497/497. The recovered final frames had 24 and 12 measured pairs respectively. Peak absolute yaw errors over supported push frames were 0.044° and 0.060° with six batches. Median inference took 528 and 491 ms. These are synchronous replay results on the earlier trajectories.
+
+The fresh D1 runs retained 12 and 13 measured pairs and 24/24 positive physical force samples each over the final 100 ms. Over the last second the observed panel turned at 2.28°/s in both. Applied target and encoder rates were 1.37 and 1.38°/s in nominal light and 1.25 and 1.29°/s in dim light. The wrist tracked the slower command. The observed panel led the target by 3.62° and 3.69° at the stops. Both had already switched to the late push. The two successful D2 pushes stayed below 0.94° of target lag.
+
+The dim failure also differed before the first learned command. At seven inspection times the two dim runs had identical depth and camera transforms and initial mask intersection over union of 0.995. The observed patches relative to the parked tool differed by 93.87 mm. Each inspection had a reachable candidate within 7.5 mm of the other patch before the footprint checks. First physical contacts differed by 27.20 mm and occurred 1.10 s apart. Nominal differences were 4.52 mm at selection and 0.98 mm at contact. The fresh runs do not isolate the effect of adding a camera batch.
+
+The next four starts use the same weights with [[../topics/b1-policy-pilot|conditional wrist feedback]] from `f24790a`. The experimental 2.5° reserve is half the orientation allowance. Recorded contact normals and acknowledged targets crossed it at 27.12° and 26.22° of D1 opening, leaving about 1.1 s before each stop. Live motion must establish whether the extra turn preserves load through withdrawal. See `feedback-control-dec03/dec09-wrist-lag.json`.
 
 ## Steel evaluation time
 
