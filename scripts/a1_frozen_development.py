@@ -109,7 +109,19 @@ def score(directory):
         commands = recording["commands/learned"][:]
         images = recording.get("captures/rgb")
         rgb = images[0] if images is not None and len(images) else None
-    stage = PHASES[stages[-1]] if len(stages) and stages[-1] >= 0 else "inspection"
+    if len(stages) and stages[-1] >= 0:
+        stage = PHASES[stages[-1]]
+    elif report.get("release_park_time_s") is not None:
+        stage = "stabilize"
+    elif report.get("release_switch_time_s") is not None:
+        stage = "release"
+    elif report.get("push_switch_time_s") is not None:
+        stage = "push"
+    elif commands.any():
+        # Ordinary A1 joint commands have no stage label before the push switch.
+        stage = "approach_or_contact_acquisition"
+    else:
+        stage = "inspect"
     with (directory / "evaluator-control-state.jsonl").open() as stream:
         rows = [row for row in map(json.loads, stream) if "opening_angle_rad" in row]
     physical = report["physical_evaluation"]
