@@ -49,6 +49,45 @@ def validate_protocol():
     return {case["asset_id"]: case for case in cases}
 
 
+def reference_independent_contact(rows, setup, dt, substeps):
+    """Recover the bundled evaluator's loaded-contact window from passive rows."""
+    from alexdoor_xas.qualification.synthetic_probe import ContactLoad, SustainedAngle
+
+    contact = ContactLoad(
+        setup.contact_force_window_s, setup.loaded_force_n, setup.contact_gap_tolerance_m
+    )
+    sustain = SustainedAngle(setup.sustain_s)
+    violations = set()
+    previous = None
+    for row in rows:
+        time = row["time_s"]
+        forces, gaps = row["native_force_n"], row["native_gap_m"]
+        if (
+            (previous is not None and abs(time - previous - dt) > 1e-8)
+            or len(forces) != substeps
+            or len(gaps) != substeps
+            or not all(math.isfinite(force) for force in forces)
+        ):
+            raise ValueError("Incomplete passive control-state or native contact samples")
+        previous = time
+        gap = max(gaps) if None not in gaps else None
+        loaded = contact.update(time, sum(forces) / substeps, gap)
+        violations.update(row["physical_violations"])
+        valid = bool(
+            loaded
+            and not row["physical_violations"]
+            and row["footprint_inside"]
+            and row["learned_command"]
+        )
+        row.update(loaded=loaded, valid_contact=valid)
+        sustain.update(time, row["opening_angle_rad"], valid)
+    return dict(
+        controlled_opening_deg=math.degrees(sustain.maximum or 0.0),
+        reference_commands=0,
+        physical_violations=sorted(violations),
+    )
+
+
 def score(directory):
     """Read passive control rows and the completed recording using the frozen criteria."""
     import h5py
@@ -70,18 +109,20 @@ def score(directory):
     with (directory / "evaluator-control-state.jsonl").open() as stream:
         rows = [row for row in map(json.loads, stream) if "opening_angle_rad" in row]
     physical = report["physical_evaluation"]
-    if (
-        not complete
-        or not rows
-        or not report["full_task_eligible"]
-        or physical["reference_commands"]
-    ):
+    matched = physical is not None
+    if not complete or not rows or not report["full_task_eligible"] or report["reference_commands"]:
         raise ValueError("Missing complete ordinary, unassisted recording")
-    if int(commands.sum()) != physical["learned_commands"]:
+    if any(row["reference_command"] for row in rows):
+        raise ValueError("Passive recording contains reference commands")
+    if int(commands.sum()) != sum(row["learned_command"] for row in rows):
         raise ValueError("Recorded learned commands disagree with the passive evaluator")
     setup = ProbeSetup(**runtime["setup"])
-    finish = coasting_finish_result(report, rows, setup, runtime["control_dt"])
-    if finish != report["coasting_finish"]:
+    dt = runtime["control_dt"]
+    if not matched:
+        physical = reference_independent_contact(rows, setup, dt, runtime["physics_substeps"])
+        report["physical_evaluation"] = physical
+    finish = coasting_finish_result(report, rows, setup, dt)
+    if matched and finish != report["coasting_finish"]:
         raise ValueError("Recomputed open-and-clear result differs from the live report")
     stops = {}
     for key, window, duration in (
@@ -105,7 +146,8 @@ def score(directory):
     return dict(
         status="completed",
         open_and_clear=finish["passed"],
-        loaded_hold=report["passed"],
+        matched_reference_available=matched,
+        loaded_hold=report["passed"] if matched else None,
         loaded_sustained_deg=physical["controlled_opening_deg"],
         final_deg=math.degrees(terminal["opening_angle_rad"]),
         final_hand_clearance_mm=None if gap is None else 1000 * gap,
@@ -118,25 +160,26 @@ def score(directory):
     )
 
 
-def run_case(case, root):
-    from alexdoor_xas.qualification.pilot_reference import matched_reference
-
-    asset, condition = case["asset_id"], case["condition"]
-    root.mkdir(parents=True, exist_ok=False)
-    save(root / "case.json", case)
-    common = [
+def run_simulation(case, mode, output, extra):
+    command = [
+        "scripts/isaac-run.sh",
+        BUNDLE / "runtime/scripts/pilot_physics.py",
+        mode,
         "--asset-root",
         ASSETS,
         "--asset-id",
-        asset,
+        case["asset_id"],
         "--condition",
-        condition,
+        case["condition"],
         "--protocol",
         PROTOCOL,
         "--setup",
         BUNDLE / "setup.json",
         "--operational-recipe",
         BUNDLE / "operational.json",
+        *extra,
+        "--output",
+        output,
     ]
     environment = dict(
         os.environ,
@@ -145,46 +188,37 @@ def run_case(case, root):
         OPENBLAS_NUM_THREADS="1",
     )
 
-    def run(mode, output, extra):
-        with output.with_suffix(".log").open("x") as log:
-            result = subprocess.run(
-                [
-                    "scripts/isaac-run.sh",
-                    BUNDLE / "runtime/scripts/pilot_physics.py",
-                    mode,
-                    *common,
-                    *extra,
-                    "--output",
-                    output,
-                ],
-                env=environment,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
-        print(f"{output} exited {result.returncode}", flush=True)
-        return result.returncode
+    with output.with_suffix(".log").open("x") as log:
+        result = subprocess.run(
+            command, env=environment, stdout=log, stderr=subprocess.STDOUT, check=False
+        )
+    print(f"{output} exited {result.returncode}", flush=True)
 
+
+def run_case(case, root):
+    from alexdoor_xas.qualification.pilot_reference import matched_reference
+
+    root.mkdir(parents=True, exist_ok=False)
+    save(root / "case.json", case)
     sources = [root / f"reference-{i}" for i in (1, 2)]
     for source in sources:
-        run("reference-trial", source, [])
+        run_simulation(case, "reference-trial", source, [])
+    reference_path = root / "reference.json"
     try:
         reference = matched_reference(*sources)
-        save(root / "reference.json", reference)
+        save(reference_path, reference)
         if reference["status"] != "qualified":
             raise ValueError(f"Reference status {reference['status']}: {reference['reason']}")
     except (OSError, ValueError, KeyError) as error:
-        save(
-            root / "result.json",
-            dict(
-                status="unavailable",
-                first_failure_stage="reference",
-                reason=str(error),
-            ),
-        )
-        return
+        save(root / "reference-unavailable.json", dict(reason=str(error)))
+        reference_path = None
+    run_policy(case, root, reference_path, "result.json")
+
+
+def run_policy(case, root, reference, result_name):
     output = root / "policy"
-    run(
+    run_simulation(
+        case,
         "rollout",
         output,
         [
@@ -202,32 +236,38 @@ def run_case(case, root):
             "--align-learned-tool",
             "contact",
             "--calibrated-push-posture",
-            "--expert-reference",
-            root / "reference.json",
             "--rollout-compression",
             "lzf",
+            *(["--expert-reference", reference] if reference is not None else []),
         ],
     )
     try:
         result = score(output)
     except (OSError, ValueError, TypeError, KeyError) as error:
-        report_path = output / "report.json"
-        report = read(report_path) if report_path.is_file() else {}
+        report = next(
+            (
+                read(path)
+                for name in ("report.json", "failure.json")
+                if (path := output / name).is_file()
+            ),
+            {},
+        )
         result = dict(
             status="interrupted",
             first_failure_stage="execution_or_recording",
             reason=str(error),
             termination=report.get("termination", report.get("error")),
         )
-    save(root / "result.json", result)
+    save(root / result_name, result)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    run = actions.add_parser("run")
-    run.add_argument("output", type=Path)
-    run.add_argument("assets", nargs="+")
+    for action in ("run", "record-without-reference"):
+        run = actions.add_parser(action)
+        run.add_argument("output", type=Path)
+        run.add_argument("assets", nargs="+")
     rescore = actions.add_parser("score")
     rescore.add_argument("recording", type=Path)
     actions.add_parser("validate")
@@ -237,13 +277,25 @@ def main():
         print(json.dumps(score(args.recording), indent=2, allow_nan=False))
         return
     cases = validate_protocol()
-    if args.action == "run":
-        if len(set(args.assets)) != len(args.assets) or set(args.assets) - cases.keys():
-            parser.error("Select distinct predeclared development identities")
-        for asset in args.assets:
-            run_case(cases[asset], args.output / asset / cases[asset]["condition"])
-    else:
+    if args.action == "validate":
         print(json.dumps(list(cases.values()), indent=2))
+        return
+    if len(set(args.assets)) != len(args.assets) or set(args.assets) - cases.keys():
+        parser.error("Select distinct predeclared development identities")
+    for asset in args.assets:
+        case = cases[asset]
+        root = args.output / asset / case["condition"]
+        if args.action == "run":
+            run_case(case, root)
+        elif (root / "result.json").is_file():
+            previous = read(root / "result.json")
+            if (
+                previous["status"] == "unavailable"
+                and previous["first_failure_stage"] == "reference"
+                and read(root / "case.json") == case
+                and not (root / "policy").exists()
+            ):
+                run_policy(case, root, None, "unreferenced-result.json")
 
 
 if __name__ == "__main__":
