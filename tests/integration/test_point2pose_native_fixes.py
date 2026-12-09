@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from alexdoor_xas.perception.point2pose.patches import NATIVE_FIXES, patch_tracking
+from alexdoor_xas.perception.point2pose.registration import install_prior_supported_recovery
 
 REGISTER_PATH = "upstream/point2pose/modules/register/svd_cluster_ransac_register.py"
 FRONTEND_PATH = "upstream/point2pose/pipeline/components/front_end.py"
@@ -173,6 +174,45 @@ def test_returned_sdf_pose_residuals_and_support_gate(register, refinement, enab
     if gate:
         assert stats["final_inlier_gate"]["fallback_to"] == "cluster_selected_T"
         assert stats["final_inlier_gate"]["fallback_ninliers"] == 6
+
+
+@pytest.mark.parametrize("local_points", [4, 7])
+def test_jump_retry_scores_current_pairs_against_the_full_frame(register, local_points):
+    source = np.random.default_rng(49).normal(size=(18, 3)) * 0.1
+    target = source.copy()
+    target[:local_points, 0] += 0.001
+    target[local_points:, 0] += 0.13
+    register._enable_sdf_refine = False
+    register._use_uncertainty = False
+    register._ransac_iters = 100
+    previous = np.eye(4)
+    rejected = []
+
+    def guard(T_candidate, T_prev, stats, obj):
+        assert T_prev is previous
+        assert len(stats["inliers"]) == len(source)
+        jump = T_candidate[0, 3] > 0.1
+        rejected.append(jump)
+        return T_candidate, jump, {}
+
+    install_prior_supported_recovery(register, jump_guard=guard)
+    args = dict(init_pose=previous, prev_T=previous, mode="f2m", obj=None)
+    pose, stats = register.register(source, target, **args)
+    assert rejected == [True]
+    expected = local_points if local_points >= register._min_inliers else 0
+    np.testing.assert_array_equal(np.flatnonzero(stats["inliers"]), np.arange(expected))
+    if expected:
+        assert pose[0, 3] == pytest.approx(0.001)
+        assert stats["clusters"][0]["prior_supported_recovery"]
+    else:
+        np.testing.assert_array_equal(pose, previous)
+        assert not stats["clusters"]
+
+    # The next full-frame search must still be able to see motion beyond 4 mm.
+    pose, stats = register.register(source, source + [0.01, 0, 0], **args)
+    assert rejected == [True, False]
+    assert pose[0, 3] == pytest.approx(0.01)
+    assert stats["inliers"].all()
 
 
 def test_no_cluster_retains_pose_and_failure_evidence(register):

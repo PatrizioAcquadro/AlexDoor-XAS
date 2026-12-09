@@ -190,12 +190,15 @@ recovery. After semantic loss, local material identity remains unavailable as
 that the originally observed material returned.
 
 The optional `point2pose_controls.recover_prior_supported_registration` retries
-a failed first cluster search on the current RGB-D frame. It selects pairs
-whose current 3D locations agree with the previous map pose within the
-register's existing inlier distance. The native solver estimates a fresh
-transform on those pairs. It must still pass the usual minimum support,
-pose, residual and observed material checks. A successful first search or
-a partially consumed cluster pool skips the retry. The native log records
+an empty first cluster search or a frame-to-map pose rejected by the native
+jump check. It selects current RGB-D pairs within the solver's existing inlier
+distance of the previous map pose. The native solver estimates a fresh transform
+on those pairs. An empty first search resumes normal cluster selection. After
+a rejected jump, the solver retries with one local hypothesis and scores it
+against the full correspondence table. This keeps the original denominator
+for support and the original indices for material tracking. The frontend
+checks the resulting pose, residual and measured support as usual. A previously
+accepted fit and a partially consumed cluster pool skip recovery. The log records
 `prior_supported_registration_cluster` when the retry yields a candidate.
 The worker records whether this option is enabled in `runtime.json`.
 

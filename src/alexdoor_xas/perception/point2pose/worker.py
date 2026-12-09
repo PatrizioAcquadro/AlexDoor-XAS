@@ -114,7 +114,10 @@ class OfficialPipeline:
                 install_prior_supported_recovery,
             )
 
-            install_prior_supported_recovery(self.pipeline.frontend.register)
+            frontend = self.pipeline.frontend
+            install_prior_supported_recovery(
+                frontend.register, jump_guard=frontend._apply_pose_jump_guard
+            )
         builder = panel_sdf_builder(type(self.pipeline.sdf_builder), request["depth_error_m"])
         self.pipeline.sdf_builder = builder(config.reconstructor.params)
         self.reference_depth_edge_filter = bool(request.get("reference_depth_edge_filter", False))
