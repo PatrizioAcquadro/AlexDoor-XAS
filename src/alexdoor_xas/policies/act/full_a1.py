@@ -1,0 +1,120 @@
+"""One sensor-conditioned ACT, replanned each tick of the guarded A1 task."""
+
+from collections import deque
+
+import numpy as np
+import torch
+
+from alexdoor_xas.action.spaces import A1_JOINT_DELTA
+from alexdoor_xas.assets.identity import RobotAssetRef, assert_checkpoint_runtime_compatible
+from alexdoor_xas.dataset.full_a1 import DT, HORIZON, LAGS, features, inspection_depth
+from alexdoor_xas.policies.act.config import ActModelCfg
+from alexdoor_xas.policies.act.model import ACTModel
+from alexdoor_xas.policies.rollout import B1Runner
+from alexdoor_xas.recording.b1 import as_numpy
+
+
+class FullTaskHistory:
+    def __init__(self, static_time):
+        self.static_time = static_time
+        self.positions = deque(maxlen=max(LAGS) + 1)
+        self.reset()
+
+    def reset(self):
+        self.positions.clear()
+        self.depth = self.last = self.generation = self.velocity = None
+
+    def append(self, sensor, generation):
+        t = float(sensor["time_s"])
+        if (
+            not np.isfinite(t)
+            or self.last is not None
+            and (abs(t - self.last - DT) > 1e-8 or generation != self.generation)
+        ):
+            raise ValueError("Discontinuous A1 observations")
+        self.last, self.generation = t, generation
+        self.positions.append(as_numpy(sensor["joint_position"])[:7].astype(float))
+        self.velocity = as_numpy(sensor["joint_velocity"])[:7].astype(float)
+        if abs(t - self.static_time) < 1e-9:
+            self.depth = inspection_depth(
+                as_numpy(sensor["depth_m"]), as_numpy(sensor["valid_depth"])
+            )
+
+    def snapshot(self, now, generation, previous):
+        if (
+            self.last != now
+            or generation != self.generation
+            or self.depth is None
+            or len(self.positions) <= max(LAGS)
+        ):
+            raise ValueError("Missing current measured history or inspection")
+        q = self.positions[-1]
+        history = [self.positions[-1 - lag] for lag in LAGS]
+        x = features(q, self.velocity, previous, history, self.depth)
+        if not np.isfinite(x).all():
+            raise ValueError("Nonfinite A1 inputs")
+        return dict(
+            obs=dict(measured=x),
+            decision_time_s=now,
+            image_times=np.array([[self.static_time]]),
+            robot_times=np.array([[[now], [now]]]),
+        )
+
+
+class FullTaskACT:
+    action_space = A1_JOINT_DELTA
+    n_action_steps = 1
+
+    def __init__(self, checkpoint, binding, robot_asset, delivered_target):
+        payload = torch.load(checkpoint, map_location="cuda:0", weights_only=True)
+        self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
+        assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
+        cfg = ActModelCfg(**payload["cfg"])
+        if payload["format"] != "full-a1-act-v1" or cfg.chunk_size != HORIZON:
+            raise ValueError("Expected a full-cycle A1 checkpoint")
+        self.center, self.spread, self.scale = (payload[k] for k in ("center", "spread", "scale"))
+        self.model = ACTModel(len(self.center), 7, cfg).cuda().eval()
+        self.model.load_state_dict(payload["state"])
+        self.history = FullTaskHistory(binding.config["inspection"]["waypoints"][-1][0])
+        self.delivered_target = delivered_target
+
+    def reset(self, seed=0):
+        self.history.reset()
+
+    @torch.inference_mode()
+    def predict(self, snapshot):
+        x = snapshot["obs"]["measured"]
+        obs = torch.as_tensor(x, device=self.center.device, dtype=torch.float32)
+        increments = self.model.predict(((obs - self.center) / self.spread)[None])[0] * self.scale
+        # Only the first row is executed. Future tracking errors are unknown.
+        action = x[14:21] + increments[0].cpu().numpy()
+        if action.shape != (7,) or not np.isfinite(action).all():
+            raise ValueError("Invalid full-task A1 action")
+        return action[None]
+
+    def chunk_source(self, observe, *, temporal_ensemble=False, n_action_steps=None):
+        if temporal_ensemble or n_action_steps != 1:
+            raise ValueError("Full-task ACT requires current encoder feedback for every row")
+
+        def source(observation):
+            snapshot = self.history.snapshot(
+                observation.time_s, observation.generation, self.delivered_target()
+            )
+            return self.predict(snapshot)
+
+        return source
+
+
+def full_task_runner(checkpoint, observer, io, motion):
+    if abs(io.dt - DT) > 1e-9:
+        raise ValueError("Expected the A1 training control clock")
+    policy = FullTaskACT(checkpoint, observer.binding, io.robot_asset, io.delivered_arm_target)
+    update = observer.update
+
+    def measured(sensor):
+        observation = update(sensor)
+        policy.history.append(sensor, observation.generation)
+        return observation
+
+    observer.update = measured
+    return B1Runner(policy, observer, io, n_action_steps=1, admission_source=motion)

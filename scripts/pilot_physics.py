@@ -138,6 +138,11 @@ def run_pilot(argv, runtime):
     parser.add_argument("--space", choices=("A1_joint_delta", "A2_ee_delta"))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument(
+        "--full-a1-act",
+        action="store_true",
+        help="One ACT checkpoint, with measured feedback on every tick",
+    )
+    parser.add_argument(
         "--diagnostic-hold-s",
         type=float,
         help="Extend only the independent reference hold; retain the setup's push planning horizon",
@@ -326,6 +331,29 @@ def run_pilot(argv, runtime):
     if args.mode in ("collect", "qualify") and args.recipe != LEARNED_RECIPE:
         parser.error("New pilot collection requires rgbd-conv-v1; grid recipes are historical")
     frozen = "frozen_temporal_a1" in protocol
+    if args.full_a1_act and (
+        not args.temporal_act
+        or frozen
+        or not args.expert_reference
+        or any(
+            x is not None
+            for x in (
+                args.intermediate_state,
+                args.reference_prefix_recording,
+                args.teacher_after_contact_s,
+                args.teacher_at_turn_deg,
+                args.teacher_at_approach_gap_m,
+                args.joint_approach_checkpoint,
+                args.push_checkpoint,
+                args.joint_push_checkpoint,
+                args.release_checkpoint,
+                args.align_learned_tool,
+                args.diagnostic_release_turn_deg,
+            )
+        )
+        or args.calibrated_push_posture
+    ):
+        parser.error("Full-task ACT requires a single policy and an ordinary unassisted rollout")
     if args.joint_approach_checkpoint and not (
         args.temporal_act
         and args.mode == "rollout"
@@ -1290,7 +1318,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             initialization_s=setup.intermediate_preroll_s if args.intermediate_state else None,
         )
         binding = observer.binding
-        events = NativeTemporalEvents(env, config)
+        events = None if args.full_a1_act else NativeTemporalEvents(env, config)
         diagnostic_prefix = None
         if args.reference_prefix_recording is not None:
             import h5py
@@ -1335,24 +1363,29 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 takeover = ObservedContactTakeover(demonstrator, turn_deg=args.teacher_at_turn_deg)
             else:
                 takeover = ObservedContactTakeover(demonstrator, args.teacher_after_contact_s)
-        runner = temporal_a1_runner(
-            args.checkpoint,
-            observer,
-            io,
-            config=config,
-            episode_id=args.output.name,
-            events=events,
-            feedback_contract=simulated_feedback_contract(env),
-            admission_source=motion,
-            startup=startup,
-            diagnostic_prefix=diagnostic_prefix,
-            contact_takeover=takeover,
-            push_checkpoint=args.push_checkpoint,
-            joint_push_checkpoint=args.joint_push_checkpoint,
-            late_push_checkpoint=args.late_push_checkpoint,
-            late_push_turn_deg=args.late_push_turn_deg,
-            additional_push_stages=args.push_stages[1:],
-        )
+        if args.full_a1_act:
+            from alexdoor_xas.policies.act.full_a1 import full_task_runner
+
+            runner = full_task_runner(args.checkpoint, observer, io, motion)
+        else:
+            runner = temporal_a1_runner(
+                args.checkpoint,
+                observer,
+                io,
+                config=config,
+                episode_id=args.output.name,
+                events=events,
+                feedback_contract=simulated_feedback_contract(env),
+                admission_source=motion,
+                startup=startup,
+                diagnostic_prefix=diagnostic_prefix,
+                contact_takeover=takeover,
+                push_checkpoint=args.push_checkpoint,
+                joint_push_checkpoint=args.joint_push_checkpoint,
+                late_push_checkpoint=args.late_push_checkpoint,
+                late_push_turn_deg=args.late_push_turn_deg,
+                additional_push_stages=args.push_stages[1:],
+            )
         observer, policy = runner.observer, runner.policy
     else:
         if args.reference_recording is not None:
@@ -1828,7 +1861,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
 
         coast_time = a1_recipe.get("release_coast_time_s")
         if coast_time is not None and (
-            not normal_learned or not args.temporal_act or args.release_checkpoint is None
+            not normal_learned
+            or not args.temporal_act
+            or (args.release_checkpoint is None and not args.full_a1_act)
         ):
             raise ValueError("Coasting withdrawal requires an ordinary learned release")
         runner.observed_opening = ObservedOpening(
@@ -1837,6 +1872,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             opening_goal_deg=a1_recipe["observed_hold_goal_deg"] if retained_hold else None,
             hold_ramp_s=hold_ramp_s if count_hold_ramp else 0.0,
             coast_time_s=coast_time,
+            passive_finish=args.full_a1_act,
             track_panel_turn=bool(follow_turn),
         )
     if args.joint_approach_checkpoint:
@@ -2001,6 +2037,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         replan_encoder_age_s=state_ages,
     )
     push_transitions = []
+    replan_ticks = (
+        1 if args.full_a1_act else policy.policy.n_action_steps if args.temporal_act else None
+    )
     for i, (threshold, path) in enumerate(args.push_stages):
         when, turn = (
             runner.late_push_switches[i] if i < len(runner.late_push_switches) else (None, None)
@@ -2042,6 +2081,13 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 observed_opening_goal_deg=runner.observed_opening.goal_deg,
             )
             if args.release_checkpoint
+            else dict(
+                full_a1_act=True,
+                release_switch_time_s=runner.observed_opening.coast_anchor_s,
+                release_coast_time_s=runner.observed_opening.coast_time_s,
+                observed_opening_goal_deg=runner.observed_opening.goal_deg,
+            )
+            if args.full_a1_act
             else {}
         ),
         **(
@@ -2133,18 +2179,18 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         replan_timing=(
             dict(
                 clock="synchronous_simulation",
-                period_s=policy.policy.n_action_steps * io.dt,
+                period_s=replan_ticks * io.dt,
                 queries=len(replan_times),
                 # In synchronous simulation wall time cannot advance the robot.
                 inference_wall_over_budget=sum(
-                    ms > 1000 * policy.policy.n_action_steps * io.dt for ms in prediction_ms
+                    ms > 1000 * replan_ticks * io.dt for ms in prediction_ms
                 ),
                 end_to_end_wall_intervals_over_budget=int(
-                    (np.diff(replan_wall_times) > policy.policy.n_action_steps * io.dt).sum()
+                    (np.diff(replan_wall_times) > replan_ticks * io.dt).sum()
                 ),
                 skipped_simulated_replans=int(
                     np.maximum(
-                        np.rint(np.diff(replan_times) / (policy.policy.n_action_steps * io.dt)) - 1,
+                        np.rint(np.diff(replan_times) / (replan_ticks * io.dt)) - 1,
                         0,
                     ).sum()
                 ),

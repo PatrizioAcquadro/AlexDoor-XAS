@@ -20,6 +20,7 @@ class ObservedOpening:
         hold_ramp_s=0.0,
         coast_time_s=None,
         track_panel_turn=False,
+        passive_finish=False,
     ):
         self.setup = setup
         self.dt = control_dt
@@ -29,6 +30,9 @@ class ObservedOpening:
             opening_goal_deg is None or not np.isfinite(coast_time_s) or coast_time_s <= 0
         ):
             raise ValueError("Coasting withdrawal requires a goal and a positive fitted time")
+        if passive_finish and coast_time_s is None:
+            raise ValueError("Passive open-and-clear monitoring requires the matched coast recipe")
+        self.passive_finish = passive_finish
         self.coast_time_s = coast_time_s
         self.goal_deg = opening_goal_deg
         self.minimum_opening = (
@@ -53,6 +57,7 @@ class ObservedOpening:
         self.turn_deg = None
         self.yaw_rate_rad_s = None
         self.coast_ready = False
+        self.coast_anchor_s = None
         self.forecast_deg = None
         self.held = self.withdrawing = False
         self.separated_at = self.held_tool = None
@@ -116,6 +121,9 @@ class ObservedOpening:
             else:
                 self.turn_history.clear()
         if self.coast_time_s is not None:
+            # For the one-network rollout this is a passive scoring anchor only.
+            if self.passive_finish:
+                release_started = self.coast_anchor_s is not None
             if not release_started:
                 self.coast_ready = False
                 self.forecast_deg = None
@@ -128,6 +136,7 @@ class ObservedOpening:
                     )
                     self.coast_ready = abs(angle) >= entry and self.forecast_deg >= self.goal_deg
                     if self.coast_ready:
+                        self.coast_anchor_s = now
                         self.held_tool = tool.origin.copy()
                 return False
             eligible = current and self.held_tool is not None and abs(angle) >= self.minimum_opening

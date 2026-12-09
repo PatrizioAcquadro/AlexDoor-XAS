@@ -86,3 +86,25 @@ one available A100 in 121.4 training seconds. Update 12,000 won selection
 at 0.0433 mrad mean chunk error and 0.0310 mrad first-row error. These are
 offline increment errors. They do not measure cumulative trajectory drift.
 The checkpoint is `outputs/generated/a1-full-act-20261209/run-13008802-1/best.pt`.
+
+## Execution boundary
+
+Use `scripts/pilot_physics.py rollout --family act --temporal-act --full-a1-act`
+with the single checkpoint and the original lighting, setup, operational and
+door-specific evaluator reference files. The common neck inspection holds
+the arm parked. From 25.2 s the same network predicts at 60 Hz, executing
+only the first row and replanning on the next observation. No specialist,
+demonstrator, reference prefix, posture shaper, wrist servo or release
+trajectory runs. The previous target comes from the actuator receipt.
+Across two original recordings the deployed history and reconstructed
+first-row A1 labels matched all 1,522 D1 and 3,498 D2 eligible window starts.
+
+The existing geometry, load estimation, observed contact, bounded motion
+admission, target and speed limits, and stop checks stay external. The
+sensor monitor marks the original 1.51 s coast forecast for a 42° goal.
+Its timestamp occupies the legacy `release_switch_time_s` score field.
+It never changes the ACT command or selects a network. Completion requires
+observed opening within the 0.5° tie, measured retreat, both fingers clear
+by at least 10 mm for two seconds and a settled tail. Independent physics
+scoring and two continuing stop windows run outside the actor. This is
+synchronous simulation with 240 Hz physics. Wall-clock deployment is untested.

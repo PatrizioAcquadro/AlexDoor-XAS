@@ -1142,8 +1142,8 @@ def test_observed_opening_requires_hand_withdrawal_and_continuous_settling(
 
 
 @pytest.mark.parametrize("direction", [-1, 1])
-@pytest.mark.parametrize("coasting", [True, False])
-def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coasting):
+@pytest.mark.parametrize(("coasting", "passive"), [(True, False), (False, False), (True, True)])
+def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coasting, passive):
     from types import SimpleNamespace
 
     from scipy.spatial.transform import Rotation
@@ -1162,6 +1162,7 @@ def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coast
         opening_goal_deg=42,
         coast_time_s=1.5 if coasting else None,
         track_panel_turn=not coasting,
+        passive_finish=passive,
     )
     select = LocalContactSelection("chosen", "p", 0, "policy")
 
@@ -1173,7 +1174,7 @@ def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coast
         obs = SimpleNamespace(time_s=now, estimate=SimpleNamespace(local=local), generation=0)
         tool = ObjectFrame(-0.05 * rot[:, 0] if started else np.zeros(3), rot)
         evidence = ContactEvidence(status, "", now, ((gap, gap), (gap, gap)))
-        return progress.update(obs, evidence, tool, np.zeros(7), started)
+        return progress.update(obs, evidence, tool, np.zeros(7), started and not passive)
 
     assert not update(0, 0, status="separated")
     for i in range(1, 31):
@@ -1204,6 +1205,7 @@ def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coast
         assert not update(i, 42, status="separated", gap=0.03, started=True)
     assert update(342, 42, status="separated", gap=0.03, started=True)
     progress.reset()
+    assert progress.coast_anchor_s is None
     assert progress.forecast_deg is None and not progress.coast_ready
 
 
