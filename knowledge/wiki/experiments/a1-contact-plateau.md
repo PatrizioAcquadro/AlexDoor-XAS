@@ -972,6 +972,37 @@ The 33-source push sustained 27.92° on shifted D2 seed 6200 and stopped at 28.4
 
 Gautschi job `20279042` examined all six executed rows for each of 50 queries per recording. Only the query history entered the model. Scoring used each recorded tick's encoder position and last acknowledged target. On early D2 the 25-source push increased median requested advance from 0.074 to 0.111 mm, against 0.130 mm for the teacher. However, the encoder pose lagged the acknowledged target by a median 0.594° in yaw. The raw 25-source targets still trailed it by 0.314°. The teacher turned forward on 299/300 rows and the model on 0/300. The 7° recording showed the same direction mismatch. These are training-record diagnostics before feedback. They motivate a matched comparison of direct A1 prediction with predicting the correction around the acknowledged target. Both use 34 sources, the same initialization, sampling and tool-axis loss, and 2,048 updates each. The previous comparison in [[#Faster feedback and corrective data]] tested approach and never reached contact.
 
+### Wrist tracking with two A1 action references
+
+Five ordinary Steel trials used the same joint approach and five reference batches. All ran without teacher commands, recorded zero physical violations and passed the 2 s and 4 s stops. The early pushes switch to the 32-source push at 18° of sensor-estimated turn. The 33-source model handles the whole push.
+
+| Trial | Sustained under load | Final opening | Final clearance | Outcome |
+|---|---:|---:|---:|---|
+| 25-source early, dim D1, 6201 | 37.95° | 42.14° | 56.76 mm | Open, clear and sensor-complete for the required finish |
+| 25-source early, D2 +5 mm, 6200 | 9.34° | 10.19° | 1.98 mm | Wrist tilt |
+| 25-source early, D2 +5 mm, 6201 | 9.26° | 10.11° | 1.96 mm | Wrist tilt |
+| 33-source, D2 +5 mm, 6201 | 27.81° | 28.38° | 1.83 mm | Wrist tilt |
+| 24-source early with registration retry, nominal D1, 6201 | 12.87° | 13.78° | 0.04 mm | Rejected pose jump |
+
+The dim trial held the opening and clearance for 2.05 s after withdrawal. Together with the preceding trials, the 33-source push finished 0/3 and the 25-source early push finished 1/3. Both 25-source D2 trials stopped before the switch. All three D2 stops above retained 24/24 positive force readings in the final 100 ms. At 9° on each 25-source run, the door turned at 1.81°/s, the applied target at 1.01°/s and the wrist at 1.01°/s over the preceding two seconds. In the earlier 32-source successes the door turned at 0.97°/s and the wrist at 1.28–1.34°/s at that opening. At 28° on the two 33-source trials the door turned at 1.14°/s and the wrist at 1.01°/s. The observed yaw gap grew from 3.17° to 4.32–4.33° between 18° and 28°.
+
+The wrist alignment correction uses a 1°/s base rate when the raw joint command supplies insufficient turn. The existing option to follow the observed panel adds its measured turn to the correction budget. Over 3–8° of opening on the 25-source D2 runs, 0.5 s fits to the camera normals differed from the evaluator's rates by at most 0.07°/s at the 95th percentile. The matched feedback trials use the camera signal only.
+
+Gautschi array `20279489` trained two models from the same initialization on 34 sources for 2,048 updates each. Direct prediction took 49 min 4 s and prediction around the last acknowledged target took 48 min 5 s. Job `20279496` took 70 s to score the same six rows at each of 50 queries per recording. The three jobs used 1.64 H100 GPU-hours. The table reports the number of raw commands turning in the teacher's predominant direction and the median absolute yaw error. All four recordings contributed to training.
+
+| Recording | Direct A1 | A1 around last target | Median absolute error, direct / last target |
+|---|---:|---:|---:|
+| D2 first contact | 0/300 | 157/300 | 0.352° / 0.027° |
+| D2 7° takeover | 11/300 | 249/300 | 0.345° / 0.018° |
+| D2 27° takeover | 43/300 | 277/300 | 0.080° / 0.008° |
+| D1 3° takeover | 245/300 | 282/300 | 0.037° / 0.011° |
+
+The model predicting around the last target sustained 7.85° and 8.02° on shifted D2 seeds 6200 and 6201. It stopped at 8.77° and 8.95° with wrist tilt and 24/24 final force samples positive. Both independent stops passed in both runs. Between 3° and 8° the median camera rates were 2.11°/s and 2.09°/s. Measured wrist rates were 0.92°/s and 0.94°/s. The action reference improved imitation on teacher observations while the wrist still fell behind in closed loop.
+
+The nominal D1 loss occurred at 48.80 s. The native pose estimate jumped 130 mm and 12.84° with five inliers among 118 pairs. The jump check rejected it. The earlier retry applies to an empty search. Here six clusters existed. A numerical fit on 12 current pairs consistent with the last measured pose yielded a 1.78 mm mean residual and 0.065° of turn. The independently measured turn was 0.089°. Across the last 76 pairs of frames this procedure found support on 76/76 matched and 0/76 shuffled pairs. The [[../topics/shared-door-perception#Panel tracking prototype — 6.0C|registration update]] in `88fe96e` retries this rejected selection using the native solver and full support denominator. Recordings, scores, trial locations and model inputs are in `feedback-control-dec03/dec09-action-reference-and-camera-jump.json`.
+
+With the revised worker, the paired 579-frame nominal replay reproduced the initial mask and retained support throughout all 175 push frames. The rejected estimate triggered one retry. At 48.80 s it recovered 12 measured pairs and a surface fit on 3,851 points. No previously supported frame lost support. This is recorded-image evidence. An ordinary start tests the resulting actions.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.
