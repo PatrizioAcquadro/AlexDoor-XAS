@@ -108,3 +108,79 @@ observed opening within the 0.5° tie, measured retreat, both fingers clear
 by at least 10 mm for two seconds and a settled tail. Independent physics
 scoring and two continuing stop windows run outside the actor. This is
 synchronous simulation with 240 Hz physics. Wall-clock deployment is untested.
+
+## Matched Steel results, December 9
+
+The single ACT completed **0/2**. The frozen December 6 controller completed
+**2/2** in the two original centered successes. This is a deliberate comparison
+on known baseline successes on training doors. It estimates neither generalization
+nor success probability. D1 ran on an Elab4 3090, with its original baseline
+on Blackwell. Both D2 recordings came from Elab1's 4090. Runtime setup,
+robot asset, seed, lighting, motion limits, physics and per-door scoring
+references matched. An earlier D1 worker launch had a missing interpreter
+before action and supplied no policy outcome. The retry used Elab4's existing
+sensor runtime. The frozen bundle and separate development pilot were untouched.
+
+| Controller | Door | Learned commands | Sustained under contact | Final opening | Final gap | Retained open and clear | Sensor finish |
+|---|---|---:|---:|---:|---:|---:|---|
+| Frozen | D1 | 2,637 | 39.23° | 41.95° | 51.14 mm | 2.08 s | Yes |
+| Single ACT | D1 | 502 | 0° | 0° | 104.72 mm | 0 s | No |
+| Frozen | D2 | 3,072 | 40.20° | 42.20° | 48.31 mm | 2.63 s | Yes |
+| Single ACT | D2 | 505 | 0° | 0° | 13.62 mm | 0 s | No |
+
+All four had zero teacher commands, no physical violations, and passed the
+two- and four-second stop checks. Neither ACT approach made physical contact.
+Its terminal gap measures distance still to travel. Both controllers scored
+0/2 on the separate loaded-hold benchmark. The frozen policy coasted to
+the goal after release. Its sustained loaded angles were below the D1/D2
+80% reference thresholds of 40.05°/40.70°.
+
+### First divergence and stop causes
+
+Both pairs had identical observed arm positions at 25.2 s. The very first
+applied command differed. D1 shoulder X moved +0.216 mrad versus −7.500 mrad.
+D2 gripper Y moved −0.236 mrad versus +7.500 mrad. After one second the
+tools differed by 14.6 mm on D1 and 6.7 mm on D2. At the respective stops
+the differences were 136.9 mm and 26.0 mm. CUDA replay from the logged
+sensors and acknowledgements reproduced all 1,007 dispatched requests
+exactly. Applied targets minus measured positions agreed with those requests
+within 0.00012 mrad. No simulated replan was skipped, although every full
+wall-clock interval exceeded 16.7 ms.
+
+- **D1.** At 33.567 s the next proposed motion and stop reached a forecast
+  gripper Y upper bound 0.119 mrad past the main calibration. The extension
+  covers 1 N and the motion check required 10 N. The conservative swept
+  volume could not establish contact-free motion and stopping. The monitor
+  declined command 503 while measured contact was absent.
+- **D2.** At 33.613 s the measured gripper Y position fell 0.089 mrad below
+  the lower load calibration. The observer stopped after command 505. The
+  joint was inside its mechanical limits and native contact force was zero.
+
+These are support and confidence refusals. Neither establishes a dangerous
+load or shows that extending the calibration would produce a finish. The
+large differences in approach developed before either boundary. Pushing,
+withdrawal and settling remain untested in closed loop for this checkpoint.
+
+The 109 starting features matched 27 recent D1 and 91 recent D2 training
+starts within 1e−6 per coordinate. Every matched teacher target moved
+gripper Y by +7.5 mrad. The network chose −0.103 and −0.236 mrad.
+The 23 older D1 and 24 older D2 approach starts all moved that joint in
+the negative direction from different measured inputs. This identifies
+an error on supported starts. The relative contributions of mixed teacher
+styles, sparse start sampling and the loss remain unresolved. Next, measure
+short-horizon approach drift and the error at the first dispatch separately
+from the mean loss. Test increased sampling of real starts within the same
+single ACT design before expanding the evaluation panel.
+
+### Evidence
+
+The local evidence directory `outputs/evidence/a1-full-act-20261209/`
+contains the selected weights, training logs, source manifest, four offline
+scores, aligned trajectories and replay checks. The scores record each raw
+directory. The D1 baseline is on Blackwell and the single ACT D1 run on
+Elab4. Use `PYTHONPATH=src python scripts/score_full_a1.py RUN OUTPUT_STEM`
+on the recording host. It replays physical scoring, compares command clocks,
+checks the observed terminal window with encoder forward kinematics and
+recomputes both stops from the saved arrays. The matching comparison uses
+the original December 6 panel. Implementation revisions are `d4c1ac6`
+for intake, `11994b1` for training and `d1c39b2` for execution.
