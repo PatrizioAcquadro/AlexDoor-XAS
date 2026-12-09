@@ -33,7 +33,8 @@ def launch_native_steel(cfg):
     cfg.urdf_cache_dir = cfg.urdf_cache_dir or os.environ["ALEXDOOR_USD_CACHE"]
     cfg.sim.physics = NewtonCfg(
         solver_cfg=SteelSolverCfg(
-            iterations=16, enable_joint_limits=True, articulation_constraint_max=512
+            # The parked Void Frame scene requires 744 articulated rows.
+            iterations=16, enable_joint_limits=True, articulation_constraint_max=1024
         ),
         use_cuda_graph=True,
     )

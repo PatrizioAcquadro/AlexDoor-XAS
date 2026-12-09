@@ -27,9 +27,15 @@ The factory defaults to SAKE when the end effector is omitted; select WSG explic
 Start Purdue simulation with `scripts/isaac-run.sh`. Standard B1 collection and
 door qualification use Isaac Lab's public `NewtonCfg` and `SteelSolverCfg`
 with the Newton Warp renderer. At the pinned revision, AlexDoor sets 16
-iterations, enforces joint limits, and allocates 512 articulated constraint
+iterations, enforces joint limits, and allocates 1,024 articulated constraint
 rows per world. The upstream defaults are 8 iterations, limits disabled, and
 32 rows. The solver implementation comes from Newton. [Pinned Isaac Lab configuration](https://github.com/isaac-sim/IsaacLab/blob/67fe12806afbdb8bf8e125866661dd201088a54d/source/isaaclab_newton/isaaclab_newton/physics/steel_solver_cfg.py)
+
+The parked Void Frame development scene requested 744 articulated rows on its
+first step. The prior 512-row buffer dropped 234 rows and raised the per-world
+overflow flag. Increasing the free-body budget did not clear the error. The
+larger articulated buffer handled 480 parked steps with zero dropped rows and
+passed the continuing stop. Per-step overflow remains a hard simulation error.
 
 The D4 collector uses the same native solver with the OVRTX camera by default.
 The launcher selects the same renderer for the simulation and the ZED sensor.
