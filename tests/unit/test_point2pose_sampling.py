@@ -7,8 +7,49 @@ import pytest
 
 from alexdoor_xas.perception.point2pose.registration import install_prior_supported_recovery
 from alexdoor_xas.perception.point2pose.renewal import ACTIVE_REFERENCE_BUDGET
-from alexdoor_xas.perception.point2pose.sampling import install_reference_depth_edge_filter
+from alexdoor_xas.perception.point2pose.sampling import (
+    install_initial_corner_fallback,
+    install_reference_depth_edge_filter,
+)
 from alexdoor_xas.perception.point2pose.worker import configure_reference_renewal
+
+
+def test_initial_corner_fallback_requires_texture_and_depth_and_preserves_native_sampling():
+    torch = pytest.importorskip("torch")
+    mask = np.zeros((80, 80), dtype=bool)
+    mask[5:75, 5:75] = True
+    depth = np.ones((80, 80), dtype=np.float32)
+    depth[:, 45:] = np.nan
+    frame = SimpleNamespace(
+        id=0,
+        rgb=np.zeros((80, 80, 3), dtype=np.uint8),
+        mask=torch.as_tensor(mask[None, None]),
+    )
+    frame.rgb[20:34, 20:34] = 255
+    frame.rgb[45:59, 45:59] = 255
+    native = np.empty((0, 2), np.int32)
+    sampler = SimpleNamespace(
+        sample=lambda *args: native,
+        num_points=30,
+        min_separation_px=5,
+        boundary_margin=2,
+        sample_depth_edge_window=2,
+        sample_depth_edge_thres=0.01,
+        _frame_depth_meters=lambda frame: depth,
+        _depth_edge_keep_mask=lambda **kw: np.ones(len(kw["pts_global"]), dtype=bool),
+    )
+    install_initial_corner_fallback(sampler, depth_interval_m=(0.1, 2), min_inliers=4)
+    context = SimpleNamespace(frame=frame)
+    fallback = sampler.sample(context, 0)
+    assert len(fallback) == 4 and (fallback < 35).all()
+    frame.rgb.fill(0)
+    with pytest.raises(ValueError, match="no_textured_initial_track_support"):
+        sampler.sample(context, 0)
+    frame.id = 1
+    assert sampler.sample(context, 0) is native
+    frame.id = 0
+    native = np.array([[1, 1]])
+    assert sampler.sample(context, 0) is native
 
 
 def test_depth_edge_gate_preserves_seed_order_and_never_restores_rejected_points():

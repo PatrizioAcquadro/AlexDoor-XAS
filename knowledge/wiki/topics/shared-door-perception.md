@@ -213,6 +213,14 @@ visible outlier observations and geometric distribution; historical landmarks
 and TSDF/keyframes survive active TAPIR compaction. No age-only eviction or new
 quality/performance variant is part of this integration.
 
+When SuperPoint returns no samples at initialization, the worker tries
+Shi–Tomasi corners inside the same measured mask. The corner neighborhood
+must remain inside valid RGB-D support and pass the native depth-discontinuity
+check. At least the native registration minimum must survive. The first
+Modern Door retry seeded ten measured tracks and proceeded to observed
+workspace selection. Subsequent tracking still requires fresh registration
+and measured geometric support.
+
 External masks, all-query TAPIR and renewal filtering are runtime options;
 `diagnostic_only` is false. Initialization still requires five distributed measured
 interiors and strict same-capture mask preservation. Registration traces observe

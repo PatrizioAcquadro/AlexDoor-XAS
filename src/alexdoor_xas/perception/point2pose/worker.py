@@ -109,6 +109,13 @@ class OfficialPipeline:
         config.visualization.params.save_images = False
         config.sampler.params.debug_dir = request["log_dir"]
         self.pipeline = ModularPipeline(config)
+        from alexdoor_xas.perception.point2pose.sampling import install_initial_corner_fallback
+
+        install_initial_corner_fallback(
+            self.pipeline.kf_manager.sampler,
+            depth_interval_m=(near, far),
+            min_inliers=self.pipeline.frontend.register._min_inliers,
+        )
         if request.get("recover_prior_supported_registration", False):
             from alexdoor_xas.perception.point2pose.registration import (
                 install_prior_supported_recovery,
