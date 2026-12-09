@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from alexdoor_xas.policies.panel_alignment import aligned_joint_target
 
@@ -154,3 +155,39 @@ def test_moving_panel_adds_only_receding_tilt_within_joint_travel():
             )
             np.testing.assert_allclose(adjusted[5], direction * expected)
             np.testing.assert_array_equal(adjusted[:5], target[:5])
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_weak_contact_only_restores_missing_pad_advance_in_the_normal_direction(side):
+    from types import SimpleNamespace
+
+    from alexdoor_xas.policies.panel_alignment import support_weak_contact
+
+    setup = SimpleNamespace(
+        hold_force_n=0.1, normal_admittance_m_n_s=0.0005, compression_m=0.003, sustain_s=0.5
+    )
+    dt = 1 / 60
+    jac = np.eye(6, 7)
+    normal = np.array([side, 0, 0])
+    lever = np.array([0, side * 0.02, 0])
+    velocity = np.array([side * 0.009, 0, 0, 0, 0, 0.12, 0])
+    target = np.array([side * 0.0001, 0.0001, 0, 0, 0, 0.001, 0])
+
+    def apply(force, limit=1.0):
+        hi = np.ones(7)
+        hi[0] = limit
+        return support_weak_contact(
+            target, np.zeros(7), velocity, jac, lever, normal, force, setup, dt, -hi, hi
+        )
+
+    for force in (None, np.nan, setup.hold_force_n, 0.3):
+        np.testing.assert_array_equal(apply(force), target)
+    # Measured pad advance is 110 um, requested advance 80 um.
+    np.testing.assert_allclose(apply(0.04) - target, np.r_[30.5e-6 * normal, np.zeros(4)])
+    np.testing.assert_allclose(apply(0.04, 0.00011)[0], side * 0.00011)
+    velocity[0] = side * 0.003
+    np.testing.assert_array_equal(apply(0.0), target)
+    velocity[0] = side * 0.1
+    np.testing.assert_allclose(apply(-0.01)[0], side * 0.0002)
+    jac[0, 0] = 0
+    np.testing.assert_array_equal(apply(0.0), target)

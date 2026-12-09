@@ -52,6 +52,10 @@ def aligned_joint_target(
         # Keep the requested advance and rotation. Sweeping sideways here
         # spends the bounded contact search without closing the finger gap.
         delta += np.linalg.pinv(jac, rcond=1e-6) @ np.r_[-tangent, np.zeros(3)]
+    return _bounded_adjustment(target, delta, jac, lo, hi, redistribute)
+
+
+def _bounded_adjustment(target, delta, jac, lo, hi, redistribute):
     moving = np.abs(delta) > 1e-12
     if not moving.any():
         return target
@@ -69,14 +73,45 @@ def aligned_joint_target(
     return target + scale * delta
 
 
+def support_weak_contact(target, previous, velocity, jac, lever, normal, force, setup, dt, lo, hi):
+    """Keep a lightly loaded pad moving with the hand during a learned push."""
+    if force is None or not np.isfinite(force) or force >= setup.hold_force_n:
+        return target
+    # Compare measured and requested pad motion in the same local linearization.
+    # The interval force is fresh even when the longer contact window still shows load.
+    pad = jac[:3] + np.cross(jac[3:].T, lever).T
+    shortfall = normal @ pad @ (dt * velocity - (target - previous))
+    trim = dt * setup.normal_admittance_m_n_s * (setup.hold_force_n - max(0.0, force))
+    advance = np.clip(shortfall + trim, 0.0, dt * setup.compression_m / setup.sustain_s)
+    if advance <= 0:
+        return target
+    # Add only normal translation, preserving learned tangential motion and rotation.
+    twist = np.r_[advance * normal, np.zeros(3)]
+    delta = np.linalg.pinv(jac, rcond=1e-6) @ twist
+    if not np.allclose(jac @ delta, twist, atol=1e-10):
+        return target
+    return _bounded_adjustment(target, delta, jac, lo, hi, True)
+
+
 class PanelAlignment:
-    def __init__(self, io, setup, *, contact_only=False, opening=None, panel_yaw_step=None):
+    def __init__(
+        self,
+        io,
+        setup,
+        *,
+        contact_only=False,
+        opening=None,
+        panel_yaw_step=None,
+        support_weak_load=False,
+    ):
         from alexdoor_xas.recording.b1_runtime import array
 
         self.io = io
         self.contact_only = contact_only
         self.opening = opening
         self.panel_yaw_step = panel_yaw_step
+        self.weak_load_setup = setup if support_weak_load else None
+        self.weak_contact_updates = 0
         self.root = np.asarray(io.calibration["root_world"])[:3, :3]
         self.step = io.dt * setup.angular_speed
         self.orientation_tolerance = setup.orientation_tolerance
@@ -110,7 +145,8 @@ class PanelAlignment:
         if patch.normal_alignment is not None:
             cones.extend(patch.normal_alignment.cones)
         normal, radius = min(cones, key=lambda pair: pair[1])
-        q = observation_columns(observation.features, self.io.binding)["joint_position"][:7]
+        columns = observation_columns(observation.features, self.io.binding)
+        q = columns["joint_position"][:7]
         previous = self.io.delivered_arm_target()
         lo = np.maximum(previous - self.rate, self.limits[:, 0])
         hi = np.minimum(previous + self.rate, self.limits[:, 1])
@@ -142,9 +178,10 @@ class PanelAlignment:
             fk_bound = monitor.config.robot_fk_rotation_bound_rad
             if fk_bound is not None:
                 orientation_budget = self.orientation_tolerance - fk_bound
+        jacobian = jac[1].detach().cpu().numpy().astype(float)
         adjusted = aligned_joint_target(
             target,
-            jac[1].detach().cpu().numpy().astype(float),
+            jacobian,
             poses[1, :3, 0],
             poses[0, :3, 0],
             normal_base,
@@ -158,8 +195,24 @@ class PanelAlignment:
             redistribute=bounds is not None,
             panel_angular_step=panel_step,
         )
-        if np.max(np.abs(adjusted - target)) <= 1e-8:
-            return row
-        self.updates += 1
-        self.paced_updates += int(bounds is not None)
-        return adjusted - q
+        if np.max(np.abs(adjusted - target)) > 1e-8:
+            self.updates += 1
+            self.paced_updates += int(bounds is not None)
+        # Only the post-pacing call has bounds. Never apply this twice or during release.
+        if bounds is not None and self.weak_load_setup is not None:
+            supported = support_weak_contact(
+                adjusted,
+                previous,
+                columns["joint_velocity"][:7],
+                jacobian,
+                lever,
+                normal_base,
+                evidence.interval_normal_estimate_n,
+                self.weak_load_setup,
+                self.io.dt,
+                lo,
+                hi,
+            )
+            self.weak_contact_updates += int(np.max(np.abs(supported - adjusted)) > 1e-8)
+            adjusted = supported
+        return row if np.max(np.abs(adjusted - target)) <= 1e-8 else adjusted - q

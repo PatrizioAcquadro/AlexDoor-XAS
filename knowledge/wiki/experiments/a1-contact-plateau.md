@@ -1026,6 +1026,27 @@ The four `follow150` runs in this table used an older frozen pilot that ignored 
 
 On the corrected last-target 34 run at D2 +5 mm, seed 6200, the largest requested panel step was 0.000677 rad. At 9°, encoder yaw speed increased from 0.92 to 1.94°/s against a panel speed of 1.96°/s. The panel-to-wrist yaw gap fell from 4.55° to 0.73°. The applied target's lead over the measured tool along the panel normal fell from +0.11 mm at 7.49° to −0.04 mm at 9.01°. Over the same range the observed force lower bound fell from 0.197 to 0.083 N. All 24 final simulator force samples were zero, versus 24 positive samples in the control. The corrected run sustained 8.25°, stopped at 9.05° and passed both stops. Wrist tracking improved while contact failed. A separate 7° sensor-teacher handoff tests whether the weaker load is recoverable. The paired traces and run locations are in `feedback-control-dec03/dec09-nominal-finish-and-wrist-runtime.json`.
 
+### When wrist tracking improves but pressure falls
+
+The same 24-source early and 32-source late push ran with the camera retry and five reference batches. Each entry shows sustained opening under load followed by final opening. The nominal control is the preceding success. The other seven starts were new. The additional wrist feedback used only measured panel motion.
+
+| Ordinary start | Standard alignment | With panel-turn feedback |
+|---|---|---|
+| D1 nominal 6201 | 39.81° → 41.92°, cleared | 11.80° → 12.70°, unreliable plane |
+| D1 dim 6201 | 33.82° → 34.98°, lost patch | 35.80° → 36.95°, lost patch |
+| D2 +5 mm 6200 | 9.66° → 10.48°, wrist tilt | 6.17° → 7.11°, lost load |
+| D2 +5 mm 6201 | 9.58° → 10.41°, wrist tilt | 6.25° → 7.21°, lost load |
+
+The remaining three ordinary trials used verified panel-turn feedback. The single 33-source push on D2 sustained 2.62° and 2.25°, ending at 3.44° and 3.12° on seeds 6200 and 6201. The 34-source residual push on dim D1 sustained 32.72° and ended at 33.96°. None of the ten new ordinary starts reached withdrawal. All ten had zero teacher commands, zero physical violations and passing 2 s and 4 s stops. The earlier 9.05° residual D2 stop is counted only in the preceding batch.
+
+On nominal D1 the terminal frame still had eight measured pairs and 33 reobserved depth points, but the plane fit lacked a reliable normal. The three dim runs had zero measured pairs at their stops. Two separate recorded-camera comparisons test remeasuring the same component after an ill-conditioned direct fit in nominal light and a sixth batch of tracked points in dim light. Their scope is current patch support on the recorded path.
+
+On both shifted D2 seeds all 24 final physical force samples were positive with standard alignment and zero with panel-turn feedback. On seed 6200 the observed interval force fell from 0.484 N to slightly below zero in 67 ms. At 41.65 s the slower contact estimate still reported 0.205 N. The target had advanced 0.115 mm per tick over the preceding three ticks while the measured hand advanced 0.149 mm per tick. The 6201 run also fell below the 0.10 N holding preload before the stop. Earlier successful D2 runs had brief low readings too. The new [[../topics/b1-policy-pilot|weak-load correction]] uses the force reading together with a shortfall in fingertip advance. It leaves the existing contact decision in place. The control and intervention are evaluated separately.
+
+The 7° D2 sensor-teacher handoff from the residual 34-source controller sustained 24.24° and ended at 24.77° when the monitor lost confidence in contact. Eighteen of 24 final force samples remained positive. Both stops passed. The full-cycle reviewer rejected the attempt. The push reviewer admitted 689 of 719 teacher commands, yielding 678 eligible 12-command windows. The learner's prefix and unsupported tail supplied no targets.
+
+Gautschi job `20321441` continued the residual model from 2,048 to 2,304 updates. It retained all 34 previous sources and added only this reviewed push segment. It took 396 s on one H100 (0.110 GPU-hours). The evaluation uses the same single push checkpoint on both doors with panel-turn feedback and camera recovery, with weak-load support disabled. The separate weak-load comparison changes only that option relative to the 24-then-32 runs with panel-turn feedback. A further comparison uses the previous 19,968-update early push with the 32-source late push, original contact seed geometry, five reference batches, camera recovery and measured-and-predicted pacing, without the additional paced wrist adjustment. These are experiments on training identities. See `feedback-control-dec03/dec09-shared-pressure-and-training.json`.
+
 ## Steel evaluation time
 
 The static material-clearance grid is now validated once and stored immutably. A new swept convex enclosure can reuse a measured background clearance after paying for the maximum paired vertex displacement, radius change and calibration rotation. Every command still needs a current moving-foreground clearance. Across 92 reconstructed queries from approach, early push and late push, both versions accepted the same 90 and rejected the two out-of-view volumes. Median time for the batch fell from 0.536 s to 0.401 s. In a separate D1 rollout on elab2 the optimized whole-arm check still took 108 ms at the median over 774 commands. The 60 Hz deadline is 16.7 ms.

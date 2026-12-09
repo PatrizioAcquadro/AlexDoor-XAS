@@ -1848,6 +1848,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
         panel_yaw_step = partial(
             opening.panel_yaw_step, max_rate=a1_recipe["material_angular_speed_rad_s"]
         )
+    support_weak_load = a1_recipe.get("support_weak_load", False)
+    if support_weak_load and not a1_recipe.get("align_paced_wrist"):
+        raise ValueError("Weak-load support requires paced wrist alignment")
     if args.align_learned_tool:
         from alexdoor_xas.policies.panel_alignment import PanelAlignment
 
@@ -1857,6 +1860,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
             contact_only=args.align_learned_tool in ("contact", "hold"),
             opening=runner.observed_opening if args.align_learned_tool == "hold" else None,
             panel_yaw_step=panel_yaw_step,
+            support_weak_load=support_weak_load,
         )
     if args.calibrated_push_posture:
         runner.push_posture = motion.supported_push_target
@@ -2052,6 +2056,9 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.align_learned_tool
                 else 0,
                 push_posture_updates=runner.posture_updates,
+                weak_contact_updates=runner.panel_alignment.weak_contact_updates
+                if support_weak_load
+                else None,
                 max_requested_panel_yaw_step_rad=runner.panel_alignment.max_requested_panel_yaw_step_rad
                 if panel_yaw_step is not None
                 else None,
