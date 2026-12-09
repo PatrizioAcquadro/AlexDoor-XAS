@@ -40,6 +40,19 @@ def configure_query_chunk(config, controls, *, diagnostic_only):
     config.tracker.params.query_chunk_size = chunk
 
 
+def configure_reference_renewal(config, batches):
+    """Renew below one native batch and bound the number of active references per object."""
+    from alexdoor_xas.perception.point2pose.renewal import ACTIVE_REFERENCE_BUDGET
+
+    if batches is None:
+        return ACTIVE_REFERENCE_BUDGET
+    if type(batches) is not int or batches < 1:
+        raise ValueError("renewal_reference_batches must be a positive integer")
+    points = config.sampler.params.num_points
+    config.criterion.params.min_num_pts = points
+    return points * batches
+
+
 class OfficialPipeline:
     def __init__(self, root, request):
         if request.get("refit_seed_rollback") or request.get("selected_registration_only"):
@@ -92,6 +105,7 @@ class OfficialPipeline:
             request.get("performance_controls"),
             diagnostic_only=request.get("diagnostic_only", False),
         )
+        budget = configure_reference_renewal(config, request.get("renewal_reference_batches"))
         config.visualization.params.save_images = False
         config.sampler.params.debug_dir = request["log_dir"]
         self.pipeline = ModularPipeline(config)
@@ -109,7 +123,9 @@ class OfficialPipeline:
         from alexdoor_xas.perception.point2pose.renewal import BoundedRenewal
 
         self.renewal = BoundedRenewal(
-            self.pipeline, allow_partial_batch=request.get("allow_partial_reference_batch", False)
+            self.pipeline,
+            budget=budget,
+            allow_partial_batch=request.get("allow_partial_reference_batch", False),
         )
         self.config = OmegaConf.to_container(config, resolve=True)
         self.torch, self.np = torch, np

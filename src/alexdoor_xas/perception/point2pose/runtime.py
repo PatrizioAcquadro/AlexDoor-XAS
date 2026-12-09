@@ -29,6 +29,7 @@ class Point2PoseWorker:
         registration_diagnostics=False,
         use_key_frame_graph=True,
         allow_partial_reference_batch=False,
+        renewal_reference_batches=None,
         performance_controls=None,
         reference_depth_edge_filter=False,
     ):
@@ -105,6 +106,7 @@ class Point2PoseWorker:
                     registration_diagnostics=registration_diagnostics,
                     use_key_frame_graph=use_key_frame_graph,
                     allow_partial_reference_batch=allow_partial_reference_batch,
+                    renewal_reference_batches=renewal_reference_batches,
                     performance_controls=performance_controls,
                     reference_depth_edge_filter=reference_depth_edge_filter,
                 ),

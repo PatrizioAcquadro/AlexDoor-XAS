@@ -3,8 +3,11 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
+from alexdoor_xas.perception.point2pose.renewal import ACTIVE_REFERENCE_BUDGET
 from alexdoor_xas.perception.point2pose.sampling import install_reference_depth_edge_filter
+from alexdoor_xas.perception.point2pose.worker import configure_reference_renewal
 
 
 def test_depth_edge_gate_preserves_seed_order_and_never_restores_rejected_points():
@@ -39,3 +42,20 @@ def test_depth_edge_gate_preserves_seed_order_and_never_restores_rejected_points
     assert np.array_equal(sampler.reference_depth_edge_filter_event["keep"], [True, False, True])
     assert sampler.sample(context, 0).shape == (0, 2)
     assert np.array_equal(points, [[20, 20], [8, 5], [12, 12]])
+
+
+def test_reference_renewal_uses_geometry_sampler_batch_size_and_preserves_default():
+    config = SimpleNamespace(
+        sampler=SimpleNamespace(params=SimpleNamespace(num_points=30)),
+        criterion=SimpleNamespace(params=SimpleNamespace(min_num_pts=10)),
+    )
+    assert configure_reference_renewal(config, None) == ACTIVE_REFERENCE_BUDGET
+    assert config.criterion.params.min_num_pts == 10
+    assert configure_reference_renewal(config, 5) == 150
+    assert config.criterion.params.min_num_pts == 30
+    config.sampler.params.num_points = 20
+    assert configure_reference_renewal(config, 4) == 80
+    assert config.criterion.params.min_num_pts == 20
+    for invalid in (True, 0, -1, 1.5):
+        with pytest.raises(ValueError, match="positive integer"):
+            configure_reference_renewal(config, invalid)
