@@ -218,10 +218,14 @@ Shi–Tomasi corners inside the same measured mask. The corner neighborhood
 must remain inside valid RGB-D support and pass the native depth-discontinuity
 check before ranking. At least the native registration minimum must survive.
 On the recorded Modern Door initialization frame, applying the depth check
-before ranking filled the 30-point seed budget. A live retry using the
-earlier ten-point seed proceeded to actuation and then lost native tracking.
-Subsequent tracking still requires fresh registration and measured geometric
-support.
+before ranking filled the 30-point seed budget. The live retry lost registration
+as its original reference tracks degraded and SuperPoint proposed too few
+replacements. An object seeded with the corner fallback can also propose fresh
+measured corners during an eligible renewal when SuperPoint supplies fewer
+points than the native registration minimum. The sampler excludes pixels
+close to visible tracks and current native proposals. The ordinary keyframe
+decision, reference budget, registration and geometric support checks govern
+whether these proposals can contribute to a published pose.
 
 External masks, all-query TAPIR and renewal filtering are runtime options;
 `diagnostic_only` is false. Initialization still requires five distributed measured

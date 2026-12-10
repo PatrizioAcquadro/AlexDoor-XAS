@@ -8,7 +8,7 @@ import pytest
 from alexdoor_xas.perception.point2pose.registration import install_prior_supported_recovery
 from alexdoor_xas.perception.point2pose.renewal import ACTIVE_REFERENCE_BUDGET
 from alexdoor_xas.perception.point2pose.sampling import (
-    install_initial_corner_fallback,
+    install_corner_fallback,
     install_reference_depth_edge_filter,
 )
 from alexdoor_xas.perception.point2pose.worker import configure_reference_renewal
@@ -36,11 +36,22 @@ def test_initial_corner_fallback_requires_texture_and_depth_and_preserves_native
         sample_depth_edge_window=2,
         sample_depth_edge_thres=0.01,
         _frame_depth_meters=lambda frame: depth,
+        _collect_existing_points_local=lambda *args: np.array([[20, 20]]),
     )
-    install_initial_corner_fallback(sampler, depth_interval_m=(0.1, 2), min_inliers=4)
+    install_corner_fallback(sampler, depth_interval_m=(0.1, 2), min_inliers=4)
     context = SimpleNamespace(frame=frame)
     fallback = sampler.sample(context, 0)
     assert len(fallback) == 4 and (fallback < 35).all()
+    frame.id = 1
+    native = np.array([[33, 20]])
+    renewed = sampler.sample(context, 0)
+    np.testing.assert_array_equal(renewed[0], native[0])
+    assert len(renewed) > 1
+    assert (np.linalg.norm(renewed[1:] - [20, 20], axis=1) > 5).all()
+    assert (np.linalg.norm(renewed[1:] - native[0], axis=1) > 5).all()
+    assert sampler.sample(context, 1) is native
+    frame.id = 0
+    native = np.empty((0, 2), np.int32)
     depth[:, 20:34] = 1.1
     with pytest.raises(ValueError, match="no_textured_initial_track_support"):
         sampler.sample(context, 0)

@@ -3,21 +3,29 @@
 import numpy as np
 
 
-def install_initial_corner_fallback(sampler, *, depth_interval_m, min_inliers):
-    """Seed an empty native first frame with measured, interior Shi–Tomasi corners."""
+def install_corner_fallback(sampler, *, depth_interval_m, min_inliers):
+    """Seed weak imagery and propose fresh corners through ordinary renewal."""
     native_sample = sampler.sample
+    corner_seeded = set()
 
     def sample(context, obj_id):
         frame = context.frame
         points = native_sample(context, obj_id)
-        if frame.id != 0 or len(points):
+        initial = frame.id == 0
+        if initial:
+            corner_seeded.discard(obj_id)
+        if (initial and len(points)) or (
+            not initial and (obj_id not in corner_seeded or len(points) >= min_inliers)
+        ):
             return points
 
         import cv2
 
         depth = sampler._frame_depth_meters(frame)
         if depth is None:
-            raise ValueError("missing_initial_track_depth")
+            if initial:
+                raise ValueError("missing_initial_track_depth")
+            return points
         near, far = depth_interval_m
         valid = np.isfinite(depth) & (depth >= near) & (depth <= far)
         mask = (frame.mask[obj_id, 0] > 0).cpu().numpy() & valid
@@ -37,20 +45,35 @@ def install_initial_corner_fallback(sampler, *, depth_interval_m, min_inliers):
             measured = np.where(valid, depth, 0)
             span = cv2.dilate(measured, kernel) - cv2.erode(measured, kernel)
             core &= span <= depth_span
+        separation = max(1, sampler.min_separation_px)
+        remaining = sampler.num_points - len(points)
+        if remaining <= 0:
+            return points
+        if not initial:
+            existing = sampler._collect_existing_points_local(context, obj_id, core, False, 0, 0)
+            for x, y in np.rint(np.vstack((existing, points))).astype(np.int32):
+                cv2.circle(core, (x, y), int(np.ceil(separation)), 0, -1)
         corners = cv2.goodFeaturesToTrack(
             cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2GRAY),
-            maxCorners=sampler.num_points,
+            maxCorners=remaining,
             qualityLevel=0.01,
-            minDistance=max(1, sampler.min_separation_px),
+            minDistance=separation,
             mask=core,
         )
         if corners is None:
-            raise ValueError("no_textured_initial_track_support")
-        points = np.rint(corners[:, 0]).astype(np.int32)
-        if len(points) < min_inliers:
-            raise ValueError("insufficient_measured_initial_track_support")
-        print(f"Point2Pose initial corner fallback seeded {len(points)} tracks for object {obj_id}")
-        return points
+            if initial:
+                raise ValueError("no_textured_initial_track_support")
+            return points
+        corners = np.rint(corners[:, 0]).astype(np.int32)
+        if initial:
+            if len(corners) < min_inliers:
+                raise ValueError("insufficient_measured_initial_track_support")
+            corner_seeded.add(obj_id)
+        stage = "initial" if initial else "renewal"
+        print(
+            f"Point2Pose {stage} corner fallback proposed {len(corners)} tracks for object {obj_id}"
+        )
+        return np.vstack((points, corners)) if len(points) else corners
 
     sampler.sample = sample
 
