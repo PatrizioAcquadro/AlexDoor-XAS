@@ -891,7 +891,7 @@ count. Each dispatched request is also replayed on CUDA. On the two original
 recordings this procedure reproduced the sustained opening, physical finish,
 sensor results and both stops. Failed trials are compared with the same-door
 centered success at contact or first dispatch, retaining the observed decision,
-last learned request and physical state. The repeatability verdict is pending.
+last learned request and physical state.
 
 The initial Blackwell-only schedule was distributed before the first repeat
 was scored. Blackwell keeps both centered seeds and seed 6211 at door Y −5 mm
@@ -908,44 +908,66 @@ original centered scores. Results now include variation across RTX 3090, RTX
 effect from a seed or starting-position effect. The allocation and host records
 are under `revision12-frozen-panel/fleet/` in the same evidence directory.
 
-The first scored repeat, centered D1 at seed 6211 on Blackwell, acquired
-valid contact at 40.10 s. At 60.05 s the door was 32.22° open and both
-the sensor monitor and physical evaluator still reported supported contact.
-Measured hand lag relative to the requested endpoint had grown from 11.62 mm
-to the controller's 13 mm response limit in two seconds. That first crossing
-stopped the push before withdrawal. Rotation remained within its limit.
-The original success had 7.33 mm of lag at the same elapsed contact time.
-Both stop checks passed with zero physical violations or teacher commands.
+#### Final results
 
-Centered D2 passed on the same seed. It finished at 42.66° with 45.05 mm
-of physical clearance, sensor confirmation and both stops. On Elab2, three
-separate attempts submitted zero ACT commands because Point2Pose could not
-compile its CUDA kernel. Their original records are retained. Clean reruns
-provide the policy verdicts for those conditions. The per-case tally,
-including pending cases, is `fleet/verified-results.json`.
+The frozen ACT physically opened the door and settled with the hand clear in
+**15/20** trials, **6/10 on D1** and **9/10 on D2**. The deployed controller
+recognized completion in **12/20**, **5/10 on D1** and **7/10 on D2**.
+“Recognized” includes verified physical success, sensor completion and both
+stop checks. “Timed out” marks physical success without sensor recognition.
 
-The first fifteen verified repeats yielded five passes in nine D1 trials
-and six passes in six D2 trials. The clean D1 shoulder −1° rerun at seed
-6211 settled at 42.02° with 47.4 mm of hand clearance. All fifteen recorded
-zero teacher commands and passed the two- and four-second stop checks. Each
-pass independently met the physical and sensor completion criteria. All four
-D1 failures acquired contact before their paths diverged from the original.
+| Door and seed | Centered | Door Y −5 mm | Door Y +5 mm | Shoulder −1° | Shoulder +1° |
+| --- | --- | --- | --- | --- | --- |
+| D1 · 6211 | Push stopped | Timed out | Push stopped | Recognized | Recognized |
+| D1 · 6212 | Tracking lost | Withdrawal stopped | Recognized | Recognized | Recognized |
+| D2 · 6211 | Recognized | Recognized | Timed out | Recognized | Recognized |
+| D2 · 6212 | Recognized | Tracking lost | Timed out | Recognized | Recognized |
 
-| Seed and start | First divergence relative to the centered seed-6200 success |
+To measure the physical outcome independently of recognition, the final
+review applied the frozen physical checks to all 20 terminal recordings,
+measuring retreat from the last physically supported contact. It also checked
+for recontact after the first clearance. The checks require at least 41.5°
+retained opening, 10 mm retreat, 10 mm unloaded clearance and at least two
+seconds open and clear, with the arm and door settled at the end. All 20 trials
+used zero teacher commands, recorded no physical violations and passed their
+two- and four-second stop checks. CUDA replay verified all 76,253 dispatched
+ACT requests. Three Elab2 attempts that stopped before the first ACT command
+because Point2Pose could not compile were preserved separately. Their clean
+reruns each appear once in the panel.
+
+#### How completion was missed
+
+The frozen sensor monitor stores the hand position for measuring retreat only
+if the predicted opening reaches 42° while the hand is still pushing. The
+three timeout runs released contact before that forecast crossed 42°. Once
+the hand withdrew, the monitor could see an open door and separated fingers
+but had no stored position from which to confirm the retreat. Each run
+continued to the 9,000-command limit.
+
+| Trial | Peak forecast during contact | Final opening | Final physical clearance | Continuous time open and clear |
+| --- | ---: | ---: | ---: | ---: |
+| D1 · 6211 · door Y −5 mm | 41.75° | 41.77° | 53.7 mm | 106.8 s |
+| D2 · 6211 · door Y +5 mm | 41.79° | 42.08° | 45.9 mm | 95.9 s |
+| D2 · 6212 · door Y +5 mm | 41.84° | 42.12° | 46.1 mm | 96.1 s |
+
+An offline check used each recording’s **last sensor-confirmed contact** as
+the hand reference. All three then satisfied the sensor-only checks for
+opening, retreat, separation and settling, with 39–40 mm of measured retreat.
+This identifies the missed forecast as the recognition failure. The
+seed-6200 centered successes recorded their forecast while loaded at 65.13 s
+on D1 and 77.90 s on D2.
+
+#### Where physical execution stopped
+
+| Trial | First consequential divergence from the successful same-door centered recording |
 | --- | --- |
-| 6211, centered and door Y +5 mm | The hand lagged the requested endpoint during supported push. The 13 mm position-response limit stopped the two trials at 32.22° and 32.91°. The successful reference had 7.33 and 7.44 mm of lag at the corresponding elapsed contact times. Rotation was within bounds and neither trial recorded a physical violation. |
-| 6212, centered | At 57.65 s the camera tracker lost the identity of the contact patch. It had five candidate point pairs, no registration bound and no directly observed contact interface. The load estimator stopped the push at 26.77°. The physical evaluator still measured valid loaded contact. |
-| 6212, door Y −5 mm | Physical contact ended at 65.08 s as the hand withdrew. The last loaded sensor forecast reached 41.74°. The controller subsequently refused the next request because it could no longer establish supported contact or continued unloading. The hand was already 22.7 mm clear, with the door at 40.08°. The centered success recorded its 42° forecast before releasing contact. |
+| D1 · 6211 · centered and door Y +5 mm | The hand lagged the requested endpoint during supported push. The 13 mm position-response limit stopped the two trials at 32.22° and 32.91°. The reference had 7.33 and 7.44 mm of lag at the corresponding elapsed contact times. Rotation remained within bounds. |
+| D1 · 6212 · centered | At 57.65 s the camera tracker lost the identity of the contact patch. It had five candidate point pairs, no registration bound and no direct view of the contact interface. Load estimation stopped the push at 26.77°. Steel still measured valid loaded contact. |
+| D1 · 6212 · door Y −5 mm | Physical contact ended at 65.08 s during withdrawal. The loaded forecast reached 41.74°. The controller then refused the next request because it could no longer verify supported contact or continued unloading. At the stop the hand was 22.7 mm clear and the door was open only 40.08°. |
+| D2 · 6212 · door Y −5 mm | The loaded forecast crossed 42° at 77.05 s. During withdrawal the tracker lost the material patch at 79.30 s. It had zero point correspondences and no confirmed patch identity. Load estimation stopped execution at 42.52° with an unloaded 8.5 mm hand gap. The trial never reached the 10 mm clearance and settling window. The centered success was already 11.3 mm clear at the same elapsed contact time. |
 
-Two additional runs exposed a limitation in the frozen sensor completion rule.
-It records the hand position for measuring retreat only when a forecast made
-**during contact** reaches 42°. On D1 seed 6211 at door Y −5 mm the forecast
-peaked at 41.75°. On D2 seed 6212 at door Y +5 mm it peaked at 41.84°.
-Both continued issuing commands after the door and hand settled. Using the
-last physically supported contact as the starting point for an offline
-measurement, the frozen settling checks found 31.7 s open and clear on D1
-(41.77°, 53.7 mm gap) and 8.7 s on D2 (42.11°, 46.0 mm gap) in the traces
-examined. The corresponding centered successes armed sensor completion at
-65.13 s and 77.90 s. These measurements explain missed recognition and add
-no passes to the panel. The sensor reconstructions and physical measurements
-are in `fleet/review-dec10/`.
+Original scores and matched failure comparisons are under `fleet/` in the
+panel evidence directory. `fleet/final-review/final-results.json` joins all
+20 terminal physical measurements to their frozen verdicts. It includes
+the host and the original score path for each trial. The forecast
+reconstructions and sensor-only checks are in the same directory.
