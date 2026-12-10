@@ -471,3 +471,32 @@ axis while the hand moved at 10–11 mm/s. D2 showed about 5.9 versus
 ticks before a weak final sample. D2 ended with five unloaded ticks.
 Both stopped on uncertain or lost load before withdrawal. The small
 gaps alone do not diagnose this failure.
+
+## Revision 5 — Continuous load feedback
+
+The displacement-only ACT cannot tell whether its last target kept
+pressure on the moving panel. Fit one additional scalar per posture token
+to the normal load estimated from measured robot feedback. Each label is
+from the same clock as its observation. The 47 original sensor logs match
+the donor recordings sample for sample. Equal recording weights cover the
+43 training runs only. No contact status, evaluator force, release event
+or task stage is an actor input. No new action network is trained.
+
+The same attention weights that supply the ACT's local posture features
+now predict the load to maintain over the next chunk. Outside the decoder,
+a continuous feedback term adjusts the seven target increments along the
+observed panel normal. The tool Jacobian projects measured joint velocity
+onto the normal. The adapter follows this speed as supported load builds,
+adding a correction for the difference between predicted and measured
+pressure. Both predicted demand and the measured lower force bound must
+support the adjustment. The training loads span about 2 N. The correction
+is capped at 6 mm/s, the common 3 mm compression allowance divided by the
+0.5 s sustain interval. Motion admission, physical limits, sensor finish
+and stop checks are unchanged. The motion of the contacted hand is an
+estimate of the moving panel's speed, which may differ during slip.
+
+Gilbreth A100 job 13015660 completed the fit. The deployed RTX 4090 repeat
+used identical ACT weights and agreed within 0.000001 N across all 12,089
+pressure values. Replaying the failed histories increased forward motion
+during falling support on both doors. This diagnostic cannot establish
+that contact will persist. See `outputs/evidence/a1-full-act-20261209/revision5/`.

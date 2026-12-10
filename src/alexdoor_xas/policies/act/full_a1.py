@@ -18,7 +18,7 @@ from alexdoor_xas.dataset.full_a1 import (
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.act.config import ActModelCfg
 from alexdoor_xas.policies.act.model import ACTModel
-from alexdoor_xas.policies.act.posture import PostureACT, posture_query
+from alexdoor_xas.policies.act.posture import PostureACT, posture_query, pressure_feedback
 from alexdoor_xas.policies.rollout import B1Runner
 from alexdoor_xas.recording.b1 import as_numpy
 
@@ -103,7 +103,8 @@ class FullTaskACT:
         self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
         assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
         cfg = ActModelCfg(**payload["cfg"])
-        self.posture = payload["format"] == "full-a1-act-v4"
+        self.pressure = payload["pressure"] if payload["format"] == "full-a1-act-v5" else None
+        self.posture = self.pressure is not None or payload["format"] == "full-a1-act-v4"
         self.feedback = payload["format"] == "full-a1-act-v3"
         self.geometry = self.posture or self.feedback or payload["format"] == "full-a1-act-v2"
         self.tool_pose = tool_pose
@@ -125,6 +126,22 @@ class FullTaskACT:
         self.limited_predictions = 0
         self.pending = deque()
 
+    def set_force_sensor(self, chain, root_world, contact=None):
+        self.chain = chain
+        self.rotation = np.asarray(root_world)[:3, :3]
+        self.contact = contact
+
+    def load_observation(self, snapshot, evidence):
+        # Before the first admitted action there is no contact receipt.
+        if evidence is None:
+            return
+        if abs(evidence.time_s - snapshot["decision_time_s"]) > 1e-8:
+            raise ValueError("Missing current pressure reading")
+        load = np.array([evidence.interval_normal_estimate_n, evidence.normal_force_lower_n or 0.0])
+        if load.dtype == object or not np.isfinite(load).all():
+            raise ValueError("Invalid pressure reading")
+        snapshot["obs"]["load"] = load
+
     def reset(self, seed=0):
         self.history.reset()
         self.limited_predictions = 0
@@ -136,7 +153,10 @@ class FullTaskACT:
         if not self.pending:
             obs = torch.as_tensor(x, device=self.scale.device, dtype=torch.float32)
             if self.posture:
-                increments = self.model.increments(posture_query(obs)[None], self.scale)[0]
+                query = posture_query(obs)[None]
+                increments = self.model.increments(query, self.scale)[0]
+                if self.pressure is not None:
+                    self.demand = float(self.model.expected_pressure(query, self.pressure)[0])
             else:
                 inputs = (
                     feedback_input(obs, self.center, self.spread)
@@ -147,7 +167,18 @@ class FullTaskACT:
             self.pending.extend(increments.cpu().numpy())
         # The plan contains target increments. Rebase each one on the actual
         # receipt and current encoders, including after intervening clipping.
-        action = x[14:21] + self.pending.popleft()
+        increment = self.pending.popleft()
+        if self.pressure is not None and self.demand > 0.03:
+            if "load" not in snapshot["obs"]:
+                raise ValueError("Missing current pressure reading")
+            estimate, lower = snapshot["obs"]["load"]
+            if lower > 0:
+                _, jac = self.chain.forward(self.chain.array(x[None, :7]))
+                axis = x[116:119] @ self.rotation @ jac[0, :3].cpu().numpy()
+                increment = pressure_feedback(
+                    increment, axis, x[7:14], self.demand, estimate, lower
+                )
+        action = x[14:21] + increment
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError("Invalid full-task A1 action")
         return action[None]
@@ -175,6 +206,8 @@ class FullTaskACT:
             snapshot = self.history.snapshot(
                 observation.time_s, observation.generation, self.delivered_target(), geometry
             )
+            if self.pressure is not None:
+                self.load_observation(snapshot, self.contact.result)
             action = self.predict(snapshot)
             if self.target_bounds is None:
                 return action
@@ -192,6 +225,10 @@ def full_task_runner(checkpoint, observer, io, motion, *, max_speed=None):
     policy = FullTaskACT(
         checkpoint, observer.binding, io.robot_asset, io.delivered_arm_target, io.tool_pose
     )
+    if policy.pressure is not None:
+        policy.set_force_sensor(
+            io.tool_fk.chain, io.calibration["root_world"], io.safety.checks.contact_monitor
+        )
     if max_speed is not None:
         # The loaded bounds already include acceleration and stopping travel.
         # Allow one tick of joint motion, as in the shared planning bounds.

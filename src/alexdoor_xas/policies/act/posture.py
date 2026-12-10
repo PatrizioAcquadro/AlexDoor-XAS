@@ -3,7 +3,7 @@
 import torch
 from torch import nn
 
-from alexdoor_xas.dataset.full_a1 import HORIZON
+from alexdoor_xas.dataset.full_a1 import DT, HORIZON
 from alexdoor_xas.policies.act.model import ACTModel
 
 
@@ -25,6 +25,21 @@ def neighborhood(query, keys):
     return indices, (-0.5 * relative / variance).softmax(1)
 
 
+def pressure_feedback(increment, axis, velocity, demand, estimate, lower):
+    """Trim only the normal component of the ACT increment using observed support."""
+    # Scale continuously with predicted load and measured support. The calibrated
+    # contact-on level is 0.03 N and the nominal light preload is 0.10 N.
+    weight = min(1.0, max(0.0, (demand - 0.03) / 0.10)) * min(1.0, max(0.0, lower / 0.03))
+    # During support, encoder speed measures motion of the moving surface.
+    # Limit the correction to the existing 3 mm compression budget per 0.5 s.
+    # The 2 N scale spans the measured donor loads, not a safety threshold.
+    limit = 0.003 / 0.5
+    relative = axis @ (DT * velocity - increment)
+    trim = relative + DT * limit * (demand - estimate) / 2.0
+    trim = min(DT * limit, max(-DT * limit, trim))
+    return increment + weight * trim * axis / max(axis @ axis, 0.01**2)
+
+
 class PostureACT(ACTModel):
     def __init__(self, keys, cfg):
         super().__init__(keys.shape[1], 7, cfg)
@@ -40,6 +55,10 @@ class PostureACT(ACTModel):
         local = (attention @ self.tokens(index)).squeeze(1)
         embedding = self.obs_proj(query) + local
         return embedding, offset / HORIZON
+
+    def expected_pressure(self, query, pressure):
+        index, weights = neighborhood(query, self.keys)
+        return (weights * pressure[index]).sum(1)
 
     def train_chunk(self, query, labels, pad, scale):
         embedding, center = self.context(query)

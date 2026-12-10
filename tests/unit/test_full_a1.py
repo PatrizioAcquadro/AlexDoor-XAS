@@ -265,6 +265,7 @@ def test_each_queued_increment_rebases_on_actual_receipt_and_reset_discards_tail
     from alexdoor_xas.policies.act.full_a1 import FullTaskACT, FullTaskHistory
 
     actor = FullTaskACT.__new__(FullTaskACT)
+    actor.pressure = None
     actor.history = FullTaskHistory(25.0)
     actor.pending = deque(np.full(7, value) for value in (0.003, -0.001, 0.002))
     x = np.zeros(123)
@@ -275,3 +276,60 @@ def test_each_queued_increment_rebases_on_actual_receipt_and_reset_discards_tail
         np.testing.assert_allclose(measured + actor.predict(snapshot), receipt + change)
     actor.reset()
     assert not actor.pending
+
+
+def test_load_feedback_tracks_surface_without_changing_tangent_or_free_motion():
+    from alexdoor_xas.dataset.full_a1 import DT
+    from alexdoor_xas.policies.act.posture import pressure_feedback
+
+    axis = np.array([0.5, 0, 0, 0, 0, 0, 0])
+    inc = np.full(7, 0.0002)
+    velocity = inc / DT
+    for demand, measured, lower in [(0.3, 0.3, 0.1), (0.3, 0.0, 0.0), (0.0, 0.8, 0.1)]:
+        np.testing.assert_allclose(
+            pressure_feedback(inc, axis, velocity, demand, measured, lower), inc
+        )
+    velocity[0] += 0.002
+    follow = pressure_feedback(inc, axis, velocity, 0.3, 0.3, 0.1)
+    np.testing.assert_allclose(follow, velocity * DT)
+    for f, sign in [(0.1, 1), (0.8, -1), (9.0, -1)]:
+        action = pressure_feedback(inc, axis, velocity, 0.3, f, 0.1)
+        np.testing.assert_array_equal(action[1:], inc[1:])
+        assert sign * (axis @ (action - follow)) > 0
+        assert abs(axis @ (action - inc)) <= 0.006 * DT + 1e-12
+
+
+def test_pressure_reading_must_match_encoder_clock():
+    from types import SimpleNamespace
+
+    import pytest
+
+    from alexdoor_xas.policies.act.full_a1 import FullTaskACT
+
+    actor = FullTaskACT.__new__(FullTaskACT)
+    snapshot = {"decision_time_s": 12.0, "obs": {}}
+    sample = SimpleNamespace(time_s=12.0, interval_normal_estimate_n=0.4, normal_force_lower_n=0.25)
+    actor.load_observation(snapshot, sample)
+    np.testing.assert_allclose(snapshot["obs"]["load"], [0.4, 0.25])
+    sample.time_s += 1 / 60
+    with pytest.raises(ValueError, match="current pressure"):
+        actor.load_observation(snapshot, sample)
+
+
+def test_unloaded_start_needs_no_contact_receipt_but_pressure_demand_does():
+    from collections import deque
+
+    import pytest
+
+    from alexdoor_xas.policies.act.full_a1 import FullTaskACT
+
+    actor = FullTaskACT.__new__(FullTaskACT)
+    actor.pressure = np.array([0.0])
+    actor.pending = deque([np.full(7, 0.001), np.full(7, 0.002)])
+    snapshot = {"obs": {"measured": np.zeros(123)}}
+    actor.load_observation(snapshot, None)
+    actor.demand = 0.0
+    np.testing.assert_allclose(actor.predict(snapshot), 0.001)
+    actor.demand = 0.3
+    with pytest.raises(ValueError, match="current pressure"):
+        actor.predict(snapshot)
