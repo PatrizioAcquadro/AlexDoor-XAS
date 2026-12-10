@@ -5,7 +5,7 @@ requirements, and Git owns ordinary implementation and attempt history.
 
 | Period | Milestone | Canonical record |
 |---|---|---|
-| 2026-12-10 | The full-task ACT completed the ordinary D2 open-and-clear trial in revisions 8 through 11. D1 progressed from a 12.71 mm gap in revision 10 to 22.31 mm in revision 11 before the runner stopped on wrist orientation during withdrawal. Both stop windows passed on each door. | [[experiments/a1-full-act]] |
+| 2026-12-10 | The single ACT completed both matched ordinary-start Steel open-and-clear trials for the first time in revision 12. D1 settled 51.70 mm clear and D2 45.31 mm clear, with sensor confirmation, zero teacher commands and both stops on each door. | [[experiments/a1-full-act#Revision 12 matched result]] |
 | 2026-12-10 | The live-feedback ACT completed 0/2 matched trials. D1 retained physical support when its orientation certificate failed. D2 lost physical support early in the push. | [[experiments/a1-full-act]] |
 | 2026-12-09 | The single ACT withdrew on D2 at 42.26°, ending 27.65 mm clear. Camera tracking failed before settling. D1 stopped during push on observed orientation. Both stops passed on each door. | [[experiments/a1-full-act]] |
 | 2026-12-09 | A single ACT with load feedback pushed D1 to 11.82° and D2 to 41.49°. D1 stopped on fingertip sweep support and D2 failed to clear the hand. Both stops passed on each door. | [[experiments/a1-full-act]] |

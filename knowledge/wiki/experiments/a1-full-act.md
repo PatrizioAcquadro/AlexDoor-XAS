@@ -5,6 +5,11 @@ closed start? Compare with the original December 6 controller in
 [[a1-contact-plateau]] at centered placement, 90% light and seed 6200. The
 development pilot and the loaded-hold benchmark have separate denominators.
 
+**Result.** Revision 12 completed both ordinary-start Steel trials with the
+same ACT checkpoint. D1 ended 42.02° open with 51.70 mm hand clearance,
+and D2 ended 42.71° open with 45.31 mm clearance. Both settled, recognized
+completion from sensors and passed both stop checks. See [[#Revision 12 matched result]].
+
 ## Supervision
 
 The December 9 audit starts at code revision `248228f`. Run
@@ -821,4 +826,44 @@ At the stopped observation, the next ACT row gave outward fingertip margins
 of 0.40 mm from the measured hand and 0.68 mm from the previous setpoint,
 using the recorded direction bound plus one control interval of panel motion.
 All three directional checks also passed with a wider 0.090 rad cone.
-This replay checks the command geometry. Fresh D1 and D2 Steel scores are pending.
+This replay checks the command geometry.
+
+### Revision 12 matched result
+
+**2/2 ordinary open-and-clear finishes.** On each training door, the same
+checkpoint controlled the arm from the parked, closed-door start through
+approach, contact, push, withdrawal and settling. Both trials used Steel
+on Blackwell, centered placement, 90% light and seed 6200. The frozen
+comparator also completed 2/2 under the matched setup. Its D2 run used an
+RTX 4090. The initial seven arm positions matched the comparator on both doors.
+
+| Door | Sustained opening under load | Final opening | Final physical hand gap | Time open and clear | Frozen final opening / gap |
+|---|---:|---:|---:|---:|---:|
+| D1 | 39.23° | 42.02° | 51.70 mm | 2.03 s | 41.95° / 51.14 mm |
+| D2 | 41.02° | 42.71° | 45.31 mm | 2.97 s | 42.20° / 48.31 mm |
+
+Independent sensor replay confirmed 2.00 s clear on each door and measured
+retreat of 39.04 mm on D1 and 35.99 mm on D2. The physical hand position
+varied by 0.07 mm and 0.14 mm respectively in the final half second. Neither
+hand recontacted the panel after clearing it. Both trials had zero teacher
+commands, zero recorded physical violations, and passing 2 s and 4 s stops.
+CUDA replay reproduced all 2,636 D1 and 3,438 D2 requests exactly. Adding
+each seven-joint request to the measured positions, then applying slew and
+position limits, reproduced every delivered target within float32 rounding.
+
+The separate sustained-loaded-opening criterion passed on D2. D1 sustained
+39.23° under load against that criterion's 40.05° target. After withdrawal
+the door coasted through the open-and-clear threshold.
+The separate loaded-hold benchmark scored 0/2.
+
+Neither run logged a dispatch that needed the deferred orientation proof.
+In the successful D1 trial the hand reached sensor-confirmed separation
+without encountering the revision 11 refusal. The recorded revision 11
+replay demonstrates the corrected check on that earlier state. This pair
+establishes the full-task result for one matched start per door. Repeated
+seeds, varied starts and held-out doors have no revision 12 score here.
+
+The checkpoint, two raw-recording score summaries, CUDA replays,
+matched baseline comparisons and `pair-review.json` are in
+`outputs/evidence/a1-full-act-20261209/revision12/`. The checkpoint SHA-256
+is `ce60f72577de1610fa0f60208879ceb0b42f5db8c6941d42c91d279fe2e57285`.
