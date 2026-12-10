@@ -8,6 +8,7 @@ from alexdoor_xas.qualification.pilot_evaluation import (
     autonomous_opening_result,
     coasting_finish_result,
     pilot_task_passed,
+    recorded_coasting_finish,
 )
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
@@ -101,6 +102,10 @@ def test_coasting_finish_requires_retained_clearance_after_a_loaded_learned_swit
         for i in range(1, 122)
     ]
     assert coasting_finish_result(report, rows, setup, 1 / 60)["passed"]
+    mixed = dict(report, full_task_eligible=False)
+    assert recorded_coasting_finish(mixed, rows, setup, 1 / 60)["passed"]
+    with pytest.raises(ValueError, match="ordinary learned"):
+        coasting_finish_result(mixed, rows, setup, 1 / 60)
     report["post_stop_diagnostic"]["passed"] = False
     assert not coasting_finish_result(report, rows, setup, 1 / 60)["passed"]
     report["post_stop_diagnostic"]["passed"] = True

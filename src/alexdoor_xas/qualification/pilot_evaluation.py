@@ -48,10 +48,16 @@ def autonomous_opening_result(report):
 
 
 def coasting_finish_result(report, rows, setup, dt):
-    """Score a retained terminal opening independently of the loaded-hold benchmark."""
+    """Score open-and-clear for an eligible ordinary learned rollout."""
     score = report["physical_evaluation"]
     if not report["full_task_eligible"] or score["reference_commands"]:
         raise ValueError("Coasting finish requires ordinary learned execution")
+    return recorded_coasting_finish(report, rows, setup, dt)
+
+
+def recorded_coasting_finish(report, rows, setup, dt):
+    """Score a learned withdrawal from its recording, including in a mixed diagnostic."""
+    score = report["physical_evaluation"]
     goal = report["observed_opening_goal_deg"]
     threshold = np.deg2rad(goal - setup.tie_deg)
     switch = report["release_switch_time_s"]
