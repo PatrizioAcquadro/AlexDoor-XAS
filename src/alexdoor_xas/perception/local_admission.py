@@ -832,17 +832,27 @@ def require_current_local_admission(admission, estimate, now):
         certificate.require(patch, remaining_fraction=fraction)
     displacement = np.linalg.norm(patch.world_pose.origin - before.world_pose.origin)
     rotation = Rotation.from_matrix(patch.world_pose.rot @ before.world_pose.rot.T).magnitude()
-    if (
-        displacement
-        > evidence.response_position_bound_m
+    position_limit = (
+        evidence.response_position_bound_m
         + before.pose_support.position_bound_m
         + patch.pose_support.position_bound_m
-        or rotation
-        > evidence.response_rotation_bound_rad
+    )
+    rotation_limit = (
+        evidence.response_rotation_bound_rad
         + before.pose_support.rotation_bound_rad
         + patch.pose_support.rotation_bound_rad
-    ):
-        raise ValueError("admitted_local_response_exceeded")
+    )
+    if displacement > position_limit or rotation > rotation_limit:
+        error = ValueError("admitted_local_response_exceeded")
+        error.decision = dict(
+            displacement_m=displacement,
+            position_limit_m=position_limit,
+            rotation_rad=rotation,
+            rotation_limit_rad=rotation_limit,
+            previous_capture_s=before.pose_support.acquired_s,
+            current_capture_s=patch.pose_support.acquired_s,
+        )
+        raise error
     # Spend the original proof's remaining margin on any new uncertainty or
     # local support loss. Small updates are valid only while that proof still fits.
     start, end = admission.proposal.times_s

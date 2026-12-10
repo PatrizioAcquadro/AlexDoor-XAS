@@ -686,3 +686,47 @@ The largest increase along the panel normal was 0.094 mm per dispatch.
 Seventeen D2 push commands changed. All 231 requests from the beginning of
 D2's reversal through settling agreed with the previous actuator response.
 Fresh Steel trials test how these corrections affect the subsequent observations.
+
+### Matched Steel result
+
+Revision 9 completed **1/2** centered 90%-light trials on seed 6200. D2
+repeated its revision 8 finish. D1 maintained contact beyond the previous
+loss at 23.23° and stopped during the push. The frozen comparator completed
+2/2 at the matched starts. Both revision 9 trials passed the 2 s and 4 s
+stops with zero teacher commands and zero recorded physical violations.
+The separate loaded-hold score was 0/2. CUDA replay reproduced all 5,463
+learned requests exactly.
+
+| Door | Sustained opening | Final opening | Final hand gap | Observed finish |
+|---|---:|---:|---:|---|
+| D1 | 28.64° | 29.71° | 0.75 mm | Still in contact at 59.05 s. No withdrawal or sensor completion. |
+| D2 | 41.04° | 42.70° | 45.25 mm | Opening and physical clearance persisted together for 2.88 s. Sensor replay confirmed 2.00 s clear and 36.07 mm retreat. |
+
+The D1 material-motion check stopped the trial at 59.05 s. Over the final
+two camera captures the observed panel normal turned 0.1074° and the
+simulated panel turned 0.1070°. The selected material point, however,
+shifted approximately **40 mm**. This estimate uses the prior measured
+material-to-tool offset and the terminal tool-relative observation.
+Their reported orientation difference bounds the rotational approximation
+in this reconstruction to 1.46 mm. The hand traveled 0.24 mm on the final
+command, and all 24 native samples in the last 100 ms carried load. The
+frozen success was still pushing at 30.67° at the matched time.
+
+Native registration support fell from eleven pairs to five between the
+last two frames. The D1 tracker allocated no new track IDs over the last
+28 tracker reads. The original stop receipt did not store the separate
+linear and angular limits. The reconstruction and original scores are in
+`outputs/evidence/a1-full-act-20261209/revision9/`.
+
+## Revision 10 — Retain more panel landmarks during the push
+
+Test the same revision 9 checkpoint with room for eight native batches of
+30 camera landmarks per object, up from six. This gives the tracker space
+to accept further measured correspondences during sparse registration.
+Only five points supported the final D1 fit. The original recording does
+not show whether the reference cap prevented a particular renewal.
+D2 used only 158 historical track IDs across its successful trial.
+Both doors use the same camera recipe and the original action, admission,
+stop and finish checks. A material-response refusal now records the
+measured displacement and rotation, both limits and the two acquisition
+times. The revision 10 scores are pending.
