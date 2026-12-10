@@ -376,3 +376,20 @@ sensor histories. The physical test uses the original motion admission,
 load checks, stop and completion criteria. The optional revision 2 limit
 is disabled. No donor network, trajectory, stage switch or recovery rule
 runs alongside the deployed network.
+
+### Training and verification
+
+Implementation `465587e` ran on one A100 in Gilbreth job 13013618. The
+32,000 updates took 351 s of training and 372 s of allocation (0.103
+GPU-hours). Validation selected update 4,000. In an additional 96-tick
+feedback check, average absolute accumulated joint drift fell from 9.29
+to 2.50 mrad. CUDA replay checked runtime feature construction across all
+11,616 held-out commands. This diagnostic holds the remaining sensor
+inputs fixed and cannot establish task success.
+
+The matched Steel pair uses a copy of the experiment runtime at `03318c5`
+with the revised ACT, isolated from the concurrent development changes.
+The first Blackwell launch lacked the native renderer path and ended
+before action. The separate retry uses the installed Blackwell renderer.
+The checkpoint, autonomous source split, logs and launchers are in
+`outputs/evidence/a1-full-act-20261209/revision3/`.
