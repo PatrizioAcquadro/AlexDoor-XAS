@@ -333,3 +333,41 @@ def test_unloaded_start_needs_no_contact_receipt_but_pressure_demand_does():
     actor.demand = 0.3
     with pytest.raises(ValueError, match="current pressure"):
         actor.predict(snapshot)
+
+
+def test_release_removes_preload_only_for_planned_reversal():
+    from alexdoor_xas.policies.act.posture import release_preload
+
+    axis = np.array([0.5, 0, 0, 0, 0, 0, 0])
+    elastic = np.array([0.002, 0.001, 0, 0, 0, 0, 0])
+    retreat = -0.25 * elastic
+    for inc, plan in [(elastic, -elastic), (retreat, elastic)]:
+        correction, fraction = release_preload(inc, plan, elastic, axis)
+        np.testing.assert_array_equal(correction, inc)
+        assert fraction == 0
+    for plan, expected in [(retreat, 0.25), (-2 * elastic, 1.0)]:
+        correction, fraction = release_preload(retreat, plan, elastic, axis)
+        assert fraction == expected
+        np.testing.assert_allclose(correction, retreat - expected * elastic)
+    np.testing.assert_array_equal(release_preload(retreat, -elastic, -elastic, axis)[0], retreat)
+
+
+def test_patch_prior_respects_distant_measurement_and_unordered_training_starts():
+    import torch
+    from scripts.fit_act_start import patch_bandwidth
+
+    from alexdoor_xas.policies.act.posture import denoise_patch
+
+    points = torch.zeros(6, 3)
+    points[-1, 1] = 0.03
+    width = torch.tensor(0.025)
+    assert denoise_patch(points[-1], points, width)[1] < 0.015
+    far = torch.ones(3)
+    torch.testing.assert_close(denoise_patch(far, points, width), far)
+    torch.testing.assert_close(
+        denoise_patch(points, points, width), denoise_patch(points, points.flip(0), width)
+    )
+    # Independent inspection setups do not inflate the within-view variance.
+    depth = np.array([[0], [0], [1], [1]])
+    pos = np.array([[0, -0.01, 0], [0, 0.01, 0], [0, 0.99, 0], [0, 1.01, 0]])
+    np.testing.assert_allclose(patch_bandwidth(depth, pos), np.sqrt(2) * 0.01)

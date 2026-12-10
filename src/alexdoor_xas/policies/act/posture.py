@@ -14,6 +14,32 @@ def posture_query(x):
     )
 
 
+def denoise_patch(patch, examples, bandwidth):
+    """Local spatial median of training starts, with a smooth distance kernel."""
+    delta = examples - patch[..., None, :]
+    distance = delta.square().sum(-1)
+    # Far from the observed population, retain the live measurement.
+    kernel = (-0.5 * distance / bandwidth.square()).exp()
+    value = patch
+    for _ in range(6):
+        weight = kernel / (examples - value[..., None, :]).norm(dim=-1).clamp_min(0.001)
+        # Give the live measurement one sample's weight at the smoothing radius.
+        live = 1 / bandwidth
+        value = (live * patch + (weight[..., None] * examples).sum(-2)) / (
+            live + weight.sum(-1, keepdim=True)
+        )
+    return value
+
+
+def release_preload(increment, remaining, deflection, axis):
+    """Remove stored deflection when the learned plan reverses through the hand."""
+    elastic = float(axis @ deflection)
+    if elastic <= 0 or axis @ increment >= 0:
+        return increment, 0.0
+    fraction = float(min(1.0, max(0.0, -(axis @ remaining) / elastic)))
+    return increment - fraction * deflection, fraction
+
+
 def neighborhood(query, keys):
     # Direct differences retain milliradian resolution on GPUs using reduced-precision GEMMs.
     distances = torch.cdist(query, keys, compute_mode="donot_use_mm_for_euclid_dist")

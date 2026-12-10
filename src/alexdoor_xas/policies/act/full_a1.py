@@ -18,7 +18,13 @@ from alexdoor_xas.dataset.full_a1 import (
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.act.config import ActModelCfg
 from alexdoor_xas.policies.act.model import ACTModel
-from alexdoor_xas.policies.act.posture import PostureACT, posture_query, pressure_feedback
+from alexdoor_xas.policies.act.posture import (
+    PostureACT,
+    denoise_patch,
+    posture_query,
+    pressure_feedback,
+    release_preload,
+)
 from alexdoor_xas.policies.rollout import B1Runner
 from alexdoor_xas.recording.b1 import as_numpy
 
@@ -103,7 +109,14 @@ class FullTaskACT:
         self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
         assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
         cfg = ActModelCfg(**payload["cfg"])
-        self.pressure = payload["pressure"] if payload["format"] == "full-a1-act-v5" else None
+        self.patch_prior = (
+            payload.get("patch_prior") if payload["format"] == "full-a1-act-v6" else None
+        )
+        self.pressure = (
+            payload["pressure"]
+            if payload["format"] in ("full-a1-act-v5", "full-a1-act-v6")
+            else None
+        )
         self.posture = self.pressure is not None or payload["format"] == "full-a1-act-v4"
         self.feedback = payload["format"] == "full-a1-act-v3"
         self.geometry = self.posture or self.feedback or payload["format"] == "full-a1-act-v2"
@@ -125,6 +138,7 @@ class FullTaskACT:
         self.target_bounds = None
         self.limited_predictions = 0
         self.pending = deque()
+        self.initial_code = None
 
     def set_force_sensor(self, chain, root_world, contact=None):
         self.chain = chain
@@ -146,6 +160,7 @@ class FullTaskACT:
         self.history.reset()
         self.limited_predictions = 0
         self.pending.clear()
+        self.initial_code = None
 
     @torch.inference_mode()
     def predict(self, snapshot):
@@ -154,6 +169,10 @@ class FullTaskACT:
             obs = torch.as_tensor(x, device=self.scale.device, dtype=torch.float32)
             if self.posture:
                 query = posture_query(obs)[None]
+                if self.patch_prior is not None:
+                    if self.initial_code is None:
+                        self.initial_code = 0.3 * denoise_patch(obs[110:113], **self.patch_prior)
+                    query[:, 7:10] = self.initial_code
                 increments = self.model.increments(query, self.scale)[0]
                 if self.pressure is not None:
                     self.demand = float(self.model.expected_pressure(query, self.pressure)[0])
@@ -175,9 +194,15 @@ class FullTaskACT:
             if lower > 0:
                 _, jac = self.chain.forward(self.chain.array(x[None, :7]))
                 axis = x[116:119] @ self.rotation @ jac[0, :3].cpu().numpy()
-                increment = pressure_feedback(
+                supported = pressure_feedback(
                     increment, axis, x[7:14], self.demand, estimate, lower
                 )
+                if self.patch_prior is not None:
+                    remaining = sum(self.pending, increment.copy())
+                    unloaded, fraction = release_preload(increment, remaining, x[14:21], axis)
+                    increment = unloaded + (1 - fraction) * (supported - increment)
+                else:
+                    increment = supported
         action = x[14:21] + increment
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError("Invalid full-task A1 action")

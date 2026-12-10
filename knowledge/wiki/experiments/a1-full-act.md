@@ -500,3 +500,51 @@ used identical ACT weights and agreed within 0.000001 N across all 12,089
 pressure values. Replaying the failed histories increased forward motion
 during falling support on both doors. This diagnostic cannot establish
 that contact will persist. See `outputs/evidence/a1-full-act-20261209/revision5/`.
+
+### Matched Steel result
+
+Revision 5 (`d3a19d9`) completed **0/2** open-and-clear trials. It made
+substantial opening progress on both doors. Initial joints matched the
+frozen successes. First commands differed by less than 0.02 mrad. The
+physical and sensor finish both failed, both stops passed on each door,
+and neither run issued a teacher command or recorded a physical violation.
+The separate loaded-hold score was **0/2**. CUDA replay reproduced all
+4,499 requests.
+
+| Door | Sustained | Final | Final hand gap | First consequential divergence |
+|---|---:|---:|---:|---|
+| D1 | 11.01° | 11.82° | 0.09 mm | Contact was acquired about 43 mm laterally from the frozen comparator's contact. At 11.82° the observed workspace could no longer certify the positive finger's swept and stopping volume. The load estimate was still 0.30 N. |
+| D2 | 41.10° | 41.49° | 0.79 mm | The observed opening monitor reached its coasting anchor. The ACT began backing off its spring-loaded target, but contact was lost before both fingers had a certified outward request from the measured pose. |
+
+On D1, the refusal was a lack of clearance evidence. There was no
+recorded collision. On D2, the first retreat chunk predicted 3.45 mm
+of outward target travel with 1.19 mm of stored normal deflection.
+The hand did not clear the panel or settle. The remaining fraction of
+a degree is not the explanation for the failed task.
+
+## Revision 6 — Repeatable initial contact and unloading the actuators
+
+Use the same ACT weights and pressure values. Fit a prior over the first
+observed camera patch from each of the 43 complete training donors. The
+kernel width (24 mm) is estimated from patch dispersion within repeats
+with identical pooled inspection depth. A local spatial median reduces
+sensitivity to selecting different points on the same panel. The live
+measurement retains weight and dominates far from the training examples.
+Only the ACT's initial observation embedding changes. The current camera
+normal, selected material, motion admission and collision monitor continue
+to use the actual observed patch. No door identity or second motor policy
+is introduced.
+
+When the ACT predicts outward motion against stored normal deflection,
+use the remainder of its own chunk to estimate how much of that deflection
+it plans to unload. Rebase that fraction of the joint target on measured
+encoders and reduce the pressure trim by the same fraction. This actuator
+compensation is external to the network. It cannot start a retreat from
+an inward increment. Every revised row still passes the same slew, load,
+geometry and stop checks.
+
+On CUDA, four held-out starts and their ±5 mm lateral perturbations all
+reached the stationary observed plane. On the previously failed D2 history,
+the first retreat row moved every finger-cover vertex outward from the
+measured hand and from the previous target. These checks do not establish
+physical clearance or task success. See `outputs/evidence/a1-full-act-20261209/revision6/`.
