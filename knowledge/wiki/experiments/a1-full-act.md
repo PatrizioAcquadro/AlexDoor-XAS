@@ -548,3 +548,20 @@ reached the stationary observed plane. On the previously failed D2 history,
 the first retreat row moved every finger-cover vertex outward from the
 measured hand and from the previous target. These checks do not establish
 physical clearance or task success. See `outputs/evidence/a1-full-act-20261209/revision6/`.
+
+### Matched Steel result
+
+Revision 6 (`62d7df8`) completed **0/2** open-and-clear trials. The
+frozen comparator completed both under the same start, light and seed.
+Independent CUDA replay reproduced all 4,567 learned requests. Both
+stop windows passed on both doors. Neither run had a teacher command
+or a recorded physical violation. The separate loaded-hold score was 0/2.
+
+| Door | Sustained | Final | Final hand gap | What ended the trial |
+|---|---:|---:|---:|---|
+| D1 | 6.88° | 7.66° | 0.13 mm | Contact was acquired within 15.4 mm laterally of the frozen success. Under supported load the measured axis error was 0.62°, and the camera uncertainty was 5.05°. The orientation check could no longer certify the 5° limit. |
+| D2 | 41.06° | 42.26° | 27.65 mm | The hand withdrew. The native tracker lost the selected material at 80.40 s, with zero measured registration pairs. Only 0.68 of the required 2 s had accrued in the physical open-and-clear window and the sensor finish was false. |
+
+Both failures occurred after contact acquisition. D1 gives no evidence of a
+physical collision or a grossly misaligned wrist. D2 gives evidence of
+physical withdrawal, with settling and sensor completion unconfirmed.
