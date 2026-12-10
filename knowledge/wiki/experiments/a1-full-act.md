@@ -639,3 +639,25 @@ tested these settings with a different controller. Physical setup, 90% light,
 seed 6200, safety limits and scoring follow the frozen comparison. The actor
 receives the resulting causal measurements and its acknowledged commands.
 The camera pipeline runs outside the ACT. See [[a1-contact-plateau#Camera recovery and wrist lag on D1]].
+
+### Matched Steel result
+
+Revision 8 completed **1/2** ordinary open-and-clear trials at the centered
+90%-light start on seed 6200. The same ACT controlled each full attempt.
+Both initial arm postures matched the frozen comparator, which completed
+2/2. CUDA replay reproduced all 5,254 requests. Both doors passed the
+2 s and 4 s stop checks, with zero teacher commands and zero recorded
+physical violations. The separate loaded-hold benchmark scored 0/2.
+
+| Door | Sustained opening | Final opening | Final hand gap | Open-and-clear result |
+|---|---:|---:|---:|---|
+| D1 | 22.56° | 23.23° | 0.35 mm | Contact began at 39.70 s. During the push the load fell to zero. Only 7/24 native samples carried force in the final 100 ms. At the same elapsed time the frozen success was still in contact at 24.71°. |
+| D2 | 41.11° | 42.68° | 45.18 mm | The physical opening and clearance persisted together for 2.87 s. Independent sensor replay confirmed 2.00 s clear and 36.24 mm retreat from the observed anchor. |
+
+On D1 the ACT still requested forward motion. At command index 1807 its
+learned increment projected 0.237 mm along the measured panel normal,
+the wrist encoder speed corresponded to 0.132 mm per tick, and the
+delivered target advanced 0.144 mm. The ACT expected 0.325 N while the
+latest sensor interval measured 0.085 N. The pressure loop continued
+to slow the request as support fell. The coasting finish had yet to
+start. See `outputs/evidence/a1-full-act-20261209/revision8/`.
