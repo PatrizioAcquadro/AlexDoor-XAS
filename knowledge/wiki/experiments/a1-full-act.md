@@ -729,4 +729,53 @@ D2 used only 158 historical track IDs across its successful trial.
 Both doors use the same camera recipe and the original action, admission,
 stop and finish checks. A material-response refusal now records the
 measured displacement and rotation, both limits and the two acquisition
-times. The revision 10 scores are pending.
+times.
+
+### Matched Steel result
+
+Revision 10 completed **1/2** ordinary centered trials at 90% light on
+seed 6200. The same checkpoint pushed both doors past 40°. D1 cleared the
+previous tracking failure and began withdrawal. D2 completed for the third
+consecutive revision. Both stop windows passed on both doors, with zero
+teacher commands and zero physical violations. The frozen comparator
+completed 2/2. The separate revision 10 loaded-hold score was 0/2.
+
+| Door | Sustained loaded opening | Final opening | Final physical gap | Completion |
+|---|---:|---:|---:|---|
+| D1 | 39.23° | 40.39° | 12.71 mm | The hand broke contact and moved away. The withdrawal monitor stopped execution before settled clearance or sensor completion. |
+| D2 | 41.07° | 42.68° | 45.16 mm | Opening and clearance persisted together for 2.85 s. Sensor replay confirmed 2.00 s clear and 36.39 mm retreat. |
+
+On D1 the last applied action still had a positive outward margin. At the
+next dispatch, 65.583 s, the ACT requested a target that advanced another
+0.56 mm outward from its previous setpoint. The encoders showed the hand
+already withdrawing faster. The new target lay 0.23 mm inward of the
+measured hand at the worst fingertip. The observation still allowed contact
+at either finger, despite the physical gap. With neither confirmed free
+space nor an outward request from the measured hand, the monitor stopped.
+At the matched time the frozen success was at 40.55° with 22.22 mm gap.
+The original scores and replays are in `outputs/evidence/a1-full-act-20261209/revision10/`.
+
+CUDA replay reproduced every one of the 5,846 dispatched requests. Reapplying
+the seven-joint rate and position limits to the requested targets reproduced
+the acknowledged targets. One D1 command at withdrawal onset reached the
+joint slew limit. The eventual refusal came 21 control ticks later.
+
+## Revision 11 — Follow the measured hand during withdrawal
+
+Keep the revision 10 motor weights, training data and camera recipe. When a
+previously delivered withdrawal is unloading the fingertips and the sensor
+has no positive lower force bound, compare the hand with its last acknowledged
+target. If the hand, the ACT row and the remaining ACT chunk all move
+outward, remove the inward normal component of the setpoint lag. The
+correction is bounded by both the measured offset and the remaining
+outward stroke. The measured panel normal and robot Jacobian map it to
+the seven joint coordinates. The original action admission, actuator limits,
+collision checks and sensor finish still apply. This feedback acts outside
+the single ACT model.
+
+Replaying both revision 10 sensor histories changed only the last applied
+D1 row and the following refused row. On the refused observation the revised
+target had 0.17 mm outward fingertip margin from the measured hand and
+0.92 mm from the last acknowledged setpoint. All D2 requests agreed with
+the parent checkpoint. These are command checks on the recorded states.
+The revision 11 closed-loop results are pending.

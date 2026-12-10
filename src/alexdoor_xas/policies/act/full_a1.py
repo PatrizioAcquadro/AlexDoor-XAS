@@ -20,6 +20,7 @@ from alexdoor_xas.policies.act.config import ActModelCfg
 from alexdoor_xas.policies.act.model import ACTModel
 from alexdoor_xas.policies.act.posture import (
     PostureACT,
+    compensate_withdrawal_lag,
     contact_features,
     denoise_patch,
     falling_load_relief,
@@ -113,13 +114,17 @@ class FullTaskACT:
         cfg = ActModelCfg(**payload["cfg"])
         self.live = payload["live"] if payload["format"] == "full-a1-act-v7" else None
         self.patch_prior = payload.get("patch_prior")
+        self.withdrawal_feedback = payload["format"] == "full-a1-act-v9"
         self.recovery = (
-            payload["pressure_recovery"] if payload["format"] == "full-a1-act-v8" else None
+            payload["pressure_recovery"]
+            if payload["format"] in ("full-a1-act-v8", "full-a1-act-v9")
+            else None
         )
         self.force_history = deque(maxlen=3)
         self.pressure = (
             payload["pressure"]
-            if payload["format"] in ("full-a1-act-v5", "full-a1-act-v6", "full-a1-act-v8")
+            if payload["format"] in ("full-a1-act-v5", "full-a1-act-v6")
+            or self.recovery is not None
             else None
         )
         self.posture = (
@@ -165,6 +170,14 @@ class FullTaskACT:
         if load.dtype == object or not np.isfinite(load).all():
             raise ValueError("Invalid pressure reading")
         snapshot["obs"]["load"] = load
+        if self.withdrawal_feedback:
+            snapshot["obs"]["unloading"] = (
+                evidence.status == "unloading" and evidence.reason == "delivered_elastic_unloading"
+            )
+
+    def normal_jacobian(self, x):
+        _, jac = self.chain.forward(self.chain.array(x[None, :7]))
+        return x[116:119] @ self.rotation @ jac[0, :3].cpu().numpy()
 
     def reset(self, seed=0):
         self.history.reset()
@@ -213,13 +226,24 @@ class FullTaskACT:
         # The plan contains target increments. Rebase each one on the actual
         # receipt and current encoders, including after intervening clipping.
         increment = self.pending.popleft()
-        if self.pressure is not None and self.demand > 0.03:
+        if (
+            self.withdrawal_feedback
+            and snapshot["obs"].get("unloading", False)
+            and snapshot["obs"]["load"][1] <= 0
+        ):
+            increment = compensate_withdrawal_lag(
+                increment,
+                sum(self.pending, increment.copy()),
+                x[14:21],
+                x[7:14],
+                self.normal_jacobian(x),
+            )
+        elif self.pressure is not None and self.demand > 0.03:
             if "load" not in snapshot["obs"]:
                 raise ValueError("Missing current pressure reading")
             estimate, lower = snapshot["obs"]["load"]
             if lower > 0:
-                _, jac = self.chain.forward(self.chain.array(x[None, :7]))
-                axis = x[116:119] @ self.rotation @ jac[0, :3].cpu().numpy()
+                axis = self.normal_jacobian(x)
                 remaining = sum(self.pending, increment.copy())
                 relief = 0.0
                 if self.recovery is not None and axis @ remaining > 0:

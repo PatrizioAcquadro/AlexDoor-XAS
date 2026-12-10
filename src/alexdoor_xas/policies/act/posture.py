@@ -45,6 +45,19 @@ def release_preload(increment, remaining, deflection, axis):
     return increment - fraction * deflection, fraction
 
 
+def compensate_withdrawal_lag(increment, remaining, deflection, velocity, axis):
+    """Recover the outward ACT stroke when the moving hand overtakes its target."""
+    if axis @ velocity >= 0 or axis @ increment >= 0:
+        return increment
+    # Spend only the inward normal offset of the acknowledged target and at
+    # most the outward travel in the current ACT plan. Leave the other joint
+    # components of the learned request intact.
+    distance = min(axis @ deflection, -(axis @ remaining))
+    if distance <= 0:
+        return increment
+    return increment - distance * axis / max(axis @ axis, 0.01**2)
+
+
 def neighborhood(query, keys):
     # Direct differences retain milliradian resolution on GPUs using reduced-precision GEMMs.
     distances = torch.cdist(query, keys, compute_mode="donot_use_mm_for_euclid_dist")

@@ -267,6 +267,7 @@ def test_each_queued_increment_rebases_on_actual_receipt_and_reset_discards_tail
     actor = FullTaskACT.__new__(FullTaskACT)
     actor.pressure = None
     actor.recovery = None
+    actor.withdrawal_feedback = False
     actor.force_history = deque([0.4])
     actor.history = FullTaskHistory(25.0)
     actor.pending = deque(np.full(7, value) for value in (0.003, -0.001, 0.002))
@@ -310,6 +311,7 @@ def test_pressure_reading_must_match_encoder_clock():
 
     actor = FullTaskACT.__new__(FullTaskACT)
     snapshot = {"decision_time_s": 12.0, "obs": {}}
+    actor.withdrawal_feedback = False
     sample = SimpleNamespace(time_s=12.0, interval_normal_estimate_n=0.4, normal_force_lower_n=0.25)
     actor.load_observation(snapshot, sample)
     np.testing.assert_allclose(snapshot["obs"]["load"], [0.4, 0.25])
@@ -347,6 +349,7 @@ def test_unloaded_start_needs_no_contact_receipt_but_pressure_demand_does():
     actor = FullTaskACT.__new__(FullTaskACT)
     actor.pressure = np.array([0.0])
     actor.recovery = None
+    actor.withdrawal_feedback = False
     actor.pending = deque([np.full(7, 0.001), np.full(7, 0.002)])
     snapshot = {"obs": {"measured": np.zeros(123)}}
     actor.load_observation(snapshot, None)
@@ -372,6 +375,25 @@ def test_release_removes_preload_only_for_planned_reversal():
         assert fraction == expected
         np.testing.assert_allclose(correction, retreat - expected * elastic)
     np.testing.assert_array_equal(release_preload(retreat, -elastic, -elastic, axis)[0], retreat)
+
+
+def test_withdrawal_lag_correction_respects_the_learned_stroke_and_encoder_direction():
+    from alexdoor_xas.policies.act.posture import compensate_withdrawal_lag
+
+    axis = np.array([0.5, 0, 0, 0, 0, 0, 0])
+    offset = np.array([0.003, 0.012, 0, 0, 0, 0, 0])
+    row = np.array([-0.002, 0.01, 0, 0, 0, 0, 0])
+    for plan, expected in [(row, -0.004), (2 * row, -0.005)]:
+        result = compensate_withdrawal_lag(row, plan, offset, row, axis)
+        np.testing.assert_allclose(result[0], expected)
+        np.testing.assert_array_equal(result[1:], row[1:])
+    for values in [
+        (-row, row, offset, row),
+        (row, -row, offset, row),
+        (row, row, -offset, row),
+        (row, row, offset, -row),
+    ]:
+        np.testing.assert_array_equal(compensate_withdrawal_lag(*values, axis), values[0])
 
 
 def test_patch_prior_respects_distant_measurement_and_unordered_training_starts():
