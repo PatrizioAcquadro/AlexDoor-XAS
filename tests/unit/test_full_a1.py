@@ -127,3 +127,98 @@ def test_calibrated_setpoint_limits_do_not_force_or_prevent_recovery():
     )
     q[0] = 0.995
     assert np.isclose(limit_setpoint(req[None], q, previous, bounds)[0, 0], 0.005)
+
+
+def test_autonomous_distillation_covers_all_receipts_without_handoff_or_future_features():
+    from scripts.distill_full_a1 import episode
+
+    first = 250
+    n = first + HORIZON + 2
+    u = np.arange(n * 7, dtype=float).reshape(n, 7) / 1000
+    data = dict(
+        q=u - 0.002,
+        dq=u * 0,
+        target=u.copy(),
+        first=first,
+        depth=np.ones(60),
+        pose=np.ones((n - first, 9)),
+    )
+    x, y, pad = episode(data)
+    assert len(x) == n - first and not pad[0].any() and pad[-1].sum() == HORIZON - 1
+    np.testing.assert_allclose(x[:, 14:21] + y[:, 0], u[first:] - data["q"][first:], atol=1e-8)
+    data["target"][first:] += 0.1
+    data["pose"][1:] += 1.0
+    data["q"][first + 1 :] += 0.5
+    later, new_labels, _ = episode(data)
+    np.testing.assert_array_equal(x[0], later[0])
+    assert not np.array_equal(y[0], new_labels[0])
+
+
+def test_distillation_excludes_comparators_mixed_control_and_incomplete_runs():
+    from scripts.prepare_full_a1_distillation import COMPARATORS, admitted
+
+    meta = dict(
+        episode_id="autonomous",
+        asset_id="door-2738468b94d74c5f",
+        split="train",
+        purpose="learned_rollout_evaluation",
+        action_space="A1_joint_delta",
+        physics_profile="newton_steel_native",
+        geometry_clock="synchronous_simulation",
+        full_task_eligible=True,
+        intermediate_state=None,
+        control_dt=1 / 60,
+    )
+    report = dict(
+        physical_evaluation=dict(reference_commands=0, physical_violations=[]),
+        coasting_finish=dict(physical=True, sensor_complete=True, passed=True),
+        post_stop=dict(passed=True),
+        post_stop_diagnostic=dict(passed=True),
+        runner=dict(reason="observed_task_complete"),
+        sensor_teacher=False,
+        reference_commands=0,
+        reference_prefix_commands=None,
+    )
+    assert admitted(meta, report)
+    for name in COMPARATORS:
+        assert not admitted(dict(meta, episode_id=name), report)
+    for change in (
+        dict(split="development"),
+        dict(reference_prefix_commands=1),
+        dict(intermediate_state="loaded"),
+    ):
+        assert not admitted(dict(meta, **change), report)
+    for change in (
+        dict(sensor_teacher=True),
+        dict(reference_commands=1),
+        dict(post_stop_diagnostic={"passed": False}),
+        dict(coasting_finish={"physical": False}),
+    ):
+        assert not admitted(meta, dict(report, **change))
+
+
+def test_perturbed_receipt_returns_over_chunk_and_keeps_padding_masked():
+    import torch
+    from scripts.distill_full_a1 import disturbed
+
+    from alexdoor_xas.policies.act.full_a1 import feedback_input
+
+    x = torch.zeros(2, 123)
+    x[:, 14:21] = 0.001
+    y = torch.zeros(2, HORIZON, 7)
+    pad = torch.zeros(2, HORIZON, dtype=torch.bool)
+    pad[1, 2:] = True
+    offset = torch.full((2, 7), 0.004)
+    obs, labels = disturbed(x, y, pad, offset)
+    torch.testing.assert_close(obs[:, 14:21], x[:, 14:21])
+    torch.testing.assert_close(offset[0] + labels[0].sum(0), torch.zeros(7))
+    assert not labels[pad].any()
+    same_ack = obs.clone()
+    same_ack[:, :7] += 0.0002
+    same_ack[:, 14:21] -= 0.0002
+
+    def code(value):
+        return feedback_input(value, torch.zeros(123), torch.ones(123))[:, 123:]
+
+    torch.testing.assert_close(code(obs), code(same_ack))
+    assert not torch.equal(code(obs), code(x))

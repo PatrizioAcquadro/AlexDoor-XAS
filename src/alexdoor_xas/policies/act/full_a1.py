@@ -86,6 +86,13 @@ def limit_setpoint(delta, measured, previous, bounds):
     )
 
 
+def feedback_input(x, center, spread):
+    """Encode local changes in the acknowledged targets at several angular scales."""
+    ack = x[..., :7] + x[..., 14:21]
+    angles = torch.cat([ack * f for f in (8, 32, 96)], dim=-1)
+    return torch.cat(((x - center) / spread, angles.sin(), angles.cos()), dim=-1)
+
+
 class FullTaskACT:
     action_space = A1_JOINT_DELTA
     n_action_steps = 1
@@ -95,14 +102,16 @@ class FullTaskACT:
         self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
         assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
         cfg = ActModelCfg(**payload["cfg"])
-        self.geometry = payload["format"] == "full-a1-act-v2"
+        self.feedback = payload["format"] == "full-a1-act-v3"
+        self.geometry = self.feedback or payload["format"] == "full-a1-act-v2"
         self.tool_pose = tool_pose
         if (
             not self.geometry and payload["format"] != "full-a1-act-v1"
         ) or cfg.chunk_size != HORIZON:
             raise ValueError("Expected a full-cycle A1 checkpoint")
         self.center, self.spread, self.scale = (payload[k] for k in ("center", "spread", "scale"))
-        self.model = ACTModel(len(self.center), 7, cfg).cuda().eval()
+        width = payload["state"]["obs_proj.weight"].shape[1]
+        self.model = ACTModel(width, 7, cfg).cuda().eval()
         self.model.load_state_dict(payload["state"])
         self.history = FullTaskHistory(binding.config["inspection"]["waypoints"][-1][0])
         self.delivered_target = delivered_target
@@ -117,7 +126,12 @@ class FullTaskACT:
     def predict(self, snapshot):
         x = snapshot["obs"]["measured"]
         obs = torch.as_tensor(x, device=self.center.device, dtype=torch.float32)
-        increments = self.model.predict(((obs - self.center) / self.spread)[None])[0] * self.scale
+        inputs = (
+            feedback_input(obs, self.center, self.spread)
+            if self.feedback
+            else (obs - self.center) / self.spread
+        )
+        increments = self.model.predict(inputs[None])[0] * self.scale
         # Only the first row is executed. Future tracking errors are unknown.
         action = x[14:21] + increments[0].cpu().numpy()
         if action.shape != (7,) or not np.isfinite(action).all():

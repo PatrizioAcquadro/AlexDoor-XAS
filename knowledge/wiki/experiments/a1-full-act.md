@@ -327,10 +327,52 @@ the last command and there was no withdrawal or completion signal.
 
 | Door | Sustained under contact | Final opening | Final gap | Retained open and clear | Sensor finish | Two- and four-second stops |
 |---|---:|---:|---:|---:|---|---|
+| D1 | 0° | 0° | 7.52 mm | 0 s | No | Both passed |
 | D2 | 0.02° | 0.78° | 0.26 mm | 0 s | No | Both passed |
 
-Independent scoring found zero teacher commands and no physical violations.
-CUDA replay reproduced all 826 D2 requests. The separate loaded-hold
-benchmark also failed. This is an additional execution comparison with
-the same checkpoint. The primary matched result remains 0/2. The D1
-setpoint comparison is still pending.
+On D1 the limit changed 3,392 of 4,076 commands. At the time the frozen
+controller first made contact the hand was still 46 mm away. Shoulder X
+spent 3,206 requests at a bound. Even the successful D1 run used targets
+outside the optional range on that joint for 797 ticks. The sensor monitor
+started its search after nearly 62 s of arm motion and exhausted its 6 s
+time budget after 15.8 mm of search travel. Peak native contact force
+remained zero. The task failure was the lack of contact throughout the run.
+
+The extra pair scored **0/2** with zero teacher commands and no recorded
+physical violations. CUDA replay reproduced all 4,902 requests. Both
+also failed the separate loaded-hold benchmark. Increasing search time
+would leave the long detour and the under-load deflection unresolved.
+
+## Revision 3 — Learning recovery from complete autonomous cycles
+
+The qualified demonstration fit in revision 2 remains the parent. A
+separate distillation pass uses complete autonomous successes on the two
+training doors. This adds recent D1 examples from acquisition through
+withdrawal. These are policy outputs, kept separate from expert labels.
+The two original matched scoring recordings are excluded. Other runs on
+the same conditions and seed are present, so these trials measure task
+execution on familiar conditions.
+
+`scripts/prepare_full_a1_distillation.py` checks ordinary starts, a continuous
+learned command stream after inspection, physical and sensor completion,
+both stops and no reference commands or physical violations. Mixed-control
+prefixes, unsuccessful trials and teacher handoffs are excluded. Only
+measured geometry, inspection depth, encoder histories and acknowledged
+joint targets are exported as observations or labels. No score, stage or
+door identifier is an actor input.
+
+`scripts/distill_full_a1.py` assigns whole recordings before chunking.
+D1 has 16 training runs with 42,461 commands and two validation runs with
+5,196. D2 has 27 with 90,063 and two with 6,420. The sampler balances doors
+and recordings. A single ACT learns 12 increments, replanning every tick.
+Sine and cosine features encode the seven acknowledged joint angles at
+three scales. During training, joint offsets perturb the current position
+and receipt together. The target corrections spread the return over a
+chunk. This is a local approximation that preserves the logged tracking
+deflection and camera measurements. It does not simulate new contact.
+
+Selection measures accumulated command drift over 48 ticks on held-out
+sensor histories. The physical test uses the original motion admission,
+load checks, stop and completion criteria. The optional revision 2 limit
+is disabled. No donor network, trajectory, stage switch or recovery rule
+runs alongside the deployed network.
