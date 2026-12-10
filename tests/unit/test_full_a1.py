@@ -222,3 +222,56 @@ def test_perturbed_receipt_returns_over_chunk_and_keeps_padding_masked():
 
     torch.testing.assert_close(code(obs), code(same_ack))
     assert not torch.equal(code(obs), code(x))
+
+
+def test_posture_uses_receipt_initial_patch_and_live_normal_only():
+    import torch
+
+    from alexdoor_xas.policies.act.posture import posture_query
+
+    obs = torch.arange(123, dtype=torch.float32) / 100
+    query = posture_query(obs)
+    torch.testing.assert_close(query[:7], obs[:7] + obs[14:21])
+    torch.testing.assert_close(query[7:10], 0.3 * obs[110:113])
+    torch.testing.assert_close(query[10:], 0.08 * obs[116:119])
+    obs[:7] += 0.002
+    obs[14:21] -= 0.002
+    for region in (slice(7, 14), slice(21, 110), slice(113, 116), slice(119, None)):
+        obs[region] = torch.nan
+    torch.testing.assert_close(posture_query(obs), query)
+
+
+def test_posture_neighborhood_has_no_recording_order_or_common_distance_bias():
+    import torch
+
+    from alexdoor_xas.policies.act.posture import neighborhood
+
+    keys = torch.zeros(32, 13)
+    keys[:, 0] = torch.arange(32) * 0.001
+    query = torch.zeros(1, 13)
+    query[:, 0] = 0.0113
+    idx, weights = neighborhood(query, keys)
+    torch.testing.assert_close(weights.sum(1), torch.ones(1))
+    assert idx[0, 0] == 11
+    query[:, 9] += 0.005
+    other, shifted = neighborhood(query, keys.flip(0))
+    torch.testing.assert_close(keys[idx], keys.flip(0)[other])
+    torch.testing.assert_close(weights, shifted)
+
+
+def test_each_queued_increment_rebases_on_actual_receipt_and_reset_discards_tail():
+    from collections import deque
+
+    from alexdoor_xas.policies.act.full_a1 import FullTaskACT, FullTaskHistory
+
+    actor = FullTaskACT.__new__(FullTaskACT)
+    actor.history = FullTaskHistory(25.0)
+    actor.pending = deque(np.full(7, value) for value in (0.003, -0.001, 0.002))
+    x = np.zeros(123)
+    snapshot = {"obs": {"measured": x}}
+    for receipt, measured, change in [(0.1, 0.098, 0.003), (0.102, 0.101, -0.001)]:
+        x[:7] = measured
+        x[14:21] = receipt - measured
+        np.testing.assert_allclose(measured + actor.predict(snapshot), receipt + change)
+    actor.reset()
+    assert not actor.pending

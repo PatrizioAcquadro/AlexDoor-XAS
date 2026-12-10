@@ -395,3 +395,49 @@ started learned control with the existing native renderer and sensor runtime.
 The two Steel processes share the GPU and use separate caches and recordings.
 The checkpoint, autonomous source split, logs and launchers are in
 `outputs/evidence/a1-full-act-20261209/revision3/`.
+
+### Closed-loop result
+
+The third fit completed **0/2**. Both doors stayed closed without contact,
+teacher commands or recorded physical violations. Both the 2 s and 4 s
+stops passed. Neither sensor completion nor the separate loaded hold passed.
+CUDA replay reproduced all 1,032 requests exactly.
+
+D1 closed only 23 mm of the initial 162 mm gap in 463 commands. Its
+shoulder then exceeded the load model's calibrated position range by
+0.12 mrad. That small excursion was not a mechanical failure. The approach
+had already fallen behind by about 29 mm at 2 s. D2 closed most of its gap
+in six seconds but turned out of alignment before contact. The monitor
+stopped it 22 mm short after 569 commands. In both cases the first command
+differed slightly from the comparator. The accumulating motion error
+prevented the task. Short replay had preserved the recorded velocities,
+tracking deflections and camera histories as the predictions diverged.
+
+## Revision 4 — Single ACT with local posture features
+
+Use the same 43 training runs and four reserved recordings. The query
+contains the last seven acknowledged targets, the initial camera-selected
+patch offset and the latest measured panel normal. Cluster unordered
+training observations only. The 24 nearest centroids supply a weighted
+learned embedding and a local joint origin for the ACT decoder. Keys have
+no actions, ordering, source identity or phase. The learned residual and
+the displacement to that origin together predict twelve target increments.
+During fitting, perturb the receipt and distribute the return over the
+chunk. One decoder runs throughout.
+
+A preliminary checkpoint stalled from all four held-out starts when
+discarding eleven increments after every prediction. The initial maneuver
+reverses several joints over a short distance. Executing the full chunk
+carried the arm to the observed static plane from all four starts, also
+with the measured lateral offset perturbed by ±5 mm. This checks commanded
+kinematics only. A separate full-duration check supplies the recorded
+camera normal at each decision. It cannot measure contact or opening.
+
+The network now replans every 12 ticks (0.2 s). The runner still queries
+the A1 adapter every tick. Its query timing measures dispatch, including
+cached rows. The adapter adds the latest acknowledged target minus current
+measured position to each predicted increment. Each command passes through
+the original admission, slew, load and stop checks. The common inspection,
+perception, sensor-only finish monitor and subsequent stop checks stay
+outside the network. No switch, reference command or scripted withdrawal
+is enabled. Earlier checkpoints retain single-row execution.

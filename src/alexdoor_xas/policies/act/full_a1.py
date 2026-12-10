@@ -1,4 +1,4 @@
-"""One sensor-conditioned ACT, replanned each tick of the guarded A1 task."""
+"""One sensor-conditioned ACT with measured A1 feedback on every dispatch."""
 
 from collections import deque
 
@@ -18,6 +18,7 @@ from alexdoor_xas.dataset.full_a1 import (
 from alexdoor_xas.perception.contracts import validate_local_contact
 from alexdoor_xas.policies.act.config import ActModelCfg
 from alexdoor_xas.policies.act.model import ACTModel
+from alexdoor_xas.policies.act.posture import PostureACT, posture_query
 from alexdoor_xas.policies.rollout import B1Runner
 from alexdoor_xas.recording.b1 import as_numpy
 
@@ -102,38 +103,51 @@ class FullTaskACT:
         self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
         assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
         cfg = ActModelCfg(**payload["cfg"])
+        self.posture = payload["format"] == "full-a1-act-v4"
         self.feedback = payload["format"] == "full-a1-act-v3"
-        self.geometry = self.feedback or payload["format"] == "full-a1-act-v2"
+        self.geometry = self.posture or self.feedback or payload["format"] == "full-a1-act-v2"
         self.tool_pose = tool_pose
         if (
             not self.geometry and payload["format"] != "full-a1-act-v1"
         ) or cfg.chunk_size != HORIZON:
             raise ValueError("Expected a full-cycle A1 checkpoint")
-        self.center, self.spread, self.scale = (payload[k] for k in ("center", "spread", "scale"))
-        width = payload["state"]["obs_proj.weight"].shape[1]
-        self.model = ACTModel(width, 7, cfg).cuda().eval()
+        self.scale = payload["scale"]
+        if self.posture:
+            self.model = PostureACT(payload["state"]["keys"], cfg).cuda().eval()
+        else:
+            self.center, self.spread = payload["center"], payload["spread"]
+            width = payload["state"]["obs_proj.weight"].shape[1]
+            self.model = ACTModel(width, 7, cfg).cuda().eval()
         self.model.load_state_dict(payload["state"])
         self.history = FullTaskHistory(binding.config["inspection"]["waypoints"][-1][0])
         self.delivered_target = delivered_target
         self.target_bounds = None
         self.limited_predictions = 0
+        self.pending = deque()
 
     def reset(self, seed=0):
         self.history.reset()
         self.limited_predictions = 0
+        self.pending.clear()
 
     @torch.inference_mode()
     def predict(self, snapshot):
         x = snapshot["obs"]["measured"]
-        obs = torch.as_tensor(x, device=self.center.device, dtype=torch.float32)
-        inputs = (
-            feedback_input(obs, self.center, self.spread)
-            if self.feedback
-            else (obs - self.center) / self.spread
-        )
-        increments = self.model.predict(inputs[None])[0] * self.scale
-        # Only the first row is executed. Future tracking errors are unknown.
-        action = x[14:21] + increments[0].cpu().numpy()
+        if not self.pending:
+            obs = torch.as_tensor(x, device=self.scale.device, dtype=torch.float32)
+            if self.posture:
+                increments = self.model.increments(posture_query(obs)[None], self.scale)[0]
+            else:
+                inputs = (
+                    feedback_input(obs, self.center, self.spread)
+                    if self.feedback
+                    else (obs - self.center) / self.spread
+                )
+                increments = self.model.predict(inputs[None])[0, :1] * self.scale
+            self.pending.extend(increments.cpu().numpy())
+        # The plan contains target increments. Rebase each one on the actual
+        # receipt and current encoders, including after intervening clipping.
+        action = x[14:21] + self.pending.popleft()
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError("Invalid full-task A1 action")
         return action[None]
