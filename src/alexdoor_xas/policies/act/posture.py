@@ -56,7 +56,19 @@ def neighborhood(query, keys):
     return indices, (-0.5 * relative / variance).softmax(1)
 
 
-def pressure_feedback(increment, axis, velocity, demand, estimate, lower):
+def falling_load_relief(history, demand, lower, *, window_s, preload_n, contact_on_n):
+    """Fraction of braking to release as observed support falls below light preload."""
+    if len(history) != 3 or history[-1] >= min(demand, lower) or lower < contact_on_n:
+        return 0.0
+    first, second, current = history
+    # Require two falling intervals. Use the slower fall over the support
+    # window so an isolated low sample cannot trigger a forward correction.
+    decline = max(0.0, min(first - second, second - current))
+    projected = current - decline * window_s / DT
+    return max(0.0, min(1.0, (min(preload_n, current) - projected) / (preload_n - contact_on_n)))
+
+
+def pressure_feedback(increment, axis, velocity, demand, estimate, lower, *, relief=0.0):
     """Trim only the normal component of the ACT increment using observed support."""
     # Scale continuously with predicted load and measured support. The calibrated
     # contact-on level is 0.03 N and the nominal light preload is 0.10 N.
@@ -68,6 +80,8 @@ def pressure_feedback(increment, axis, velocity, demand, estimate, lower):
     relative = axis @ (DT * velocity - increment)
     trim = relative + DT * limit * (demand - estimate) / 2.0
     trim = min(DT * limit, max(-DT * limit, trim))
+    if trim < 0 and axis @ increment > 0:
+        trim *= 1 - relief
     return increment + weight * trim * axis / max(axis @ axis, 0.01**2)
 
 

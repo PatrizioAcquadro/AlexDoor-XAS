@@ -22,6 +22,7 @@ from alexdoor_xas.policies.act.posture import (
     PostureACT,
     contact_features,
     denoise_patch,
+    falling_load_relief,
     posture_query,
     pressure_feedback,
     release_preload,
@@ -112,9 +113,13 @@ class FullTaskACT:
         cfg = ActModelCfg(**payload["cfg"])
         self.live = payload["live"] if payload["format"] == "full-a1-act-v7" else None
         self.patch_prior = payload.get("patch_prior")
+        self.recovery = (
+            payload["pressure_recovery"] if payload["format"] == "full-a1-act-v8" else None
+        )
+        self.force_history = deque(maxlen=3)
         self.pressure = (
             payload["pressure"]
-            if payload["format"] in ("full-a1-act-v5", "full-a1-act-v6")
+            if payload["format"] in ("full-a1-act-v5", "full-a1-act-v6", "full-a1-act-v8")
             else None
         )
         self.posture = (
@@ -163,6 +168,7 @@ class FullTaskACT:
 
     def reset(self, seed=0):
         self.history.reset()
+        self.force_history.clear()
         self.limited_predictions = 0
         self.pending.clear()
         self.initial_code = None
@@ -170,6 +176,12 @@ class FullTaskACT:
     @torch.inference_mode()
     def predict(self, snapshot):
         x = snapshot["obs"]["measured"]
+        if self.recovery is not None:
+            load = snapshot["obs"].get("load")
+            if load is None:
+                self.force_history.clear()
+            else:
+                self.force_history.append(float(load[0]))
         if not self.pending:
             obs = torch.as_tensor(x, device=self.scale.device, dtype=torch.float32)
             if self.posture:
@@ -208,11 +220,16 @@ class FullTaskACT:
             if lower > 0:
                 _, jac = self.chain.forward(self.chain.array(x[None, :7]))
                 axis = x[116:119] @ self.rotation @ jac[0, :3].cpu().numpy()
+                remaining = sum(self.pending, increment.copy())
+                relief = 0.0
+                if self.recovery is not None and axis @ remaining > 0:
+                    relief = falling_load_relief(
+                        self.force_history, self.demand, lower, **self.recovery
+                    )
                 supported = pressure_feedback(
-                    increment, axis, x[7:14], self.demand, estimate, lower
+                    increment, axis, x[7:14], self.demand, estimate, lower, relief=relief
                 )
                 if self.patch_prior is not None:
-                    remaining = sum(self.pending, increment.copy())
                     unloaded, fraction = release_preload(increment, remaining, x[14:21], axis)
                     increment = unloaded + (1 - fraction) * (supported - increment)
                 else:

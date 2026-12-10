@@ -661,3 +661,28 @@ delivered target advanced 0.144 mm. The ACT expected 0.325 N while the
 latest sensor interval measured 0.085 N. The pressure loop continued
 to slow the request as support fell. The coasting finish had yet to
 start. See `outputs/evidence/a1-full-act-20261209/revision8/`.
+
+## Revision 9 — Preserve the ACT's forward request when contact is fading
+
+Keep the revision 8 motor weights, learned pressure demands, camera settings
+and execution limits. The external pressure controller uses the latest three
+completed sensor intervals and the calibrated 100 ms support window. When two
+successive declines place measured load below both the ACT's demand and the
+window's lower force estimate, extrapolate the slower decline over the window.
+As the projected force falls through the light preload range, reduce the
+braking applied to an inward ACT increment in a net inward chunk. The
+maximum change restores the ACT's requested forward increment. The existing
+admission and stop monitors check every delivered target.
+
+The 0.10 N preload, 0.03 N contact-on level and window duration come from the
+matched setup and contact monitor. This actuator feedback receives only
+observed force and the ACT's own increments. The causal camera, encoder
+measurements, acknowledged setpoints and seven relative A1 joint targets
+follow revision 8. One checkpoint controls both doors.
+
+Replaying the same revision 8 observations on CUDA changed nine D1
+commands, including eight successive commands as support faded at 23°.
+The largest increase along the panel normal was 0.094 mm per dispatch.
+Seventeen D2 push commands changed. All 231 requests from the beginning of
+D2's reversal through settling agreed with the previous actuator response.
+Fresh Steel trials test how these corrections affect the subsequent observations.

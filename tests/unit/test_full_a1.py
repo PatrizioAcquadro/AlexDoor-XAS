@@ -266,6 +266,8 @@ def test_each_queued_increment_rebases_on_actual_receipt_and_reset_discards_tail
 
     actor = FullTaskACT.__new__(FullTaskACT)
     actor.pressure = None
+    actor.recovery = None
+    actor.force_history = deque([0.4])
     actor.history = FullTaskHistory(25.0)
     actor.pending = deque(np.full(7, value) for value in (0.003, -0.001, 0.002))
     x = np.zeros(123)
@@ -275,7 +277,7 @@ def test_each_queued_increment_rebases_on_actual_receipt_and_reset_discards_tail
         x[14:21] = receipt - measured
         np.testing.assert_allclose(measured + actor.predict(snapshot), receipt + change)
     actor.reset()
-    assert not actor.pending
+    assert not actor.pending and not actor.force_history
 
 
 def test_load_feedback_tracks_surface_without_changing_tangent_or_free_motion():
@@ -316,6 +318,25 @@ def test_pressure_reading_must_match_encoder_clock():
         actor.load_observation(snapshot, sample)
 
 
+def test_falling_support_only_releases_braking_on_the_learned_advance():
+    from alexdoor_xas.policies.act.posture import falling_load_relief, pressure_feedback
+
+    config = dict(window_s=0.1, preload_n=0.1, contact_on_n=0.03)
+    for history in ((0.2,), (0.2, 0.21, 0.05), (0.12, 0.11, 0.12), (0.3, 0.28, 0.27)):
+        assert falling_load_relief(history, 0.3, 0.2, **config) == 0
+    for lower, expected in ((0.01, 0), (0.17, 1)):
+        assert falling_load_relief((0.2, 0.15, 0.10), 0.3, lower, **config) == expected
+    axis = np.array([0.5, 0, 0, 0, 0, 0, 0])
+    inc = np.full(7, 0.0004)
+
+    def trim(step, weight):
+        return pressure_feedback(step, axis, np.zeros(7), 0.3, 0.1, 0.17, relief=weight)
+
+    np.testing.assert_array_equal(trim(inc, 1.0), inc)
+    assert trim(inc, 0)[0] < trim(inc, 0.5)[0] < inc[0]
+    np.testing.assert_array_equal(trim(-inc, 1.0), trim(-inc, 0.0))
+
+
 def test_unloaded_start_needs_no_contact_receipt_but_pressure_demand_does():
     from collections import deque
 
@@ -325,6 +346,7 @@ def test_unloaded_start_needs_no_contact_receipt_but_pressure_demand_does():
 
     actor = FullTaskACT.__new__(FullTaskACT)
     actor.pressure = np.array([0.0])
+    actor.recovery = None
     actor.pending = deque([np.full(7, 0.001), np.full(7, 0.002)])
     snapshot = {"obs": {"measured": np.zeros(123)}}
     actor.load_observation(snapshot, None)
