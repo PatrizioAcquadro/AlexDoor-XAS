@@ -389,7 +389,9 @@ inputs fixed and cannot establish task success.
 
 The matched Steel pair uses a copy of the experiment runtime at `03318c5`
 with the revised ACT, isolated from the concurrent development changes.
-The first Blackwell launch lacked the native renderer path and ended
-before action. The separate retry uses the installed Blackwell renderer.
+Two Blackwell launches ended before any arm commands, first on a missing
+renderer path and then on a stale Point2Pose interpreter link. Both doors
+started learned control with the existing native renderer and sensor runtime.
+The two Steel processes share the GPU and use separate caches and recordings.
 The checkpoint, autonomous source split, logs and launchers are in
 `outputs/evidence/a1-full-act-20261209/revision3/`.
