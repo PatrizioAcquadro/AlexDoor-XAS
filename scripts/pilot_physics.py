@@ -2131,6 +2131,7 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
                 if args.limit_a1_setpoints
                 else None,
                 limited_predictions=policy.limited_predictions,
+                withdrawal_reference="last_confirmed_contact",
                 release_switch_time_s=runner.observed_opening.coast_anchor_s,
                 release_coast_time_s=runner.observed_opening.coast_time_s,
                 observed_opening_goal_deg=runner.observed_opening.goal_deg,

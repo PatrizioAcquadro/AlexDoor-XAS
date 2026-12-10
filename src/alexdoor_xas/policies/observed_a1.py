@@ -120,10 +120,16 @@ class ObservedOpening:
                 rate = self._loaded_turn_rate(now, angle)
             else:
                 self.turn_history.clear()
+        if self.passive_finish:
+            # Remember the measured hand at each confirmed contact, including recontact.
+            # A completed withdrawal does not require a prediction made before release.
+            if current and contact.status == "contact":
+                self.coast_anchor_s = now
+                self.held_tool = tool.origin.copy()
+                self.withdrawing = False
+            eligible = current and self.held_tool is not None and abs(angle) >= self.minimum_opening
+            return self._settled_clear(eligible, now, angle, patch, contact, tool, joint_speed)
         if self.coast_time_s is not None:
-            # For the one-network rollout this is a passive scoring anchor only.
-            if self.passive_finish:
-                release_started = self.coast_anchor_s is not None
             if not release_started:
                 self.coast_ready = False
                 self.forecast_deg = None

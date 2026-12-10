@@ -28,6 +28,7 @@ from alexdoor_xas.policies.act.posture import (
     pressure_feedback,
     release_preload,
 )
+from alexdoor_xas.policies.purdue import ROBOT_POSITION_RESPONSE_BOUND_M
 from alexdoor_xas.policies.rollout import B1Runner
 from alexdoor_xas.recording.b1 import as_numpy
 
@@ -171,6 +172,7 @@ class FullTaskACT:
             raise ValueError("Invalid pressure reading")
         snapshot["obs"]["load"] = load
         if self.withdrawal_feedback:
+            snapshot["obs"]["supported_push"] = evidence.status == "contact" and load[1] > 0
             snapshot["obs"]["unloading"] = (
                 evidence.status == "unloading" and evidence.reason == "delivered_elastic_unloading"
             )
@@ -259,6 +261,19 @@ class FullTaskACT:
                 else:
                     increment = supported
         action = x[14:21] + increment
+        if snapshot["obs"].get("supported_push", False):
+            # Pace a loaded setpoint before it consumes the position-response envelope.
+            # Reserve one measured tick of hand travel. The dispatcher still checks the
+            # exact bounded target, sweep, force and actual robot response.
+            q = x[:7]
+            poses, _ = self.chain.forward(
+                self.chain.array(np.stack([q, q + action, q + DT * x[7:14]])), with_jacobian=False
+            )
+            xyz = poses[:, :3, 3].cpu().numpy()
+            lead, travel = np.linalg.norm(xyz[1:] - xyz[0], axis=1)
+            available = max(0.0, ROBOT_POSITION_RESPONSE_BOUND_M - travel)
+            if lead > available:
+                action = action * (available / lead)
         if action.shape != (7,) or not np.isfinite(action).all():
             raise ValueError("Invalid full-task A1 action")
         return action[None]

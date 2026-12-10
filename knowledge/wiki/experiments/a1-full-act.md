@@ -971,3 +971,38 @@ panel evidence directory. `fleet/final-review/final-results.json` joins all
 20 terminal physical measurements to their frozen verdicts. It includes
 the host and the original score path for each trial. The forecast
 reconstructions and sensor-only checks are in the same directory.
+
+## Revision 13 matched repeat
+
+Revision 13 uses the frozen revision 12 ACT weights. The completion monitor
+now measures withdrawal from the hand position at the **last sensor-confirmed
+contact**. Recontact resets the withdrawal reference and settling timer.
+Completion still requires retained opening of at least 41.5°, measured retreat,
+at least 10 mm of finger clearance and a stable two-second interval. Replaying
+the frozen recordings preserved the completion times of all 12 original passes.
+It recognized the three physically complete timeouts at 70.42 s (D1, 6211,
+door −5 mm), 81.30 s (D2, 6211, door +5 mm) and 81.20 s (D2, 6212, door
++5 mm). All five physically incomplete recordings remained incomplete.
+
+Three execution changes address the five earlier stops.
+
+- On the two D1 pushes that reached the 13 mm response limit, the controller
+  now paces the ACT request using measured hand motion and the remaining
+  position margin. Comparing the revised requests with the recorded next
+  hand positions puts the two stopping commands at 12.41 and 12.39 mm.
+  The physical response limit stays at 13 mm.
+- On D1 seed 6212, door −5 mm, the next withdrawal command moved outward
+  from the previous setpoint while one finger still moved inward relative
+  to the measured hand. Accounting for one control tick of encoder motion
+  made both fingertip displacements outward on that command in GPU replay.
+- On D1 seed 6212 centered, registration proposed a 1.31 m jump. On D2
+  seed 6212, door −5 mm, the tracker lost all point correspondences during
+  withdrawal. The controller now requests geometry at 30 Hz during supported
+  contact and unloading. Both trials still require a valid observed patch.
+  Whether fresher frames preserve it is a closed-loop question.
+
+The new Steel panel uses the same 20 seed, placement and door combinations,
+each assigned to the GPU host of its valid frozen run. Evidence and per-trial
+scores are under `outputs/evidence/a1-full-act-20261209/revision13/`.
+The replay results above describe the frozen trajectories. The new physical
+and sensor outcomes are pending.

@@ -1177,17 +1177,21 @@ def test_loaded_panel_turn_with_coasting_or_standard_withdrawal(direction, coast
         return progress.update(obs, evidence, tool, np.zeros(7), started and not passive)
 
     assert not update(0, 0, status="separated")
+    # The passive run releases before its loaded forecast would reach the goal.
+    push_rate = 0.5 if passive else 2.0
     for i in range(1, 31):
-        assert not update(i, 39.0 + 2 * i / 60)
+        assert not update(i, 39.0 + push_rate * i / 60)
         assert not progress.coast_ready
-    assert not update(31, 39.0 + 2 * 31 / 60)
-    assert bool(progress.coast_ready) == coasting and not progress.held
+    assert not update(31, 39.0 + push_rate * 31 / 60)
+    assert bool(progress.coast_ready) == (coasting and not passive) and not progress.held
+    if passive:
+        assert progress.coast_anchor_s == 31 / 60
     now = 31 / 60
     assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.15) == pytest.approx(
-        direction * np.deg2rad(2) / 60
+        direction * np.deg2rad(push_rate) / 60
     )
     assert progress.panel_yaw_step(now, (1, "p"), max_rate=0.15) == 0
-    assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.01) == 0
+    assert progress.panel_yaw_step(now, (0, "p"), max_rate=0.005) == 0
     assert progress.panel_yaw_step(32 / 60, (0, "p"), max_rate=0.15) == 0
     if not coasting:
         assert progress.forecast_deg is None

@@ -81,6 +81,17 @@ def sensor_check(root, report, setup, dt, q, dq, times, calibration, urdf):
         tail.append(angle)
     seconds = max(0, len(tail) - 1) * dt
     anchor = report["release_switch_time_s"]
+    if (
+        report.get("withdrawal_reference") == "last_confirmed_contact"
+        and report["runner"]["reason"] == "observed_task_complete"
+    ):
+        last_contact = max(
+            (t for t, (_, status, _) in observed.items() if status == "contact"), default=None
+        )
+        require(
+            anchor is not None and last_contact == round(anchor / dt),
+            "Not the last observed contact",
+        )
     result = dict(complete=False, observed_ticks=len(observed), clear_s=seconds)
     if anchor is None or seconds < setup.stabilization_min_s - 1e-8:
         return result

@@ -61,19 +61,27 @@ def recorded_coasting_finish(report, rows, setup, dt):
     goal = report["observed_opening_goal_deg"]
     threshold = np.deg2rad(goal - setup.tie_deg)
     switch = report["release_switch_time_s"]
+    last_contact = report.get("withdrawal_reference") == "last_confirmed_contact"
     anchor = None
     since = last = None
     cleared = recontact = False
     tail = deque(maxlen=round(setup.stabilization_window_s / dt))
     for row in rows:
         t = row["time_s"]
-        if switch is None or t < switch - 1e-8:
+        if last_contact:
+            if anchor is None and not row.get("valid_contact"):
+                continue
+        elif switch is None or t < switch - 1e-8:
             continue
         if last is not None and abs(t - last - dt) > 1e-8:
             raise ValueError("Independent coasting evaluation clock gap")
         last = t
         position = np.asarray(row["tool_position"])
-        if abs(t - switch) <= 1e-8 and row["valid_contact"] and row["learned_command"]:
+        if (
+            (last_contact or abs(t - switch) <= 1e-8)
+            and row["valid_contact"]
+            and row["learned_command"]
+        ):
             anchor = (position, np.asarray(row["panel_normal"]))
         gap = row["surface_separation_m"]
         free = gap is not None and gap >= 0.01 and not any(row["native_force_n"])

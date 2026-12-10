@@ -18,6 +18,8 @@ from alexdoor_xas.perception.contracts import (
 from alexdoor_xas.policies.common.b1_contract import PilotBinding
 from alexdoor_xas.qualification.synthetic_probe import ContactLoad
 
+ROBOT_POSITION_RESPONSE_BOUND_M = 0.013
+
 
 def contact_status(history, force_limit):
     """Reuse exact distal/panel classifications at every physics substep."""

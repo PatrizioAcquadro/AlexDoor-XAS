@@ -383,7 +383,7 @@ def test_withdrawal_lag_correction_respects_the_learned_stroke_and_encoder_direc
     axis = np.array([0.5, 0, 0, 0, 0, 0, 0])
     offset = np.array([0.003, 0.012, 0, 0, 0, 0, 0])
     row = np.array([-0.002, 0.01, 0, 0, 0, 0, 0])
-    for plan, expected in [(row, -0.004), (2 * row, -0.005)]:
+    for plan, expected in [(row, -0.004), (2 * row, -0.005 - 0.002 / 60)]:
         result = compensate_withdrawal_lag(row, plan, offset, row, axis)
         np.testing.assert_allclose(result[0], expected)
         np.testing.assert_array_equal(result[1:], row[1:])

@@ -37,10 +37,9 @@ from alexdoor_xas.perception.workspace import (
     ObservedBackground,
     StaticWorkspaceSupport,
 )
+from alexdoor_xas.policies.purdue import ROBOT_POSITION_RESPONSE_BOUND_M
 from alexdoor_xas.policies.rollout import Command
 from alexdoor_xas.recording.b1_runtime import array
-
-ROBOT_POSITION_RESPONSE_BOUND_M = 0.013
 
 # Match the unchanged Purdue importer and authored USD rigid-body filters.
 BODY_FILTERS = (
@@ -1461,9 +1460,15 @@ def observed_pilot_runtime(
 
     contact_log = (Path(output) / "operational-contact.jsonl").open("x")
 
+    fast_geometry_states = (
+        ("contact", "unloading") if config.get("track_unloading_at_contact_rate") else ("contact",)
+    )
+
     def record_contact(evidence):
         if contact_period is not None:
-            geometry.inference_period_s = contact_period if evidence.status == "contact" else period
+            geometry.inference_period_s = (
+                contact_period if evidence.status in fast_geometry_states else period
+            )
         contact_log.write(json.dumps(asdict(evidence), allow_nan=False) + "\n")
         contact_log.flush()
 

@@ -93,6 +93,7 @@ def test_coasting_finish_requires_retained_clearance_after_a_loaded_learned_swit
         row(
             i / 60,
             loaded=False,
+            valid_contact=False,
             tool_position=[-0.03, 0, 0],
             native_force_n=[0, 0],
             surface_separation_m=0.03,
@@ -102,6 +103,13 @@ def test_coasting_finish_requires_retained_clearance_after_a_loaded_learned_swit
         for i in range(1, 122)
     ]
     assert coasting_finish_result(report, rows, setup, 1 / 60)["passed"]
+    observed = dict(
+        report, withdrawal_reference="last_confirmed_contact", release_switch_time_s=1 / 60
+    )
+    assert coasting_finish_result(observed, rows, setup, 1 / 60)["passed"]
+    recontact = rows.copy()
+    recontact[3] = dict(initial, time_s=3 / 60)
+    assert not coasting_finish_result(observed, recontact, setup, 1 / 60)["physical"]
     mixed = dict(report, full_task_eligible=False)
     assert recorded_coasting_finish(mixed, rows, setup, 1 / 60)["passed"]
     with pytest.raises(ValueError, match="ordinary learned"):

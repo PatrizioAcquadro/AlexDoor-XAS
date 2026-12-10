@@ -52,7 +52,8 @@ def compensate_withdrawal_lag(increment, remaining, deflection, velocity, axis):
     # Spend only the inward normal offset of the acknowledged target and at
     # most the outward travel in the current ACT plan. Leave the other joint
     # components of the learned request intact.
-    distance = min(axis @ deflection, -(axis @ remaining))
+    # The setpoint takes effect over the next interval while the hand is moving out.
+    distance = min(axis @ (deflection - DT * velocity), -(axis @ remaining))
     if distance <= 0:
         return increment
     return increment - distance * axis / max(axis @ axis, 0.01**2)
