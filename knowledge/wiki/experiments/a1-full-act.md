@@ -874,7 +874,7 @@ The 20 prospective Steel trials cross D1 and D2 with reset seeds 6211 and
 6212 at five ordinary closed-door starts. One is centered. Two translate
 the door by −5 or +5 mm along world Y with the arm parked as before. Two
 rotate the parked right shoulder Y by −1° or +1° with the door centered.
-Lighting stays at 90%. Every trial runs on the original Blackwell GPU.
+Lighting stays at 90%.
 The two successful seed-6200 runs are comparison recordings outside this
 panel's denominator.
 
@@ -892,3 +892,34 @@ recordings this procedure reproduced the sustained opening, physical finish,
 sensor results and both stops. Failed trials are compared with the same-door
 centered success at contact or first dispatch, retaining the observed decision,
 last learned request and physical state. The repeatability verdict is pending.
+
+The initial Blackwell-only schedule was distributed before the first repeat
+was scored. Blackwell keeps both centered seeds and seed 6211 at door Y −5 mm
+on both doors. Elabs 1–5 share the other fourteen cases, one trial per GPU.
+Each free worker takes the next case without waiting for its paired door.
+Raw recordings stay on the worker. Scores, CUDA replays and failure comparisons
+return to the workstation as each trial finishes.
+
+All six hosts passed the frozen input manifest and reported matching Isaac Lab,
+Newton, Warp, OVRTX and PyTorch versions. The audit identifies the host and GPU
+and checks the robot file against the frozen digest. It reproduced both
+original centered scores. Results now include variation across RTX 3090, RTX
+4090 and RTX PRO 6000 Blackwell GPUs. The panel alone cannot isolate a hardware
+effect from a seed or starting-position effect. The allocation and host records
+are under `revision12-frozen-panel/fleet/` in the same evidence directory.
+
+The first scored repeat, centered D1 at seed 6211 on Blackwell, acquired
+valid contact at 40.10 s. At 60.05 s the door was 32.22° open and both
+the sensor monitor and physical evaluator still reported supported contact.
+Measured hand lag relative to the requested endpoint had grown from 11.62 mm
+to the controller's 13 mm response limit in two seconds. That first crossing
+stopped the push before withdrawal. Rotation remained within its limit.
+The original success had 7.33 mm of lag at the same elapsed contact time.
+Both stop checks passed with zero physical violations or teacher commands.
+
+Centered D2 passed on the same seed. It finished at 42.66° with 45.05 mm
+of physical clearance, sensor confirmation and both stops. On Elab2, three
+separate attempts submitted zero ACT commands because Point2Pose could not
+compile its CUDA kernel. Their original records are retained. Clean reruns
+provide the policy verdicts for those conditions. The per-case tally,
+including pending cases, is `fleet/verified-results.json`.
