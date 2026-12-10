@@ -441,3 +441,33 @@ the original admission, slew, load and stop checks. The common inspection,
 perception, sensor-only finish monitor and subsequent stop checks stay
 outside the network. No switch, reference command or scripted withdrawal
 is enabled. Earlier checkpoints retain single-row execution.
+
+Implementation `187a07f` trained for 24,000 updates on one Gilbreth A100
+(job 13015291, 571 s allocated). Update 9,000 achieved the lowest
+120-tick drift in the single-row validation diagnostic. With full chunks
+it reached the observed plane from all 12 original or perturbed starts.
+With logged camera normals, commanded retreat reached about 41 mm on all
+four reserved sequences. The deployment checkpoint matches the final
+selection byte for byte. Training records and the independent checks are in
+`outputs/evidence/a1-full-act-20261209/revision4/`.
+
+### Matched Steel result
+
+Both doors made contact. The same ACT completed **0/2** open-and-clear
+trials and **0/2** loaded holds. Both sensor finishes were false. Both
+stops passed on each door, with zero teacher commands or physical
+violations. CUDA replay reproduced all 1,947 requests. The first dispatch
+differed by less than 0.02 mrad from the comparator on either door.
+The first consequential divergence was a loss of pressure during opening.
+
+| Door | Valid contact ticks | Sustained | Final | Peak force | Final clearance |
+|---|---:|---:|---:|---:|---:|
+| D1 | 247 | 3.98° | 4.82° | 2.77 N | 0.17 mm |
+| D2 | 91 | 0.97° | 1.73° | 4.65 N | 0.32 mm |
+
+Near the end, D1's target advanced at about 8–9 mm/s along the tool
+axis while the hand moved at 10–11 mm/s. D2 showed about 5.9 versus
+7 mm/s. Pressure decreased on both. D1 lost all native force for three
+ticks before a weak final sample. D2 ended with five unloaded ticks.
+Both stopped on uncertain or lost load before withdrawal. The small
+gaps alone do not diagnose this failure.
