@@ -602,3 +602,40 @@ feedback replay. Its deployment path agreed with the training feature
 path across all 11,616 decisions in the four held recordings. These are
 recorded-sensor checks. The matched Steel trials use the same checkpoint
 for both doors.
+
+### Matched Steel result
+
+Revision 7 (`de685c2`) finished **0/2**, compared with **2/2** for the
+frozen baseline. Both starts matched the reference joints, lighting, reset
+seed and physical setup. The first applied commands agreed within 0.005 mrad.
+CUDA replay reproduced all 2,019 requests. Both stop windows passed on both
+doors. Teacher commands and recorded physical violations were zero. Neither
+sensor finish fired. The separate loaded-hold result was 0/2.
+
+| Door | Sustained | Final | Final hand gap | First consequential divergence |
+|---|---:|---:|---:|---|
+| D1 | 6.55° | 7.28° | 0.22 mm | All 24 native samples in the final 100 ms carried fingertip load. The camera and encoder estimate placed the wrist 0.79° from the panel normal. The 4.21° geometry allowance exhausted the 5° alignment budget. The frozen success was at 7.15° at the same elapsed time. |
+| D2 | 0.72° | 1.46° | 0.23 mm | Contact began at 37.40 s in both runs. In the final 100 ms the new ACT retained load in 3/24 native samples, with zero force in the last eight. The frozen success retained contact at the same time. |
+
+D2's early contact loss recurred when the motor relied on its newly learned
+response to measured load. Revision 6, which included continuous pressure
+feedback, retained contact to 41.06° and withdrew. The two versions also
+differ in motor weights and replanning interval, so this comparison cannot
+isolate the effect of pressure compensation alone.
+
+## Revision 8 — Reobserve the panel during push and withdrawal
+
+Use the full-task revision 6 ACT and its existing pressure compensation on
+both doors. This is a sensor-processing comparison using that exact motor
+checkpoint. D1 previously stopped when the visible patch could no longer
+certify the wrist orientation. D2 withdrew, then lost all native material
+correspondences before completing the settling window.
+
+Both runs use the same six-batch camera recipe. The tracker can retain 180
+reference points and retry registration from its previous supported pose
+using current measured correspondences. It can remeasure the originally
+selected patch on its current depth component. An earlier four-trial study
+tested these settings with a different controller. Physical setup, 90% light,
+seed 6200, safety limits and scoring follow the frozen comparison. The actor
+receives the resulting causal measurements and its acknowledged commands.
+The camera pipeline runs outside the ACT. See [[a1-contact-plateau#Camera recovery and wrist lag on D1]].
