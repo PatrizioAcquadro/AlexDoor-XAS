@@ -565,3 +565,40 @@ or a recorded physical violation. The separate loaded-hold score was 0/2.
 Both failures occurred after contact acquisition. D1 gives no evidence of a
 physical collision or a grossly misaligned wrist. D2 gives evidence of
 physical withdrawal, with settling and sensor completion unconfirmed.
+
+## Revision 7 — Train the motor on observed contact feedback
+
+The revision 6 ACT chose motion from acknowledged joint targets, an initial
+camera patch and the current panel normal. Load feedback and actuator
+unloading were applied outside its decoder. Its motor could not distinguish
+two observations with the same query but different wrist lag or contact force.
+
+Fine-tune that ACT using current encoder speeds, the difference between the
+last applied target and measured angles, the current patch offset, the
+wrist-to-normal axis difference and the preceding interval's load estimate.
+Normalize these channels on training rows alone. The initial inspection has
+no preceding contact command and uses zero initial load. The ACT predicts
+12 target increments and refreshes its plan after three dispatches (50 ms).
+The action at every tick is the last acknowledged target plus its predicted
+increment minus the current measured seven-joint position. This version has
+no external pressure trim or unloading command. Inspection, observation
+processing, target and slew limits, physical admission, completion sensing
+and both stop checks remain outside the network.
+
+The warm start retains supervised pretraining and the earlier fine-tuning
+on autonomous successes. The new motor fit uses the same 43 complete
+training recordings. Four other entire recordings remain reserved.
+Each door and recording keeps its previous total sampling weight.
+Within each recording, 70% is uniform over the whole episode, 3% is
+reserved for the genuine first command, 7% for the first chunk, and
+10% each for the windows around sustained load onset and release.
+Measured load determines the sampling windows offline. No phase,
+door identifier, outcome or future load is an actor input. Neither
+matched comparator nor failed Steel trial provides a motor target.
+
+Gilbreth A100 job 13021402 ran 10,000 updates in a 235 s allocation
+(0.065 GPU-hours). The final checkpoint ranked highest on the held
+feedback replay. Its deployment path agreed with the training feature
+path across all 11,616 decisions in the four held recordings. These are
+recorded-sensor checks. The matched Steel trials use the same checkpoint
+for both doors.

@@ -14,6 +14,11 @@ def posture_query(x):
     )
 
 
+def contact_features(x, force):
+    """Measured speed, actuator deflection, patch offset, axis error and interval load."""
+    return torch.cat((x[..., 7:21], x[..., 113:116], x[..., 119:122], force[..., None]), -1)
+
+
 def denoise_patch(patch, examples, bandwidth):
     """Local spatial median of training starts, with a smooth distance kernel."""
     delta = examples - patch[..., None, :]
@@ -67,14 +72,14 @@ def pressure_feedback(increment, axis, velocity, demand, estimate, lower):
 
 
 class PostureACT(ACTModel):
-    def __init__(self, keys, cfg):
-        super().__init__(keys.shape[1], 7, cfg)
+    def __init__(self, keys, cfg, extra_inputs=0):
+        super().__init__(keys.shape[1] + extra_inputs, 7, cfg)
         self.register_buffer("keys", keys)
         self.tokens = nn.Embedding(len(keys), cfg.d_model)
         nn.init.normal_(self.tokens.weight, std=0.01)
 
     def context(self, query):
-        index, weights = neighborhood(query, self.keys)
+        index, weights = neighborhood(query[:, : self.keys.shape[1]], self.keys)
         attention = weights.unsqueeze(1)
         # Keys contain observations only, with no actions, order, time or episode identity.
         offset = ((self.keys[index, :7] - query[:, None, :7]) * weights[..., None]).sum(1)

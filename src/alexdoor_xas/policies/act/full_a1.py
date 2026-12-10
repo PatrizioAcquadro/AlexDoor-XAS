@@ -20,6 +20,7 @@ from alexdoor_xas.policies.act.config import ActModelCfg
 from alexdoor_xas.policies.act.model import ACTModel
 from alexdoor_xas.policies.act.posture import (
     PostureACT,
+    contact_features,
     denoise_patch,
     posture_query,
     pressure_feedback,
@@ -109,15 +110,18 @@ class FullTaskACT:
         self.binding, self.robot_asset = binding, RobotAssetRef.from_dict(payload["robot"])
         assert_checkpoint_runtime_compatible(self.robot_asset, robot_asset)
         cfg = ActModelCfg(**payload["cfg"])
-        self.patch_prior = (
-            payload.get("patch_prior") if payload["format"] == "full-a1-act-v6" else None
-        )
+        self.live = payload["live"] if payload["format"] == "full-a1-act-v7" else None
+        self.patch_prior = payload.get("patch_prior")
         self.pressure = (
             payload["pressure"]
             if payload["format"] in ("full-a1-act-v5", "full-a1-act-v6")
             else None
         )
-        self.posture = self.pressure is not None or payload["format"] == "full-a1-act-v4"
+        self.posture = (
+            self.live is not None
+            or self.pressure is not None
+            or payload["format"] == "full-a1-act-v4"
+        )
         self.feedback = payload["format"] == "full-a1-act-v3"
         self.geometry = self.posture or self.feedback or payload["format"] == "full-a1-act-v2"
         self.tool_pose = tool_pose
@@ -127,7 +131,8 @@ class FullTaskACT:
             raise ValueError("Expected a full-cycle A1 checkpoint")
         self.scale = payload["scale"]
         if self.posture:
-            self.model = PostureACT(payload["state"]["keys"], cfg).cuda().eval()
+            extra = 0 if self.live is None else len(self.live["mean"])
+            self.model = PostureACT(payload["state"]["keys"], cfg, extra).cuda().eval()
         else:
             self.center, self.spread = payload["center"], payload["spread"]
             width = payload["state"]["obs_proj.weight"].shape[1]
@@ -169,11 +174,20 @@ class FullTaskACT:
             obs = torch.as_tensor(x, device=self.scale.device, dtype=torch.float32)
             if self.posture:
                 query = posture_query(obs)[None]
+                first = self.initial_code is None
                 if self.patch_prior is not None:
                     if self.initial_code is None:
                         self.initial_code = 0.3 * denoise_patch(obs[110:113], **self.patch_prior)
                     query[:, 7:10] = self.initial_code
+                if self.live is not None:
+                    # Inspection has no preceding admitted contact interval.
+                    force = 0.0 if first else snapshot["obs"]["load"][0]
+                    signals = contact_features(obs, obs.new_tensor(force))
+                    signals = ((signals - self.live["mean"]) / self.live["std"]).clamp(-6, 6)
+                    query = torch.cat((query, signals[None]), -1)
                 increments = self.model.increments(query, self.scale)[0]
+                if self.live is not None:
+                    increments = increments[: self.live["dispatch_rows"]]
                 if self.pressure is not None:
                     self.demand = float(self.model.expected_pressure(query, self.pressure)[0])
             else:
@@ -231,7 +245,7 @@ class FullTaskACT:
             snapshot = self.history.snapshot(
                 observation.time_s, observation.generation, self.delivered_target(), geometry
             )
-            if self.pressure is not None:
+            if self.pressure is not None or self.live is not None:
                 self.load_observation(snapshot, self.contact.result)
             action = self.predict(snapshot)
             if self.target_bounds is None:
@@ -250,7 +264,7 @@ def full_task_runner(checkpoint, observer, io, motion, *, max_speed=None):
     policy = FullTaskACT(
         checkpoint, observer.binding, io.robot_asset, io.delivered_arm_target, io.tool_pose
     )
-    if policy.pressure is not None:
+    if policy.pressure is not None or policy.live is not None:
         policy.set_force_sensor(
             io.tool_fk.chain, io.calibration["root_world"], io.safety.checks.contact_monitor
         )
