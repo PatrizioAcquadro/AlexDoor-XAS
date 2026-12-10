@@ -286,6 +286,7 @@ class B1Runner:
         pilot_inference_only=False,
         admission_source=None,
         observed_opening=None,
+        certify_policy_withdrawal=False,
     ):
         if observer.binding != policy.binding or io.binding != policy.binding:
             raise ValueError("Policy and observer perception bindings differ")
@@ -305,6 +306,7 @@ class B1Runner:
         self.joint_push = None
         self.joint_release = None
         self.observed_opening = observed_opening
+        self.certify_policy_withdrawal = certify_policy_withdrawal
         self.source_options = dict(
             temporal_ensemble=temporal_ensemble, n_action_steps=n_action_steps
         )
@@ -355,9 +357,11 @@ class B1Runner:
 
     def motion_safety_reason(self, stage):
         release = self.joint_release
-        if release is not None and release.started_s is not None and release.parked_s is None:
-            # Between commands the observed monitor can certify unloading, but
-            # only the dispatcher can check the next requested and applied motion.
+        if self.certify_policy_withdrawal or (
+            release is not None and release.started_s is not None and release.parked_s is None
+        ):
+            # The monitor can defer orientation only after acknowledged unloading.
+            # Dispatch then checks the new request, bounded target and sweep.
             return self.io.safety_reason(stage, defer_unloading_orientation=True)
         return self.io.safety_reason(stage)
 

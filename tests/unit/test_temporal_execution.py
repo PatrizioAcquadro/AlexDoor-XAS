@@ -457,6 +457,34 @@ def test_learned_withdrawal_uses_dispatch_check_until_parking(replay_runner):
     ]
 
 
+def test_single_policy_withdrawal_reaches_dispatch_with_the_orientation_check_pending(
+    replay_runner,
+):
+    runner, io, *_ = replay_runner
+    runner.certify_policy_withdrawal = True
+    assert runner.joint_release is None
+    execute = io.execute
+    checked = []
+
+    def check(stage, *, defer_unloading_orientation=False):
+        if stage != "inspect" and len(io.commands) == 2:
+            checked.append(defer_unloading_orientation)
+            if not defer_unloading_orientation:
+                return "observed_contact_orientation"
+        return ""
+
+    def dispatch(command):
+        if len(io.commands) == 2:
+            raise ValueError("uncertified_next_withdrawal")
+        execute(command)
+
+    io.safety_reason = check
+    io.execute = dispatch
+    result = runner.run(max_ticks=4)
+    assert result.reason == "invalid_execution: uncertified_next_withdrawal"
+    assert result.control_steps == 2 and checked == [True, True]
+
+
 def test_diagnostic_prefix_hands_off_once_with_live_ingress_and_never_calls_act_early(
     replay_runner,
 ):

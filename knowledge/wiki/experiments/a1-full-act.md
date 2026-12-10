@@ -778,4 +778,47 @@ D1 row and the following refused row. On the refused observation the revised
 target had 0.17 mm outward fingertip margin from the measured hand and
 0.92 mm from the last acknowledged setpoint. All D2 requests agreed with
 the parent checkpoint. These are command checks on the recorded states.
-The revision 11 closed-loop results are pending.
+
+### Matched Steel result
+
+Revision 11 completed **1/2** centered 90%-light trials on seed 6200.
+The frozen comparator completed 2/2. The same ACT controlled the full
+attempt on each door. Every one of the 5,816 dispatched requests was
+reproduced on CUDA. Both trials passed the 2 s and 4 s stops with zero
+teacher commands and zero recorded physical violations. The separate
+loaded-hold score was 0/2.
+
+| Door | Sustained loaded opening | Final opening | Final hand gap | Completion |
+|---|---:|---:|---:|---|
+| D1 | 39.67° | 41.03° | 22.31 mm | Withdrew under its own commands. The runner stopped at 64.983 s before sensor-confirmed clearance or settling. |
+| D2 | 41.08° | 42.68° | 45.19 mm | Retained physical opening and clearance for 2.93 s. Sensor replay confirmed 2.00 s clear and 36.32 mm retreat. |
+
+D1 had carried zero native force for the last 0.57 s. The observed
+finger separation intervals still included zero. The conservative wrist
+alignment estimate crossed the 5° contact limit while the monitor
+reported unloading. The full-task runner checked orientation between
+commands and stopped before requesting the next ACT row. It had routed
+the existing per-command geometric withdrawal check only for a separate
+release controller. At the matched time the frozen D1 trial was at
+39.83° with 1.48 mm gap and subsequently finished at 41.95° with
+51.14 mm gap. The revision 11 scores are in
+`outputs/evidence/a1-full-act-20261209/revision11/`.
+
+## Revision 12 — Check each outward ACT command during observed unloading
+
+Use the identical revision 11 checkpoint and camera settings. The full-task
+runner now lets the contact monitor defer a failed contact-orientation check
+to dispatch during an acknowledged withdrawal. Before executing the ACT row,
+the dispatcher requires a fresh motion admission, positive sweep clearance
+and outward movement of both fingertips over the observed normal uncertainty
+and one interval of panel motion. It checks the requested and bounded targets
+against the measured hand and the bounded target against the previous
+setpoint. Contact loss, missing evidence, unsafe force and movements that
+fail the withdrawal proof still stop execution.
+
+CUDA replay reproduced all 2,387 applied D1 requests and seven-joint targets.
+At the stopped observation, the next ACT row gave outward fingertip margins
+of 0.40 mm from the measured hand and 0.68 mm from the previous setpoint,
+using the recorded direction bound plus one control interval of panel motion.
+All three directional checks also passed with a wider 0.090 rad cone.
+This replay checks the command geometry. Fresh D1 and D2 Steel scores are pending.

@@ -326,4 +326,11 @@ def full_task_runner(checkpoint, observer, io, motion, *, max_speed=None):
         return observation
 
     observer.update = measured
-    return B1Runner(policy, observer, io, n_action_steps=1, admission_source=motion)
+    return B1Runner(
+        policy,
+        observer,
+        io,
+        n_action_steps=1,
+        admission_source=motion,
+        certify_policy_withdrawal=True,
+    )
