@@ -347,7 +347,6 @@ def run_pilot(argv, runtime):
     if args.full_a1_act and (
         not args.temporal_act
         or frozen
-        or not args.expert_reference
         or any(
             x is not None
             for x in (

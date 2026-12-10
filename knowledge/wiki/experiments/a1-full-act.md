@@ -867,3 +867,28 @@ The checkpoint, two raw-recording score summaries, CUDA replays,
 matched baseline comparisons and `pair-review.json` are in
 `outputs/evidence/a1-full-act-20261209/revision12/`. The checkpoint SHA-256
 is `ce60f72577de1610fa0f60208879ceb0b42f5db8c6941d42c91d279fe2e57285`.
+
+### Frozen revision 12 repeatability panel
+
+The 20 prospective Steel trials cross D1 and D2 with reset seeds 6211 and
+6212 at five ordinary closed-door starts. One is centered. Two translate
+the door by −5 or +5 mm along world Y with the arm parked as before. Two
+rotate the parked right shoulder Y by −1° or +1° with the door centered.
+Lighting stays at 90%. Every trial runs on the original Blackwell GPU.
+The two successful seed-6200 runs are comparison recordings outside this
+panel's denominator.
+
+The archive in `outputs/evidence/a1-full-act-20261209/revision12-frozen-panel/`
+captures the actual Blackwell deployment, including its ACT, source, recipes
+and calibration. The recorder copy changes one CLI check to permit execution
+without a matched expert loaded-hold reference. The acting and safety code and
+the 42° open-and-clear criterion are frozen. Relative-to-expert loaded scores
+are unavailable for these new conditions.
+
+The independent audit checks the realized start, applied joint targets,
+passive physics, sensor completion, both stop windows and teacher-command
+count. Each dispatched request is also replayed on CUDA. On the two original
+recordings this procedure reproduced the sustained opening, physical finish,
+sensor results and both stops. Failed trials are compared with the same-door
+centered success at contact or first dispatch, retaining the observed decision,
+last learned request and physical state. The repeatability verdict is pending.
