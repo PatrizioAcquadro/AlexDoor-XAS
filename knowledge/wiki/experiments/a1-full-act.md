@@ -923,3 +923,29 @@ separate attempts submitted zero ACT commands because Point2Pose could not
 compile its CUDA kernel. Their original records are retained. Clean reruns
 provide the policy verdicts for those conditions. The per-case tally,
 including pending cases, is `fleet/verified-results.json`.
+
+The first fifteen verified repeats yielded five passes in nine D1 trials
+and six passes in six D2 trials. The clean D1 shoulder −1° rerun at seed
+6211 settled at 42.02° with 47.4 mm of hand clearance. All fifteen recorded
+zero teacher commands and passed the two- and four-second stop checks. Each
+pass independently met the physical and sensor completion criteria. All four
+D1 failures acquired contact before their paths diverged from the original.
+
+| Seed and start | First divergence relative to the centered seed-6200 success |
+| --- | --- |
+| 6211, centered and door Y +5 mm | The hand lagged the requested endpoint during supported push. The 13 mm position-response limit stopped the two trials at 32.22° and 32.91°. The successful reference had 7.33 and 7.44 mm of lag at the corresponding elapsed contact times. Rotation was within bounds and neither trial recorded a physical violation. |
+| 6212, centered | At 57.65 s the camera tracker lost the identity of the contact patch. It had five candidate point pairs, no registration bound and no directly observed contact interface. The load estimator stopped the push at 26.77°. The physical evaluator still measured valid loaded contact. |
+| 6212, door Y −5 mm | Physical contact ended at 65.08 s as the hand withdrew. The last loaded sensor forecast reached 41.74°. The controller subsequently refused the next request because it could no longer establish supported contact or continued unloading. The hand was already 22.7 mm clear, with the door at 40.08°. The centered success recorded its 42° forecast before releasing contact. |
+
+Two additional runs exposed a limitation in the frozen sensor completion rule.
+It records the hand position for measuring retreat only when a forecast made
+**during contact** reaches 42°. On D1 seed 6211 at door Y −5 mm the forecast
+peaked at 41.75°. On D2 seed 6212 at door Y +5 mm it peaked at 41.84°.
+Both continued issuing commands after the door and hand settled. Using the
+last physically supported contact as the starting point for an offline
+measurement, the frozen settling checks found 31.7 s open and clear on D1
+(41.77°, 53.7 mm gap) and 8.7 s on D2 (42.11°, 46.0 mm gap) in the traces
+examined. The corresponding centered successes armed sensor completion at
+65.13 s and 77.90 s. These measurements explain missed recognition and add
+no passes to the panel. The sensor reconstructions and physical measurements
+are in `fleet/review-dec10/`.
