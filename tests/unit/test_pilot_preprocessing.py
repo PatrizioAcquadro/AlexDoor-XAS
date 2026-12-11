@@ -205,3 +205,33 @@ def test_pilot_replay_selects_labels_but_rollout_selects_one_controller(capsys):
         with pytest.raises(SystemExit):
             pilot_physics.validate_mode(parser, parser.parse_args(argv))
         assert reason in capsys.readouterr().err
+
+
+def test_rollout_reports_no_autonomous_success_for_diagnostics_or_missing_scores():
+    from alexdoor_xas.policies.pilot_rollout import rollout_outcome
+    from alexdoor_xas.policies.rollout import RolloutResult
+
+    parser = pilot_physics.pilot_parser()
+    case = ["--asset-root", "doors", "--asset-id", "door", "--output", "run", "--protocol", "p"]
+    args = parser.parse_args(["rollout", *case, "--temporal-act"])
+    done = RolloutResult("observed_task_complete", 12)
+    score = dict(task_success=True, learned_commands=12, reference_commands=0)
+    assert rollout_outcome(args, done, score, 0)["passed"]
+    assert not rollout_outcome(args, RolloutResult("timeout", 12), score, 0)["passed"]
+    unscored = rollout_outcome(args, done, None, 0)
+    assert not unscored["passed"] and unscored["learned_commands"] == 12
+    assert unscored["physical_evaluation"] == "unavailable_frozen_reference"
+    for flag, value in (
+        ("--teacher-after-contact-s", "0"),
+        ("--intermediate-state", "start"),
+        ("--reference-prefix-recording", "prefix"),
+        ("--diagnostic-release-turn-deg", "12"),
+    ):
+        diagnostic = parser.parse_args(["rollout", *case, "--temporal-act", flag, value])
+        outcome = rollout_outcome(diagnostic, done, score, 0)
+        assert not outcome["passed"] and not outcome["full_task_eligible"]
+        assert outcome["intermediate_phase_success"] == (flag == "--intermediate-state")
+    teacher = parser.parse_args(["demonstrate", *case])
+    measured = rollout_outcome(teacher, done, None, 0)
+    assert not measured["full_task_eligible"] and measured["reference_commands"] == 12
+    assert measured["learned_commands"] == 0

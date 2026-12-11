@@ -27,6 +27,12 @@ command controls physical hardware. [Status](../status.md) owns qualification st
 | Calibration and performance | Working-envelope and stop verification, backend selection and data-loading costs | `scripts/pilot_workspace_survey.py`, `scripts/verify_loaded_stop.py`, `scripts/verify_pilot_dynamics.py`, `scripts/analyze_loaded_stop.py`, `scripts/benchmark_temporal_pipeline.py`; [Paired Physics Backend Benchmarks](paired-physics-benchmarks.md) |
 | Independent metrics and evidence readers | Saved-result interpretation and future qualification | `perception.evaluation`, diagnostic metrics/target transport; [experiment findings](../experiments/b1-perception-findings.md) |
 
+The pilot CLI validates mode and case selection before starting the simulator.
+[Rollout execution](../../../src/alexdoor_xas/policies/pilot_rollout.py)
+creates the selected policy and observers, records measured commands and keeps
+the physical evaluator separate. Recording and reporting share the same
+classification of demonstrations, diagnostics and ordinary learned attempts.
+
 Use `session_provider` for observed perception. Geometry-only callers use
 `ScanMemory`. Qualification, offline replay and planned learned consumers
 share the same observation contracts.
