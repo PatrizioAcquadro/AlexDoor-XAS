@@ -1,33 +1,31 @@
 # Datasets
 
-- `doors/b1/` — frozen door corpus and preparation records tracked in Git;
-  source geometry, prepared assets and attempts remain local.
-- `recordings/b1/` — reusable B1 recordings, calibration and future policy data,
-  all ignored by Git.
+## Door identities and preparation
 
-B1 perception engineering uses the maintained `scripts/collect_perception.py` and
-`b1.rgbd.v1` streaming format: N+1 synchronized RGB-D/proprioceptive observations,
-N actual commands, separate labels, calibration and a factual terminal result.
-The collector validates the frozen corpus, rejects test identities, uses fresh
-Isaac CUDA processes and never updates qualification records. `--resume` skips
-only complete validated episodes. Collection requires separate authorization.
+[The corpus manifest](doors/b1/corpus.json) assigns all 32 qualified doors
+to families and splits. Git tracks the candidate, recipe and preparation
+records. Source geometry, prepared simulator assets, attempts and expert
+verification caches stay local. Run `python scripts/verify_door_corpus.py`
+to validate the tracked records. See [Phase 5](../knowledge/wiki/implementation_phases/phase-5-door-corpus-and-qualification.md)
+for preparation, qualification and evidence checks. Use the manifest’s
+family assignment for all episodes.
 
-All **50 `recordings/b1/perception/engineering-v2` episodes** remain intact (about 729 GiB).
-They support 6.0B and future common train/development qualification; they are not
-the final matched policy dataset. Superseded `engineering-v1`, `inspection-pilot-01`
-and `inspection-tallest-01` were removed after preserving 53 recording headers,
-calibration/metadata and essential results. Earlier interrupted payload removals
-remain recorded separately. The inventory is
-`outputs/evidence/b1/perception/cleanup.json`; preserved superseded headers are in
-`superseded-recording-headers-20261002.json` beside it. Removed ignored recordings
-are not recoverable from Git. Cleanup started no collection or training.
+## Recordings and learning inputs
 
-The frozen **asset identity** split is tracked in
-[`doors/b1/corpus.json`](doors/b1/corpus.json): 19 train,
-six development and seven test doors. `qualification.corpus.load_corpus` validates
-it; numerical episode split helpers do not replace its family assignment.
-Qualification evidence stays in the verification cache, outside learning data.
+`recordings/b1/` holds ignored recordings, calibration and policy data.
+The 50 episodes in `perception/engineering-v2/` support static inspection and
+train/development qualification studies. They are engineering recordings.
+The matched Phase 6.2 training dataset is still pending.
 
-B1 dataset export, normalization and sampling are described in
-[Episode and Dataset Contracts](../knowledge/wiki/topics/episode-and-dataset-contracts.md).
-B0 data are retired. Final matched B1 policy data remain future Subphase 6.2 work.
+- [Recording, inspection and storage](../knowledge/wiki/topics/shared-door-perception.md#recording-inspection-and-storage)
+  covers collection and resume behavior.
+- [The dataset guide](../knowledge/wiki/topics/episode-and-dataset-contracts.md)
+  describes the recording format, masks, normalization and sampling.
+- [A1 experiments](../knowledge/wiki/topics/full-task-a1.md) use separately
+  reviewed data. See the [evidence guide](../outputs/evidence/README.md)
+  for results and recovery instructions.
+
+The earlier `engineering-v1`, `inspection-pilot-01` and `inspection-tallest-01`
+payloads were retired. Under `outputs/evidence/b1/perception/`, `cleanup.json`
+records removals and `superseded-recording-headers-20261002.json` preserves
+53 headers with calibration and metadata. Git cannot restore ignored payloads.

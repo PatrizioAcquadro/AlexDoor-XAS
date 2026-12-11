@@ -2,15 +2,17 @@
 
 AlexDoor-XAS is a simulation benchmark for learning to push open unfamiliar doors. Does a policy generalize better when it commands the robot’s joints, moves the tool through space, or describes motion relative to the door?
 
+**The current learned baseline completed 15 of 20 simulated trials on two training doors.** The eight-way comparison on unseen doors remains open. [Project status](knowledge/wiki/status.md) · [Trial results and five failures](knowledge/wiki/experiments/a1-full-act.md) · [Technical wiki](knowledge/wiki/index.md)
+
 A fixed-base Purdue Alex003 starts in front of a closed, unlatched door. It must approach the panel, push with the fingertips of its closed WSG32/UMI v1 gripper, hold the door open, then withdraw and stabilize.
 
 ![Alex003’s head-camera view as its right gripper approaches the closed door, pushes it open, holds it, withdraws and settles](.github/media/alex003-qualified-teacher.gif)
 
 **Qualified teacher demonstration, shown at 4× speed.** In training run D1-H+ (N01), Alex003 achieved 51.9° of controlled opening and held the door for three simulated seconds. Its fingertips cleared the panel by 2.9 cm at the end of release, and the arm stabilized. [Whole-cycle qualification results](knowledge/wiki/experiments/observed-cycle-collection.md#whole-cycle-training-conditions)
 
-## What the benchmark compares
+## Planned comparison
 
-The study pairs four ways to command the arm with two imitation-learning methods, **Action Chunking with Transformers (ACT)** and **Diffusion Policy**. The comparison holds the demonstrations, training budget and observation history fixed across all eight pairings. [ACT](https://tonyzhaozh.github.io/aloha/) · [Diffusion Policy](https://diffusion-policy.cs.columbia.edu/)
+The study will pair four ways to command the arm with two imitation-learning methods, **Action Chunking with Transformers (ACT)** and **Diffusion Policy**. The protocol holds the demonstrations, training budget and observation history fixed across all eight pairings. [ACT](https://tonyzhaozh.github.io/aloha/) · [Diffusion Policy](https://diffusion-policy.cs.columbia.edu/)
 
 | Action space | What the policy commands |
 |---|---|
@@ -27,9 +29,14 @@ Each policy receives head-mounted ZED X Mini RGB and depth images, a depth-valid
 |---|---|
 | Door qualification | **32 doors across 12 families** have simulated expert references. Whole families stay in one split, giving 19 training doors, six development doors and seven sealed test doors. [Corpus manifest](datasets/doors/b1/corpus.json) |
 | Teacher acting from observations | **17 of 36 training conditions qualified** for a complete cycle. Four doors had nine conditions each. D1 qualified in eight, D2 in all nine, and D3 and D4 in none. [Collection results](knowledge/wiki/experiments/observed-cycle-collection.md) |
-| Learned control | The audited **temporal ACT-A1** campaign recorded **0 full completions in 22 attempts**. An earlier, separate A1/A2 pilot using both model families recorded **0 successes in 24 completed evaluations**. [Policy pilot results](knowledge/wiki/experiments/policy-pilot-results.md) |
+| One ACT for the full A1 cycle | **6/10 on D1 and 9/10 on D2** with the same checkpoint. Every recognized finish included an unloaded, clear hand and a settled door. All 20 trials passed both stop checks. [Revision 13 protocol and evidence](knowledge/wiki/experiments/a1-full-act.md) |
+| Transfer of an earlier staged A1 controller | **7/11** on two training doors and **0/6** on development doors. Five development trials failed and one was unavailable. [Transfer study](knowledge/wiki/experiments/a1-contact-plateau.md#diagnosing-the-six-door-frozen-pilot) |
 
-The full eight-way comparison is pending. It requires validated door geometry for A3 and A4 and a matched demonstration dataset. The test doors remain sealed, and physical robot execution is unqualified. [Project status](knowledge/wiki/status.md)
+Revision 13 measures open-and-clear repeatability in synchronous Steel simulation.
+It has no held-out score. The planned comparison requires a matched demonstration
+dataset, independent loaded-hold references and qualified geometry for A3 and A4.
+The seven test doors remain sealed. Physical robot execution is unqualified.
+[Earlier pilot outcomes](knowledge/wiki/experiments/policy-pilot-results.md)
 
 ## Try it from a clone
 
@@ -46,7 +53,19 @@ The command prints JSON with `"status": "pass"`, `"doors": 32` and `"scope": "tr
 
 ## Run a simulator diagnostic
 
-On the RTX workstation, standard collection and door qualification use native Newton Steel physics with the Warp renderer. The D4 observed collector uses Steel with OVRTX. Pilot physics, live perception and synthetic commissioning select PhysX. On elab1 the PhysX launcher uses shared Isaac Sim 6.2 with Isaac Lab `67fe128`. The launcher chooses the runtime by script. [Runtime and asset setup](knowledge/wiki/topics/purdue-b1-robot-and-contact.md#install-the-native-b1-runtime)
+On the configured RTX workstation, check the selected PhysX runtime, CUDA and
+external Alex assets first.
+
+```bash
+scripts/isaac-run.sh scripts/check_env.py
+```
+
+The launcher selects PhysX for commissioning and pilot diagnostics, Steel
+with Warp for standard collection and qualification, and Steel with OVRTX
+for D4 observed collection. The frozen A1 study also used OVRTX. The PhysX
+preflight does not check the separate Steel installation. See
+[runtime selection and installation](knowledge/wiki/topics/purdue-b1-robot-and-contact.md#install-the-native-b1-runtime)
+for the required local assets and overrides.
 
 With the native runtime and converted assets installed, run the two-cycle check on the 4° fixture.
 
@@ -59,22 +78,31 @@ scripts/isaac-run.sh scripts/qualify_door.py \
 
 Look for `report.json` in the timestamped results directory printed by the command. A passing diagnostic exits with code 0 and reports `out_of_domain` because the fixture limits travel to 4°, below the 45° door qualification threshold. [Fixture and recording commands](knowledge/wiki/topics/purdue-b1-robot-and-contact.md#repeat-the-bounded-b1-diagnostic)
 
-<details>
-<summary>Install the project and run tests on the Isaac Sim / PhysX workstation</summary>
+## Development checks
 
-Use the interpreter supplied by Isaac Lab and the external Alex checkout that provides the robot and camera assets.
+For the portable numerical tests, use a separate environment such as the
+one created above. These commands match the CPU test environment in CI.
+The test suite reads source from this checkout.
 
 ```bash
-lab="$HOME/IsaacLab/isaaclab.sh"
-"$lab" -p -m pip install -e "$HOME/Desktop/Alex"
-"$lab" -p -m pip install -e '.[dev,diffusion]'
-"$lab" -p scripts/check_env.py
-"$lab" -p -m pytest -q tests/unit
+python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e '.[dev,diffusion]'
+ruff check src scripts tests
+ruff format --check src scripts tests
+python -m pytest -q tests/unit
+python -m build
 ```
 
-The same interpreter runs `tests/gpu` and `tests/integration` on the configured workstation. CI covers linting, packaging and unit tests on Python 3.11 and 3.12. [CI workflow](.github/workflows/ci.yml)
+[CI](.github/workflows/ci.yml) also syntax-checks the shell launchers, runs
+the unit suite on Python 3.11 and 3.12, and imports the built wheel outside
+the checkout with only its declared dependencies. Simulator libraries, Alex,
+PyTorch and CUDA are supplied by the execution environment.
 
-</details>
+Run `tests/gpu` and `tests/integration` on a configured CUDA workstation
+with the external robot and [perception dependencies](knowledge/wiki/topics/perception-model-setup.md).
+When pytest and Diffusers are available to the selected runtime, use
+`scripts/isaac-run.sh -m pytest -q tests/gpu tests/integration`. Keep test
+dependencies outside the shared Isaac installation.
 
 ## Work with the project
 
@@ -82,6 +110,7 @@ The same interpreter runs `tests/gpu` and `tests/integration` on the configured 
 |---|---|
 | Record a simulation episode | [Standard RGB-D collection](scripts/collect_perception.py) · [D4 observed collection](scripts/collect_d4_observed.py) |
 | Inspect a recording or diagnose perception | [Perception setup and commands](knowledge/wiki/topics/perception-model-setup.md#supported-diagnostics) · [Episode format](knowledge/wiki/topics/episode-and-dataset-contracts.md) |
+| Understand or extend the single ACT controller | [Data and checkpoint lineage](knowledge/wiki/topics/full-task-a1.md) · [Frozen baseline and media](knowledge/wiki/experiments/a1-full-act.md#frozen-a1-simulation-baseline-and-demonstration) |
 | Train a pilot, replay a checkpoint or run a closed-loop evaluation | [Pilot commands](knowledge/wiki/topics/b1-policy-pilot.md) · [Cluster training](knowledge/wiki/topics/cluster-training.md) |
 | Navigate the code or locate a result | [Architecture and entry points](knowledge/wiki/topics/system-architecture.md) · [Output and evidence storage](outputs/README.md) · [Wiki index](knowledge/wiki/index.md) |
 
