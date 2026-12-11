@@ -999,10 +999,59 @@ Three execution changes address the five earlier stops.
   seed 6212, door −5 mm, the tracker lost all point correspondences during
   withdrawal. The controller now requests geometry at 30 Hz during supported
   contact and unloading. Both trials still require a valid observed patch.
-  Whether fresher frames preserve it is a closed-loop question.
+  The matched repeat below tests whether the tracker preserves patch identity.
 
 The new Steel panel uses the same 20 seed, placement and door combinations,
 each assigned to the GPU host of its valid frozen run. Evidence and per-trial
 scores are under `outputs/evidence/a1-full-act-20261209/revision13/`.
-The replay results above describe the frozen trajectories. The new physical
-and sensor outcomes are pending.
+The replay above uses the frozen trajectories. The following results come from
+the new closed-loop recordings.
+
+### Revision 13 results and first divergences
+
+The same ACT with revision 13 control completed and recognized **15/20**
+ordinary-start Steel trials, **6/10 on D1** and **9/10 on D2**. The independent
+physical evaluator and the sensor monitor agreed on every trial. Every finish
+sustained the required opening with the hand unloaded and clear for at least
+two seconds, with the arm and door settled at the end. D1 finishes ended
+41.70–42.93° open with 51.5–53.3 mm clearance. D2 finishes ended 41.94–43.59°
+open with 45.2–49.2 mm clearance. All 20 passed both stop checks, recorded
+zero physical violations and used zero teacher commands. CUDA replay verified
+all 57,489 dispatched ACT requests.
+
+| Door and seed | Centered | Door Y −5 mm | Door Y +5 mm | Shoulder −1° | Shoulder +1° |
+| --- | --- | --- | --- | --- | --- |
+| D1 · 6211 | Lost contact | Pass | Lost contact | Sweep refused | Pass |
+| D1 · 6212 | Sweep refused | Pass | Pass | Pass | Pass |
+| D2 · 6211 | Pass | Pass | Pass | Pass | Pass |
+| D2 · 6212 | Tracking lost | Pass | Pass | Pass | Pass |
+
+Frozen revision 12 had **15 physical finishes and 12 recognized finishes**.
+All three former timeouts now pass in closed loop (D1 seed 6211 door −5 mm,
+D2 door +5 mm on both seeds). Two previously incomplete runs gained physical
+finishes, D1 and D2 seed 6212 door −5 mm. Two former passes regressed, D1
+seed 6211 shoulder −1° and D2 seed 6212 centered. The physical total on
+each door is unchanged.
+
+| Failed run | First consequential divergence |
+| --- | --- |
+| D1 · 6211 · centered | The push progressed more slowly than the successful centered seed-6200 reference. At the same elapsed contact time as reference release, D1 was at 36.16° against 39.76°. It continued beyond revision 12’s 32.22° response stop. Native push force disappeared after 70.93 s. At 71.00 s the sensor force lower bound reached 0.018 N, below the 0.020 N contact threshold. The last setpoint moved outward from the previous setpoint but did not clear the measured fingertip sweep. Execution stopped at 40.94° with 0.4 mm clearance. |
+| D1 · 6211 · door +5 mm | The push continued beyond revision 12’s 32.91° stop. Native force disappeared after 64.73 s while the successful reference was still pushing at the same elapsed contact time. At 64.80 s the lower bound was 0.011 N and the last command did not establish withdrawal from the measured fingers. Execution stopped at 41.04° with 1.9 mm clearance. |
+| D1 · 6211 · shoulder −1° | At 46.28 s, 8.21° open, the sweep-and-stop check could no longer establish clearance for a cell on the positive WSG32 finger. Native contact was still valid. The same-clock frozen run admitted the motion and completed. |
+| D1 · 6212 · centered | At 47.55 s, 10.01° open, the same check refused a different cell on the positive finger. Both revisions were at 10.01° with valid contact. Revision 12 admitted this motion and continued to its later tracking loss at 26.77°. |
+| D2 · 6212 · centered | The hand was physically clear with the door open by 79.23 s. At 79.40 s the tracker returned zero candidate point pairs, could not identify the material patch and had no direct depth view of the interface. Load estimation then stopped at 41.84° and 12.8 mm clearance, only 0.17 s after physical clearance. At the same time revision 12 was 41.83° open and 10.5 mm clear, and went on to settle. |
+
+On both D1 sweep refusals, the last admitted revision 13 command had much
+less observed material margin than revision 12 at the same time (16 vs 155 mm
+for shoulder −1°, 23 vs 156 mm for centered). The refused finger volume
+overlapped occupied and unknown space in the observed map. Steel recorded
+valid intended contact and no physical violation up to the stop. The logs
+identify the failed clearance proof, but cannot establish the safety of an
+unexecuted command. The faster camera cadence, pacing and withdrawal changes
+were tested together, so their individual effects on the paired outcomes are
+unresolved.
+
+`revision13/final-review/paired-results.json` in the experiment evidence
+links each trial to the corresponding frozen score. The same directory holds
+the time-aligned physical, observer and sweep records for all five failures.
+The seed-6200 references and the loaded-hold benchmark are outside these totals.
