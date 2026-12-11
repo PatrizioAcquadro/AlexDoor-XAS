@@ -8,12 +8,7 @@ import h5py
 import numpy as np
 
 from alexdoor_xas.assets.purdue import ARM_JOINTS
-from alexdoor_xas.dataset.full_a1 import DOORS, DT, inspection_depth
-
-if __package__:
-    from .extract_full_a1_geometry import geometry
-else:
-    from extract_full_a1_geometry import geometry
+from alexdoor_xas.dataset.full_a1 import DOORS, DT, inspection_depth, sensor_geometry
 
 # These recordings are the original two rows in the matched comparison.
 COMPARATORS = {"blackwell-d1-dim-mixed-approach-01", "elab1-d2-dim-mixed-approach-01"}
@@ -78,7 +73,7 @@ def export(folder, output):
         if static > t[first]:
             raise ValueError("Future inspection")
         depth = inspection_depth(f["captures/depth_m"][i], f["captures/valid_depth"][i])
-        pose = geometry(folder / "operational-contact.jsonl")
+        pose = sensor_geometry(folder / "operational-contact.jsonl")
         pose = pose[(pose[:, 0] >= first) & (pose[:, 0] < len(learned))]
         np.testing.assert_array_equal(pose[:, 0], np.flatnonzero(learned))
         if not all(np.isfinite(x).all() for x in (q, dq, target, depth, pose)):

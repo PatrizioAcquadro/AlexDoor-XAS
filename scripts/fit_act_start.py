@@ -6,12 +6,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from alexdoor_xas.dataset.full_a1 import load_distillation_data
 from alexdoor_xas.policies.common.training import torch_save_atomic
-
-if __package__:
-    from .distill_full_a1 import dataset
-else:
-    from distill_full_a1 import dataset
 
 
 def patch_bandwidth(depth, patch):
@@ -34,7 +30,7 @@ def fit(args):
     base = torch.load(args.parent, map_location="cuda", weights_only=True)
     if base["format"] != "full-a1-act-v5":
         raise ValueError("Expected a pressure ACT")
-    sources, x, _, _, src, tick, _ = dataset(args.data, base["robot"])
+    sources, x, _, _, src, tick, _ = load_distillation_data(args.data, base["robot"])
     rows = (tick == 0) & np.array([r["split"] == "train" for r in sources])[src]
     patch = x[rows, 110:113]
     bandwidth = patch_bandwidth(x[rows, 49:109], patch)

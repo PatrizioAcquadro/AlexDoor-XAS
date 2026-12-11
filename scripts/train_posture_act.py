@@ -7,16 +7,11 @@ from pathlib import Path
 
 import torch
 
+from alexdoor_xas.dataset.full_a1 import load_distillation_data
 from alexdoor_xas.policies.act.config import ActModelCfg
+from alexdoor_xas.policies.act.full_a1_training import BATCH, SEED, trajectory_loss
 from alexdoor_xas.policies.act.posture import PostureACT, posture_query
 from alexdoor_xas.policies.common.training import torch_save_atomic
-
-if __package__:
-    from .distill_full_a1 import dataset
-    from .train_full_a1 import BATCH, SEED, trajectory_loss
-else:
-    from distill_full_a1 import dataset
-    from train_full_a1 import BATCH, SEED, trajectory_loss
 
 
 @torch.no_grad()
@@ -59,7 +54,7 @@ def train(args):
     base = torch.load(args.parent, map_location="cuda", weights_only=True)
     if base["format"] != "full-a1-act-v3":
         raise ValueError("Expected the distilled ACT")
-    sources, x, y, pad, src, tick, w = dataset(args.data, base["robot"])
+    sources, x, y, pad, src, tick, w = load_distillation_data(args.data, base["robot"])
     args.output.mkdir(exist_ok=False)
     (args.output / "sources.json").write_text(json.dumps(sources, indent=2) + "\n")
     x, y, pad, src, tick, w = (torch.as_tensor(a, device="cuda") for a in (x, y, pad, src, tick, w))

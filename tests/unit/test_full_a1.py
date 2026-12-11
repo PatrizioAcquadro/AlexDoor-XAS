@@ -1,7 +1,7 @@
 import numpy as np
 from scripts.index_full_a1 import samples
 
-from alexdoor_xas.dataset.full_a1 import HORIZON, inspection_depth, windows
+from alexdoor_xas.dataset.full_a1 import HORIZON, distillation_episode, inspection_depth, windows
 
 
 def test_exclude_learner_and_internal_holes_but_keep_real_tail():
@@ -95,7 +95,7 @@ def test_context_uses_only_observed_geometry_and_does_not_promote_takeovers():
 
 
 def test_full_sampling_excludes_whole_holdouts_and_increases_real_starts():
-    from scripts.train_full_a1 import GEOMETRY_VALIDATION, weights
+    from alexdoor_xas.policies.act.full_a1_training import GEOMETRY_VALIDATION, weights
 
     sources = []
     for door in ["D1", "D2"]:
@@ -130,7 +130,6 @@ def test_calibrated_setpoint_limits_do_not_force_or_prevent_recovery():
 
 
 def test_autonomous_distillation_covers_all_receipts_without_handoff_or_future_features():
-    from scripts.distill_full_a1 import episode
 
     first = 250
     n = first + HORIZON + 2
@@ -143,13 +142,13 @@ def test_autonomous_distillation_covers_all_receipts_without_handoff_or_future_f
         depth=np.ones(60),
         pose=np.ones((n - first, 9)),
     )
-    x, y, pad = episode(data)
+    x, y, pad = distillation_episode(data)
     assert len(x) == n - first and not pad[0].any() and pad[-1].sum() == HORIZON - 1
     np.testing.assert_allclose(x[:, 14:21] + y[:, 0], u[first:] - data["q"][first:], atol=1e-8)
     data["target"][first:] += 0.1
     data["pose"][1:] += 1.0
     data["q"][first + 1 :] += 0.5
-    later, new_labels, _ = episode(data)
+    later, new_labels, _ = distillation_episode(data)
     np.testing.assert_array_equal(x[0], later[0])
     assert not np.array_equal(y[0], new_labels[0])
 

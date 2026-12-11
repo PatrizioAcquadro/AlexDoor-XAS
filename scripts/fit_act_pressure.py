@@ -6,13 +6,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from alexdoor_xas.dataset.full_a1 import load_distillation_data
 from alexdoor_xas.policies.act.posture import neighborhood, posture_query
 from alexdoor_xas.policies.common.training import torch_save_atomic
-
-if __package__:
-    from .distill_full_a1 import dataset
-else:
-    from distill_full_a1 import dataset
 
 
 @torch.inference_mode()
@@ -20,7 +16,7 @@ def fit(args):
     base = torch.load(args.parent, map_location="cuda", weights_only=True)
     if base["format"] != "full-a1-act-v4":
         raise ValueError("Expected the posture ACT")
-    sources, x, _, _, src, _, weights = dataset(args.data, base["robot"])
+    sources, x, _, _, src, _, weights = load_distillation_data(args.data, base["robot"])
     with np.load(args.forces) as f:
         readings = [f[r["episode"]] for r in sources]
         if any(a.shape != (r["rows"],) for a, r in zip(readings, sources, strict=True)):
