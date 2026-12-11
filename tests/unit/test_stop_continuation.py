@@ -1,6 +1,9 @@
 """Continuation/latch bookkeeping only; physical stop qualification is separate."""
 
+import json
 import signal
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -126,78 +129,60 @@ def test_pending_interruption_allows_full_continuing_physics_stop(tmp_path, monk
         np.testing.assert_allclose(saved["native_time_s"], np.arange(1, 9) / 4)
 
 
-def test_cli_interruption_exit_survives_Kit_interpreter_shutdown():
-    import ast
-    from pathlib import Path
+def test_cli_interruption_exit_survives_kit_interpreter_shutdown():
+    # Exercise the CLI's actual process exit without starting the simulator.
+    program = """
+from scripts import pilot_physics
 
-    import pytest
+def interrupted():
+    raise KeyboardInterrupt("requested")
 
-    tree = ast.parse(Path("scripts/pilot_physics.py").read_text())
-    footer = ast.Module(body=tree.body[-1].body, type_ignores=[])
-
-    def interrupted():
-        raise KeyboardInterrupt("requested")
-
-    def exit_process(code):
-        raise SystemExit(code)
-
-    namespace = dict(
-        main=interrupted,
-        traceback=SimpleNamespace(print_exc=lambda: None),
-        sys=SimpleNamespace(
-            stdout=SimpleNamespace(flush=lambda: None), stderr=SimpleNamespace(flush=lambda: None)
-        ),
-        os=SimpleNamespace(_exit=exit_process),
-    )
-    with pytest.raises(SystemExit) as error:
-        exec(compile(footer, "pilot_cli_exit", "exec"), namespace)
-    assert error.value.code == 130
+pilot_physics.main = interrupted
+pilot_physics.cli()
+"""
+    result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+    assert result.returncode == 130
+    assert "KeyboardInterrupt: requested" in result.stderr
 
 
-def test_initial_screen_preserves_refusal_before_stop(tmp_path, monkeypatch):
-    import json
-    import runpy
+@pytest.mark.parametrize("case", ["soft_limit", "contact", "visibility", "roundoff", "nominal"])
+def test_initial_screen_records_audit_before_attempting_stop(tmp_path, monkeypatch, case):
+    from scripts.pilot_physics import write_json
 
-    import pytest
-
-    from alexdoor_xas.qualification import clearance, stop, visibility
+    from alexdoor_xas.qualification import clearance, visibility
+    from alexdoor_xas.qualification.b1_runtime import screen_initial_state
     from alexdoor_xas.recording import b1_runtime
 
-    api = runpy.run_path("scripts/pilot_physics.py")
     env = NumericalStopIO()
-    env.robot.data.soft_joint_pos_limits = env.limits
-    env.contacts = SimpleNamespace(read=lambda: dict(forbidden=False, contacts=[]))
+    env.robot.data.soft_joint_pos_limits = env.limits.clone()
+    if case == "soft_limit":
+        env.robot.data.soft_joint_pos_limits[0, 0, 0] = 0.01
+    elif case == "roundoff":
+        env.robot.data.joint_pos[0, 0] = float(np.nextafter(np.float32(1), np.float32(np.inf)))
+    env.contacts = SimpleNamespace(
+        read=lambda: dict(forbidden=False, contacts=[{}] if case == "contact" else [])
+    )
     env.capture = SimpleNamespace(sample=SimpleNamespace(rgb=np.zeros((1, 2, 2, 3), "u1")))
     monkeypatch.setattr(b1_runtime, "array", lambda x: np.asarray(x))
     monkeypatch.setattr(
         clearance, "DoorClearance", lambda env: SimpleNamespace(measure=lambda *a: 0.0)
     )
-    seen = []
     monkeypatch.setattr(
-        stop, "verify_stop_continuation", lambda *a, **kw: seen.append(1) or dict(passed=True)
+        visibility, "measure_visibility", lambda *a: dict(passed=case != "visibility")
     )
-    support = dict(passed=True)
-    monkeypatch.setattr(visibility, "measure_visibility", lambda *a: support)
     setup = SimpleNamespace(contact_fraction=0.295, contact_height=1.09, force_limit_n=80)
-    for defect in ("soft_limit", "contact", "visibility", "none"):
-        folder = tmp_path / defect
-        folder.mkdir()
-        env.robot.data.soft_joint_pos_limits = env.limits.clone()
-        if defect == "soft_limit":
-            env.robot.data.soft_joint_pos_limits[0, 0, 0] = 0.01
-        env.contacts.read = lambda defect=defect: dict(
-            forbidden=False, contacts=[{}] if defect == "contact" else []
-        )
-        support["passed"] = defect != "visibility"
-        if defect == "none":
-            api["screen_initial_state"](env, object(), setup, folder)
-        else:
-            with pytest.raises(ValueError, match="unsupported_initial_state"):
-                api["screen_initial_state"](env, object(), setup, folder)
-        assert json.loads((folder / "initial-state.json").read_text())["passed"] == (
-            defect == "none"
-        )
-    assert seen == [1]  # Refused starts never advance a stop or teacher step.
+    passed = case in ("roundoff", "nominal")
+    if passed:
+        screen_initial_state(env, object(), setup, tmp_path, write_json=write_json)
+    else:
+        with pytest.raises(ValueError, match="unsupported_initial_state"):
+            screen_initial_state(env, object(), setup, tmp_path, write_json=write_json)
+    audit = json.loads((tmp_path / "initial-state.json").read_text())
+    assert audit["passed"] is passed
+    assert env.stops == int(passed)
+    if case == "roundoff":
+        assert audit["minimum_joint_margin_rad"] < 0
+        assert audit["minimum_soft_joint_margin_rad"] == audit["minimum_joint_margin_rad"]
 
 
 def test_reset_joint_limits_allow_one_float32_step_but_reject_real_excursions():
@@ -217,33 +202,6 @@ def test_reset_joint_limits_allow_one_float32_step_but_reject_real_excursions():
     assert not within_float32_joint_limits(np.zeros(2), limits[::-1, ::-1])
 
 
-def test_initial_screen_applies_same_roundoff_rule_to_hard_and_soft_limits(tmp_path, monkeypatch):
-    import json
-    import runpy
-
-    from alexdoor_xas.qualification import clearance, stop, visibility
-    from alexdoor_xas.recording import b1_runtime
-
-    api = runpy.run_path("scripts/pilot_physics.py")
-    env = NumericalStopIO()
-    env.robot.data.joint_pos[0, 0] = float(np.nextafter(np.float32(1), np.float32(np.inf)))
-    env.robot.data.soft_joint_pos_limits = env.limits.clone()
-    env.contacts = SimpleNamespace(read=lambda: dict(forbidden=False, contacts=[]))
-    env.capture = SimpleNamespace(sample=SimpleNamespace(rgb=np.zeros((1, 2, 2, 3), "u1")))
-    monkeypatch.setattr(b1_runtime, "array", lambda x: np.asarray(x))
-    monkeypatch.setattr(
-        clearance, "DoorClearance", lambda env: SimpleNamespace(measure=lambda *a: 0)
-    )
-    monkeypatch.setattr(stop, "verify_stop_continuation", lambda *a, **kw: dict(passed=True))
-    monkeypatch.setattr(visibility, "measure_visibility", lambda *a: dict(passed=True))
-    setup = SimpleNamespace(contact_fraction=0.295, contact_height=1.09, force_limit_n=80)
-    api["screen_initial_state"](env, object(), setup, tmp_path)
-    audit = json.loads((tmp_path / "initial-state.json").read_text())
-    assert audit["passed"]
-    assert audit["minimum_joint_margin_rad"] < 0
-    assert audit["minimum_soft_joint_margin_rad"] == audit["minimum_joint_margin_rad"]
-
-
 def test_collection_simulation_guard_counts_steps_across_local_clock_resets(monkeypatch):
     monkeypatch.setattr(signal, "signal", lambda *a: None)
     env = SimpleNamespace(step=lambda: None, step_dt=0.5, _time_s=0.0)
@@ -261,10 +219,6 @@ def test_preparation_checks_and_records_the_same_source_controller_reset(
     tmp_path, monkeypatch, diagnostic_s
 ):
     """Exercise both actual prepare_probe branches, including the intervening stop/reset."""
-    import sys
-
-    import pytest
-
     from alexdoor_xas.qualification import intermediate, stop, synthetic_probe
 
     # prepare_probe only needs this conversion after recorder.start; no simulator is

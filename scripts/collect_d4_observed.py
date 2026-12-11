@@ -18,78 +18,12 @@ sys.path.insert(0, str(REPO / "src"))
 from alexdoor_xas.qualification.b1_runtime import (  # noqa: E402
     NATIVE_STEEL_PROFILE,
     native_selected,
+    screen_initial_state,
 )
 from alexdoor_xas.qualification.interruption import (  # noqa: E402
     collection_termination_reason,
     install_interruption,
 )
-
-
-def screen_initial_state(env, door, setup, output):
-    """Audit a parked nominal reset, then measure its unloaded stop before collection."""
-    import numpy as np
-    from PIL import Image
-
-    from alexdoor_xas.perception.evaluation import write_json
-    from alexdoor_xas.qualification.clearance import DoorClearance
-    from alexdoor_xas.qualification.limits import within_float32_joint_limits
-    from alexdoor_xas.qualification.stop import verify_stop_continuation
-    from alexdoor_xas.qualification.visibility import measure_visibility
-    from alexdoor_xas.recording.b1_runtime import array
-
-    q = array(env.robot.data.joint_pos)[0, env.arm_ids]
-    limits = array(env.limits)[0]
-    soft_limits = array(env.robot.data.soft_joint_pos_limits)[0, env.arm_ids]
-    contacts = env.contacts.read()
-    visibility = measure_visibility(env, door, 0.0, setup.contact_fraction, setup.contact_height)
-    position, quaternion = [array(v)[0] for v in env.tool_pose()]
-    audit = dict(
-        joint_names=[env.robot.joint_names[i] for i in env.arm_ids],
-        measured_q=q.tolist(),
-        runtime_limits=limits.tolist(),
-        runtime_soft_limits=soft_limits.tolist(),
-        joint_limit_numerical_policy="one_outward_float32_bound_step_for_hard_and_soft_reset_limits",
-        minimum_joint_margin_rad=float(np.minimum(q - limits[:, 0], limits[:, 1] - q).min()),
-        minimum_soft_joint_margin_rad=float(
-            np.minimum(q - soft_limits[:, 0], soft_limits[:, 1] - q).min()
-        ),
-        tool_position=position.tolist(),
-        tool_quaternion=quaternion.tolist(),
-        clearance_lower_bound_m=DoorClearance(env).measure(door, 0.0),
-        contacts=contacts,
-        visibility=visibility,
-        scope="Parked reset only; no continuous posture range or loaded stop qualification",
-    )
-    audit["passed"] = bool(
-        np.isfinite(q).all()
-        and within_float32_joint_limits(q, limits)
-        and within_float32_joint_limits(q, soft_limits)
-        and not contacts["forbidden"]
-        and not contacts["contacts"]
-        and visibility["passed"]
-    )
-    write_json(output / "initial-state.json", audit)
-    Image.fromarray(array(env.capture.sample.rgb)[0]).save(output / "initial-rgb.png")
-    if not audit["passed"]:
-        raise ValueError("unsupported_initial_state")
-    stopping = verify_stop_continuation(
-        env, output / "initial-stop.npz", force_limit_n=setup.force_limit_n
-    )
-    diagnostic_s = getattr(env.cfg, "stop_diagnostic_continuation_s", 0.0)
-    if diagnostic_s:
-        stopping["two_second_gate_passed"] = stopping["passed"]
-        stopping["diagnostic_continuation"] = verify_stop_continuation(
-            env,
-            output / "initial-stop-diagnostic.npz",
-            duration_s=diagnostic_s,
-            force_limit_n=setup.force_limit_n,
-        )
-        stopping["passed"] &= stopping["diagnostic_continuation"]["passed"]
-    write_json(output / "initial-stop.json", stopping)
-    if not stopping["passed"]:
-        raise ValueError("initial_stop_failed")
-    # run_probe resets the complete configured state and ordinary impedance.
-    # This detached diagnostic stop never enters the recorded teacher history.
 
 
 def main():
@@ -247,6 +181,7 @@ def collect(args, env, door, setup, recipe, episode, inspection, required_openin
 
     from alexdoor_xas.assets.identity import RobotAssetRef
     from alexdoor_xas.envs.door_task.door_push_purdue_env import PEDESTAL
+    from alexdoor_xas.perception.evaluation import write_json
     from alexdoor_xas.qualification.collection_phase import qualify_opening_requirement
     from alexdoor_xas.qualification.stop import verify_stop_continuation
     from alexdoor_xas.qualification.synthetic_probe import run_probe
@@ -263,7 +198,7 @@ def collect(args, env, door, setup, recipe, episode, inspection, required_openin
     ):
         raise ValueError("unsupported_prescribed_contact_geometry")
 
-    screen_initial_state(env, door, setup, args.output)
+    screen_initial_state(env, door, setup, args.output, write_json=write_json)
     if not env.sim.backend_manager.backend.graphs:
         raise RuntimeError("Steel CUDA Graph was not captured during initial screening")
     robot = RobotAssetRef(

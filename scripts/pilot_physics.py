@@ -26,78 +26,19 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
 
 
-def screen_initial_state(env, door, setup, output):
-    """Audit a parked nominal reset, then measure its unloaded stop before collection."""
-    import numpy as np
-    from PIL import Image
-
-    from alexdoor_xas.qualification.clearance import DoorClearance
-    from alexdoor_xas.qualification.limits import within_float32_joint_limits
-    from alexdoor_xas.qualification.stop import verify_stop_continuation
-    from alexdoor_xas.qualification.visibility import measure_visibility
-    from alexdoor_xas.recording.b1_runtime import array
-
-    q = array(env.robot.data.joint_pos)[0, env.arm_ids]
-    limits = array(env.limits)[0]
-    soft_limits = array(env.robot.data.soft_joint_pos_limits)[0, env.arm_ids]
-    contacts = env.contacts.read()
-    visibility = measure_visibility(env, door, 0.0, setup.contact_fraction, setup.contact_height)
-    position, quaternion = [array(v)[0] for v in env.tool_pose()]
-    audit = dict(
-        joint_names=[env.robot.joint_names[i] for i in env.arm_ids],
-        measured_q=q.tolist(),
-        runtime_limits=limits.tolist(),
-        runtime_soft_limits=soft_limits.tolist(),
-        joint_limit_numerical_policy="one_outward_float32_bound_step_for_hard_and_soft_reset_limits",
-        minimum_joint_margin_rad=float(np.minimum(q - limits[:, 0], limits[:, 1] - q).min()),
-        minimum_soft_joint_margin_rad=float(
-            np.minimum(q - soft_limits[:, 0], soft_limits[:, 1] - q).min()
-        ),
-        tool_position=position.tolist(),
-        tool_quaternion=quaternion.tolist(),
-        clearance_lower_bound_m=DoorClearance(env).measure(door, 0.0),
-        contacts=contacts,
-        visibility=visibility,
-        scope="Parked reset only; no continuous posture range or loaded stop qualification",
-    )
-    audit["passed"] = bool(
-        np.isfinite(q).all()
-        and within_float32_joint_limits(q, limits)
-        and within_float32_joint_limits(q, soft_limits)
-        and not contacts["forbidden"]
-        and not contacts["contacts"]
-        and visibility["passed"]
-    )
-    write_json(output / "initial-state.json", audit)
-    Image.fromarray(array(env.capture.sample.rgb)[0]).save(output / "initial-rgb.png")
-    if not audit["passed"]:
-        raise ValueError("unsupported_initial_state")
-    stopping = verify_stop_continuation(
-        env, output / "initial-stop.npz", force_limit_n=setup.force_limit_n
-    )
-    diagnostic_s = getattr(env.cfg, "stop_diagnostic_continuation_s", 0.0)
-    if diagnostic_s:
-        stopping["two_second_gate_passed"] = stopping["passed"]
-        stopping["diagnostic_continuation"] = verify_stop_continuation(
-            env,
-            output / "initial-stop-diagnostic.npz",
-            duration_s=diagnostic_s,
-            force_limit_n=setup.force_limit_n,
-        )
-        stopping["passed"] &= stopping["diagnostic_continuation"]["passed"]
-    write_json(output / "initial-stop.json", stopping)
-    if not stopping["passed"]:
-        raise ValueError("initial_stop_failed")
-    # run_probe resets the complete configured state and ordinary impedance.
-    # This detached diagnostic stop never enters the recorded teacher history.
-
-
 def main(argv=None):
+    parser = pilot_parser()
+    args = parser.parse_args(argv)
+    validate_mode(parser, args)
+    protocol = json.loads(args.protocol.read_text())
+    validate_policy(parser, args, protocol)
+    case = select_case(parser, args, protocol)
+    entry = validate_inputs(parser, args, protocol, case)
     with ExitStack() as runtime:
-        return run_pilot(argv, runtime)
+        return run_pilot(args, protocol, case, entry, runtime)
 
 
-def run_pilot(argv, runtime):
+def pilot_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "mode",
@@ -277,7 +218,10 @@ def run_pilot(argv, runtime):
         choices=("rgbd-grid-v1", "rgbd-grid-fixed-units-v2", "rgbd-conv-v1"),
         help="Historical recipe identity; must agree with the protocol and checkpoint",
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def validate_mode(parser, args):
     if args.diagnostic_hold_s is not None and args.mode != "reference-trial":
         parser.error("--diagnostic-hold-s requires reference-trial")
     if args.diagnostic_goal_deg is not None and args.diagnostic_hold_s is None:
@@ -332,7 +276,9 @@ def run_pilot(argv, runtime):
         parser.error("Interruption is collection-only")
     if args.interrupt_after_commands is not None and args.interrupt_after_commands < 1:
         parser.error("Interruption command count must be positive")
-    protocol = json.loads(args.protocol.read_text())
+
+
+def validate_policy(parser, args, protocol):
     from alexdoor_xas.policies.encoding import LEARNED_RECIPE, protocol_recipe
 
     try:
@@ -452,20 +398,25 @@ def run_pilot(argv, runtime):
         parser.error(
             "Learned contact switching requires an ordinary, unfrozen temporal ACT rollout"
         )
+
+
+def select_case(parser, args, protocol):
+    frozen = "frozen_temporal_a1" in protocol
     declared = (
         protocol.get("evaluation_panel", protocol.get("episodes", ()))
         if frozen or args.mode in ("rollout", "demonstrate")
         else protocol["episodes"]
     )
-    condition = args.condition or protocol.get("condition", "nominal")
+    args.condition = args.condition or protocol.get("condition", "nominal")
     selected = [
         e
         for e in declared
         if e["asset_id"] == args.asset_id
-        and e.get("condition", protocol.get("condition", "nominal")) == condition
+        and e.get("condition", protocol.get("condition", "nominal")) == args.condition
     ]
     if len(selected) != 1 or (not frozen and selected[0]["split"] not in ("train", "development")):
         parser.error("Select one declared condition. Sealed identities require a frozen A1 panel")
+    case = selected[0]
     if (
         args.teacher_after_contact_s is not None
         or args.teacher_at_approach_gap_m is not None
@@ -478,7 +429,7 @@ def run_pilot(argv, runtime):
         or args.reference_prefix_recording
         or args.intermediate_state
         or frozen
-        or selected[0]["split"] != "train"
+        or case["split"] != "train"
         or (args.teacher_at_turn_deg is not None and not 0 < args.teacher_at_turn_deg < 180)
         or (
             args.teacher_after_contact_s is not None
@@ -504,7 +455,7 @@ def run_pilot(argv, runtime):
             "Rollout requires a declared train/development condition, checkpoint family "
             "and operational recipe"
         )
-    campaign = selected[0].get("collection_case")
+    campaign = case.get("collection_case")
     if campaign is not None and (
         args.mode != "collect" or campaign.get("family") not in ("A", "B", "C", "D")
     ):
@@ -515,27 +466,55 @@ def run_pilot(argv, runtime):
         and (campaign["family"] != "A" or args.intermediate_state is not None)
     ):
         parser.error("Common inspection history requires a normal-start A collection")
-    lighting_scale = float(selected[0].get("lighting_scale", 1.0))
+    lighting_scale = float(case.get("lighting_scale", 1.0))
     if not math.isfinite(lighting_scale) or lighting_scale <= 0:
         parser.error("Declared simulated lighting scale must be finite and positive")
+    return case
+
+
+def validate_inputs(parser, args, protocol, case):
+    from alexdoor_xas.qualification.b1_runtime import NATIVE_STEEL_PROFILE, native_selected
     from alexdoor_xas.qualification.corpus import load_corpus
 
+    if native_selected() and os.environ["ISAAC_PHYSICS_PROFILE"] != NATIVE_STEEL_PROFILE:
+        parser.error("RGB-D policy pilots require the native OVRTX camera for Steel")
     corpus = load_corpus(REPO / "datasets/doors/b1/corpus.json", REPO)
-    entry = next(e for e in corpus["doors"] if e["asset_id"] == args.asset_id)
-    if entry["split"] != selected[0]["split"]:
+    entry = next((e for e in corpus["doors"] if e["asset_id"] == args.asset_id), None)
+    if entry is None or entry["split"] != case["split"]:
         raise ValueError("Pilot identity differs from frozen corpus split")
-    if frozen:
+    if "frozen_temporal_a1" in protocol:
         from alexdoor_xas.qualification.a1_panel import validate_panel, verify_frozen_run
 
-        validate_panel(declared, corpus["doors"])
+        validate_panel(
+            protocol.get("evaluation_panel", protocol.get("episodes", ())), corpus["doors"]
+        )
         verify_frozen_run(
             protocol, args, os.environ.get("ISAAC_PHYSICS_PROFILE", "isaacsim_physx"), REPO
         )
+    folder = args.asset_root / args.asset_id
+    for name in ("prepared.json", "recipe.json", "candidate.json"):
+        if (folder / name).read_bytes() != (
+            REPO / "datasets/doors/b1" / args.asset_id / name
+        ).read_bytes():
+            raise ValueError(f"Different prepared input: {name}")
+    args.setup = args.setup or REPO / corpus["setup"]["path"]
+    return entry
+
+
+def run_pilot(args, protocol, case, entry, runtime):
+    from alexdoor_xas.qualification.b1_runtime import native_selected, screen_initial_state
+
+    condition = args.condition
+    campaign = case.get("collection_case")
+    lighting_scale = float(case.get("lighting_scale", 1.0))
+    frozen = "frozen_temporal_a1" in protocol
+    native = native_selected()
+    folder = args.asset_root / args.asset_id
     args.output.mkdir(parents=True, exist_ok=False)
     if frozen:
         write_json(
             args.output / "frozen-case.json",
-            dict(mode=args.mode, case=selected[0], freeze=protocol["frozen_temporal_a1"]),
+            dict(mode=args.mode, case=case, freeze=protocol["frozen_temporal_a1"]),
         )
     elif (
         protocol.get("a1_development_selection") is True
@@ -549,28 +528,15 @@ def run_pilot(argv, runtime):
 
         settings = development_settings(
             protocol,
-            args.setup or REPO / corpus["setup"]["path"],
+            args.setup,
             args.operational_recipe,
             os.environ.get("ISAAC_PHYSICS_PROFILE", "isaacsim_physx"),
             REPO,
         )
         write_json(
             args.output / "development-case.json",
-            dict(
-                case=selected[0], checkpoint_sha256=sha256_file(args.checkpoint), settings=settings
-            ),
+            dict(case=case, checkpoint_sha256=sha256_file(args.checkpoint), settings=settings),
         )
-    folder = args.asset_root / args.asset_id
-    for name in ("prepared.json", "recipe.json", "candidate.json"):
-        if (folder / name).read_bytes() != (
-            REPO / "datasets/doors/b1" / args.asset_id / name
-        ).read_bytes():
-            raise ValueError(f"Different prepared input: {name}")
-    from alexdoor_xas.qualification.b1_runtime import NATIVE_STEEL_PROFILE, native_selected
-
-    native = native_selected()
-    if native and os.environ["ISAAC_PHYSICS_PROFILE"] != NATIVE_STEEL_PROFILE:
-        parser.error("RGB-D policy pilots require the native OVRTX camera for Steel")
     if not native:
         from isaaclab.app import AppLauncher
 
@@ -593,22 +559,19 @@ def run_pilot(argv, runtime):
         raise RuntimeError("CUDA required")
     inspection = load_inspection(REPO / "configs/perception_inspection.json")
     if args.operational_recipe is not None:
-        inspection = acquisition_inspection(
-            inspection,
-            json.loads(args.operational_recipe.read_text()).get("inspection_acquisition"),
-        )
-    setup_path = args.setup or REPO / corpus["setup"]["path"]
-    setup_values = json.loads(setup_path.read_text())
+        recipe = json.loads(args.operational_recipe.read_text())
+        inspection = acquisition_inspection(inspection, recipe.get("inspection_acquisition"))
+    setup_values = json.loads(args.setup.read_text())
     for field in ("door_mass_scale", "door_hinge_damping"):
-        if field in selected[0]:
-            setup_values[field] = selected[0][field]
+        if field in case:
+            setup_values[field] = case[field]
     setup = ProbeSetup(**setup_values)
     setup.neck = tuple(inspection["waypoints"][-1][1:])
     door = PreparedDoor(
         folder,
         json.loads((folder / "prepared.json").read_text()),
         json.loads((folder / "recipe.json").read_text()),
-        translation_xy_m=selected[0].get("door_translation_xy_m", (0.0, 0.0)),
+        translation_xy_m=case.get("door_translation_xy_m", (0.0, 0.0)),
     )
     cfg = probe_config(door, setup, "cuda:0")
     # OVRTX imports scene lights when the renderer starts.
@@ -619,11 +582,10 @@ def run_pilot(argv, runtime):
     cfg.measure_surface_components = True
     if args.urdf_cache_dir is not None:
         cfg.urdf_cache_dir = str(args.urdf_cache_dir.expanduser().resolve())
-    cfg.seed = selected[0]["seed"]
+    cfg.seed = case["seed"]
     cfg.camera_mount_pitch_rad = inspection["mount_pitch_rad"]
     stop_diagnostic_s = 0.0
     if args.operational_recipe is not None:
-        recipe = json.loads(args.operational_recipe.read_text())
         cfg.stop_stiffness = tuple(recipe.get("stop_stiffness", cfg.stop_stiffness))
         margin = recipe.get("pose_target_margin_rad")
         cfg.pose_target_margin_rad = None if margin is None else tuple(margin)
@@ -665,7 +627,7 @@ def run_pilot(argv, runtime):
     runtime.callback(env.close)
     env.reset()  # Establish the configured robot state before any fallible setup.
     budget = (
-        selected[0].get("collection_budget", protocol.get("collection_budget", {}))
+        case.get("collection_budget", protocol.get("collection_budget", {}))
         if args.mode in ("collect", "qualify")
         else {}
     )
@@ -696,7 +658,7 @@ def run_pilot(argv, runtime):
                 else None
             ),
             setup=setup.to_dict(),
-            setup_path=str(setup_path.resolve()),
+            setup_path=str(args.setup.resolve()),
             condition=condition,
             seed=cfg.seed,
             **(
@@ -704,7 +666,7 @@ def run_pilot(argv, runtime):
                 if door.translation_m.any()
                 else {}
             ),
-            evaluation_tier=selected[0].get("tier"),
+            evaluation_tier=case.get("tier"),
             stop_stiffness=list(cfg.stop_stiffness),
             pose_target_margin_rad=cfg.pose_target_margin_rad,
             pose_target_domain_rad=cfg.pose_target_domain_rad,
@@ -767,7 +729,7 @@ def run_pilot(argv, runtime):
             if intersections or not support or obstructions:
                 raise ValueError("unsupported_prescribed_contact_geometry")
         if args.screen_initial_state:
-            screen_initial_state(env, door, setup, args.output)
+            screen_initial_state(env, door, setup, args.output, write_json=write_json)
         if args.mode in ("qualify", "reference-trial"):
             # One current-setup applicability check of a prospectively fixed
             # requirement. This does not publish a new maximum-opening reference
@@ -804,13 +766,13 @@ def run_pilot(argv, runtime):
         elif args.mode == "collect":
             metadata = dict(
                 entry,
-                episode_id=selected[0].get("episode_id", f"{args.asset_id}-{condition}-pilot"),
+                episode_id=case.get("episode_id", f"{args.asset_id}-{condition}-pilot"),
                 condition=condition,
                 lighting_scale=lighting_scale,
                 seed=cfg.seed,
                 setup=setup.to_dict(),
                 teacher="frozen_arm_expert_with_inspection",
-                full_cycle_correction=selected[0].get("full_cycle_correction"),
+                full_cycle_correction=case.get("full_cycle_correction"),
                 inspection=inspection,
                 robot_asset=robot.to_dict(),
             )
@@ -899,16 +861,14 @@ def run_pilot(argv, runtime):
             metadata["episode_family_id"] = metadata["episode_id"]
             metadata["episode_id"] += ":" + str(uuid4())
             task_hold = None
-            if selected[0].get("completion_hold_max_s") is not None:
+            if case.get("completion_hold_max_s") is not None:
                 if campaign is not None or intermediate is not None:
                     raise ValueError("Task-goal hold requires complete collection")
                 task_hold = dict(
                     required_opening_deg=protocol["collection_required_opening_deg"][args.asset_id],
                     minimum_s=setup.hold_settle_s,
-                    maximum_s=float(selected[0]["completion_hold_max_s"]),
-                    handoff_at_required_opening=bool(
-                        selected[0].get("completion_opening_handoff", False)
-                    ),
+                    maximum_s=float(case["completion_hold_max_s"]),
+                    handoff_at_required_opening=bool(case.get("completion_opening_handoff", False)),
                 )
                 metadata["task_hold_completion"] = task_hold
             recorder_type, recorder_options = TemporalExpertRecorder, {}
@@ -948,7 +908,7 @@ def run_pilot(argv, runtime):
                     campaign=campaign,
                     task_hold=task_hold,
                     controller=recorder.execute if args.guarded_teacher else None,
-                    full_cycle_correction=selected[0].get("full_cycle_correction"),
+                    full_cycle_correction=case.get("full_cycle_correction"),
                 )
                 required = (
                     None
@@ -2288,7 +2248,8 @@ def rollout(env, args, protocol, robot, setup, inspection, split):
     )
 
 
-if __name__ == "__main__":
+def cli():
+    """Flush output and exit before Kit can override the process status."""
     try:
         code = main()
     except KeyboardInterrupt:
@@ -2300,3 +2261,7 @@ if __name__ == "__main__":
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(code)
+
+
+if __name__ == "__main__":
+    cli()
