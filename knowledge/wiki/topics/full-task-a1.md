@@ -15,7 +15,7 @@ for fitting.
 | Stage | Entry point under `scripts/` | Contract |
 |---|---|---|
 | Review | `prepare_full_a1.py ROOT ... --output AUDIT` | Export numeric measurements and applied targets. For historical data use `--historical` and intersect stored eligibility with current teacher eligibility. |
-| Combine | `index_full_a1.py AUDIT ... --output DATASET` | Merge identical trajectories before splitting recordings. Use `--cluster` for the historical source comparison. |
+| Combine | `index_full_a1.py AUDIT ... --output DATASET` | Merge identical trajectories before splitting. A reserved episode name or parent on any copy keeps the trajectory in validation, independent of input order. Use `--cluster` for the historical source comparison. |
 | Recover context | `extract_full_a1_geometry.py MANIFEST HOST GEOMETRY.npz`, then `context_full_a1.py DATASET CONTEXT.npz GEOMETRY.npz ...` | Align measured poses on the 60 Hz command clock. A missing observation stays masked. |
 | Train | `torchrun --standalone --nproc-per-node=1 scripts/train_full_a1.py --data DATASET --context CONTEXT.npz --output RUN` | Fit v2. Balance doors and supervision groups, reserve additional complete geometry recordings and compute statistics from train starts only. Use `--benchmark` before scaling. |
 | Review autonomous donors | `prepare_full_a1_distillation.py ROOT INVENTORY DONORS` | Admit ordinary training-door successes with continuous learned commands, observed and independent completion, both stops and no violations. Exclude the original matched comparison pair. |
@@ -39,7 +39,10 @@ door ID, teacher stage, future sample or evaluator truth.
 
 Each step below takes `--data DONORS --parent CHECKPOINT --output DESTINATION`.
 Use CUDA. The dataset routines in [dataset/full_a1.py](../../../src/alexdoor_xas/dataset/full_a1.py)
-check robot identity, duplicate trajectories and the four reserved recordings.
+check robot identity, duplicate trajectories, the four reserved recordings
+and training coverage on both doors. Export donors into a new directory so
+excluded recordings cannot survive from an earlier export. Distillation
+needs 48 consecutive ticks per validation recording for its feedback check.
 [Full-task training](../../../src/alexdoor_xas/policies/act/full_a1_training.py)
 owns the global batch of 512, seed 9217, demonstration sampling and masked
 trajectory loss. The loss also penalizes first-row error and accumulated drift.

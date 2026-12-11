@@ -19,7 +19,12 @@ def weights(sources, data, start, geometry):
     source, stage = data["source"], data["stage"]
     door = np.array([r["door"] for r in sources])[source]
     train = np.array(
-        [r["split"] == "train" and r["episode"] not in GEOMETRY_VALIDATION for r in sources]
+        [
+            r["split"] == "train"
+            and r["episode"] not in GEOMETRY_VALIDATION
+            and not any(name in GEOMETRY_VALIDATION for name, _ in r.get("copies", ()))
+            for r in sources
+        ]
     )[source]
     full = np.array([r["scope"] in ("cycle", "native_cycle") for r in sources])[source]
     ordinary = np.isin(source, source[start])

@@ -124,6 +124,8 @@ def load_distillation_data(folder, robot):
     w = np.zeros(len(x))
     for d in ("D1", "D2"):
         ids = [i for i, r in enumerate(sources) if r["door"] == d and r["split"] == "train"]
+        if not ids:
+            raise ValueError(f"Missing training donors for {d}")
         for i in ids:
             sel = src == i
             # Every donor gets equal mass. Keep startup identifiable at rest.

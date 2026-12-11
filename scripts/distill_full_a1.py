@@ -64,6 +64,8 @@ def train(args):
     for i, r in enumerate(sources):
         if r["split"] == "validation":
             rows = np.flatnonzero(src == i)
+            if len(rows) < 48:
+                raise ValueError(f"Need 48 consecutive validation ticks in {r['episode']}")
             held.extend(rows[np.linspace(0, len(rows) - 48, 96, dtype=int)])
     held = torch.tensor(held, device="cuda")
     x, y, pad = (torch.as_tensor(a, device="cuda") for a in (x, y, pad))

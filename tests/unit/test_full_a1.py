@@ -1,5 +1,8 @@
+import json
+
 import numpy as np
-from scripts.index_full_a1 import samples
+import pytest
+from scripts.index_full_a1 import VALIDATION, samples, unique_sources
 
 from alexdoor_xas.dataset.full_a1 import HORIZON, distillation_episode, inspection_depth, windows
 
@@ -43,7 +46,6 @@ def test_inspection_ignores_invalid_depth():
 
 
 def test_deployed_history_rejects_clock_and_reset_boundaries():
-    import pytest
 
     from alexdoor_xas.policies.act.full_a1 import FullTaskHistory
 
@@ -61,7 +63,6 @@ def test_deployed_history_rejects_clock_and_reset_boundaries():
 
 
 def test_context_uses_only_observed_geometry_and_does_not_promote_takeovers():
-    import pytest
     from scripts.context_full_a1 import context
 
     from alexdoor_xas.policies.act.full_a1 import FullTaskHistory
@@ -102,7 +103,10 @@ def test_full_sampling_excludes_whole_holdouts_and_increases_real_starts():
         for scope in ("cycle", "push", "cycle", "cycle"):
             sources.append(dict(door=door, split="train", scope=scope, episode=str(len(sources))))
         sources[-1]["split"] = "validation"
-        sources[-2]["episode"] = sorted(GEOMETRY_VALIDATION)[int(door[-1]) - 1]
+        if door == "D1":
+            sources[-2]["episode"] = sorted(GEOMETRY_VALIDATION)[0]
+        else:
+            sources[-2]["copies"] = [[sorted(GEOMETRY_VALIDATION)[1], "renamed.npz"]]
     n = 100
     idx = np.repeat(np.arange(len(sources)), n)
     step = np.arange(len(idx)) % n
@@ -304,8 +308,6 @@ def test_load_feedback_tracks_surface_without_changing_tangent_or_free_motion():
 def test_pressure_reading_must_match_encoder_clock():
     from types import SimpleNamespace
 
-    import pytest
-
     from alexdoor_xas.policies.act.full_a1 import FullTaskACT
 
     actor = FullTaskACT.__new__(FullTaskACT)
@@ -340,8 +342,6 @@ def test_falling_support_only_releases_braking_on_the_learned_advance():
 
 def test_unloaded_start_needs_no_contact_receipt_but_pressure_demand_does():
     from collections import deque
-
-    import pytest
 
     from alexdoor_xas.policies.act.full_a1 import FullTaskACT
 
@@ -427,3 +427,63 @@ def test_live_act_features_exclude_future_labels_and_unrelated_observations():
     live = contact_features(obs, torch.tensor(0.35))
     assert live.shape == (21,) and torch.isfinite(live).all()
     assert live[-1] == 0.35
+
+
+@pytest.mark.parametrize("derived", [False, True])
+def test_renamed_recording_cannot_hide_reserved_episode_or_parent(tmp_path, derived):
+    from alexdoor_xas.dataset.full_a1 import DOORS
+
+    name = "act-a1-complete-cycle-20261026-D1-V:uuid"
+    assert name.split(":")[0] in VALIDATION
+    a = np.arange(7)
+    np.savez(tmp_path / "source.npz", q=a, dq=a, target=a, depth=a, mask=a, stage=a)
+    copy = dict(
+        episode="mirror",
+        parent=None,
+        file="source.npz",
+        asset=next(iter(DOORS)),
+        door="D1",
+        robot={},
+    )
+    original = dict(copy, episode="child" if derived else name, parent=name if derived else None)
+    audit = tmp_path / "audit.jsonl"
+    for records in ((copy, original), (original, copy)):
+        audit.write_text("\n".join(map(json.dumps, records)))
+        sources, _ = unique_sources([audit])
+        (only,) = sources.values()
+        assert only["split"] == "validation" and len(only["copies"]) == 1
+
+
+def test_distillation_requires_both_training_doors_and_excludes_holdouts(tmp_path):
+    from alexdoor_xas.dataset.full_a1 import (
+        DISTILLATION_HOLDOUT,
+        DOORS,
+        LAGS,
+        load_distillation_data,
+    )
+
+    def donor(name, door, position):
+        q = np.full((max(LAGS) + 48, 7), position, dtype=float)
+        asset = next(asset for asset, label in DOORS.items() if label == door)
+        np.savez(
+            tmp_path / f"{name}.npz",
+            robot="{}",
+            asset=asset,
+            q=q,
+            dq=q * 0,
+            target=q,
+            depth=np.ones(60),
+            pose=np.ones((48, 9)),
+            first=max(LAGS),
+        )
+
+    for i, name in enumerate(sorted(DISTILLATION_HOLDOUT)):
+        donor(name, "D1" if "-d1-" in name else "D2", i)
+    for i, door in enumerate(("D1", "D2")):
+        with pytest.raises(ValueError, match=f"Missing training donors for {door}"):
+            load_distillation_data(tmp_path, {})
+        donor(f"train-{door}", door, 10 + i)
+    sources, _, _, _, src, _, weights = load_distillation_data(tmp_path, {})
+    for i, r in enumerate(sources):
+        mass = weights[src == i].sum()
+        assert mass == pytest.approx(0 if r["split"] == "validation" else 0.5)

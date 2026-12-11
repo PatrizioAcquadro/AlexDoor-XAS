@@ -98,7 +98,7 @@ if __name__ == "__main__":
     parser.add_argument("inventory", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    args.output.mkdir(exist_ok=True, parents=True)
+    args.output.mkdir(parents=True)
     for line in args.inventory.read_text().splitlines():
         name = line.split()[0]
         if name not in COMPARATORS:

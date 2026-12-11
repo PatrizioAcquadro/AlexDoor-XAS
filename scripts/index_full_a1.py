@@ -48,20 +48,27 @@ def unique_sources(audits):
                 if name in seen and seen[name] != key:
                     raise ValueError(f"Conflicting recording {name}")
                 seen[name] = key
+                reserved = any(
+                    label and label.split(":", 1)[0] in VALIDATION for label in (name, r["parent"])
+                )
                 if key in aliases:
                     original = aliases[key]
+                    if selected[original]["asset"] != r["asset"]:
+                        raise ValueError(f"Conflicting doors for recording {name}")
                     with np.load(selected[original]["file"]) as first, np.load(path) as other:
                         for k in ("mask", "stage"):
                             np.testing.assert_array_equal(first[k], other[k])
                     selected[original]["copies"].append([name, str(path)])
+                    # A reserved name or parent on any copy protects the whole trajectory.
+                    if reserved:
+                        selected[original]["split"] = "validation"
                     continue
                 aliases[key] = name
-                selected[name] = dict(r, file=str(path), copies=[])
+                selected[name] = dict(
+                    r, file=str(path), copies=[], split="validation" if reserved else "train"
+                )
     if len({json.dumps(r["robot"], sort_keys=True) for r in selected.values()}) != 1:
         raise ValueError("Robot asset mismatch")
-    for r in selected.values():
-        group = r["parent"] or r["episode"]
-        r["split"] = "validation" if group.split(":")[0] in VALIDATION else "train"
     return selected, excluded
 
 
