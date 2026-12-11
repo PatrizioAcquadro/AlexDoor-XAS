@@ -338,10 +338,6 @@ class B1Runner:
         self.io.reset()
         self.stopped = False
 
-    @property
-    def late_push_switch(self):
-        return self.late_push_switches[0] if self.late_push_switches else (None, None)
-
     def stop(self, reason, steps, *, complete=False):
         switch = getattr(self.policy, "contact_push", None)
         self.push_switch_time_s = None if switch is None else switch.switch_time_s

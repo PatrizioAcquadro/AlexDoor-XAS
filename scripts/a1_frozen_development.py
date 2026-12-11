@@ -1,29 +1,19 @@
 #!/usr/bin/env python3
-"""Run a predeclared development case with the preserved December 6 A1 bundle."""
+"""Validate or rescore the archived December 6 A1 development pilot."""
 
 import argparse
 import json
 import math
-import os
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 BUNDLE = Path("outputs/evidence/a1-sensor-policy-20261201/two-door-a1-policy")
 PROTOCOL = Path("configs/a1_frozen_development_pilot.json")
 ASSETS = Path("datasets/doors/b1")
-STEEL = "newton_steel_native"
 
 
 def read(path):
     return json.loads(path.read_text())
-
-
-def save(path, value):
-    with path.open("x") as stream:
-        json.dump(value, stream, indent=2, allow_nan=False)
-        stream.write("\n")
 
 
 def validate_protocol():
@@ -176,162 +166,22 @@ def score(directory):
     )
 
 
-def run_simulation(case, mode, output, extra):
-    frozen_source = (BUNDLE / "runtime/src").resolve()
-    checkout_package = Path("src/alexdoor_xas")
-    if checkout_package.exists() and checkout_package.resolve() != frozen_source / "alexdoor_xas":
-        raise ValueError("Use the isolated deployment root to keep workers on the bundled source")
-    inherited_path = os.environ.get("PYTHONPATH")
-    command = [
-        "scripts/isaac-run.sh",
-        BUNDLE / "runtime/scripts/pilot_physics.py",
-        mode,
-        "--asset-root",
-        ASSETS,
-        "--asset-id",
-        case["asset_id"],
-        "--condition",
-        case["condition"],
-        "--protocol",
-        PROTOCOL,
-        "--setup",
-        BUNDLE / "setup.json",
-        "--operational-recipe",
-        BUNDLE / "operational.json",
-        *extra,
-        "--output",
-        output,
-    ]
-    environment = dict(
-        os.environ,
-        ISAAC_PHYSICS_PROFILE=STEEL,
-        OPENCV_FOR_THREADS_NUM="2",
-        OPENBLAS_NUM_THREADS="1",
-        # SAM3 and Point2Pose use new interpreters, without the parent's sys.path.
-        PYTHONPATH=os.pathsep.join(filter(None, (str(frozen_source), inherited_path))),
-    )
-
-    with output.with_suffix(".log").open("x") as log:
-        result = subprocess.run(
-            command, env=environment, stdout=log, stderr=subprocess.STDOUT, check=False
-        )
-    print(f"{output} exited {result.returncode}", flush=True)
-
-
-def run_case(case, root):
-    from alexdoor_xas.qualification.pilot_reference import matched_reference
-
-    root.mkdir(parents=True, exist_ok=False)
-    save(root / "case.json", case)
-    sources = [root / f"reference-{i}" for i in (1, 2)]
-    for source in sources:
-        run_simulation(case, "reference-trial", source, [])
-    reference_path = root / "reference.json"
-    try:
-        reference = matched_reference(*sources)
-        save(reference_path, reference)
-        if reference["status"] != "qualified":
-            raise ValueError(f"Reference status {reference['status']}: {reference['reason']}")
-    except (OSError, ValueError, KeyError) as error:
-        save(root / "reference-unavailable.json", dict(reason=str(error)))
-        reference_path = None
-    run_policy(case, root, reference_path, "result.json")
-
-
-def run_policy(case, root, reference, result_name):
-    # Match the Point2Pose subprocess's CUDA tool lookup, including cached kernels.
-    cuda_bin = Path(os.environ.get("CUDA_HOME", "/usr/local/cuda")) / "bin"
-    search = os.pathsep.join((str(cuda_bin), os.environ.get("PATH", os.defpath)))
-    if shutil.which("nvcc", path=search) is None:
-        save(
-            root / result_name,
-            dict(
-                status="unavailable",
-                first_failure_stage="perception_toolkit",
-                reason="Point2Pose requires nvcc in CUDA_HOME/bin or PATH",
-            ),
-        )
-        return
-    output = root / "policy"
-    run_simulation(
-        case,
-        "rollout",
-        output,
-        [
-            "--temporal-act",
-            "--family",
-            "act",
-            "--checkpoint",
-            BUNDLE / "approach.pt",
-            "--joint-approach-checkpoint",
-            BUNDLE / "joint-approach.pt",
-            "--push-checkpoint",
-            BUNDLE / "push.pt",
-            "--release-checkpoint",
-            BUNDLE / "withdrawal.json",
-            "--align-learned-tool",
-            "contact",
-            "--calibrated-push-posture",
-            "--rollout-compression",
-            "lzf",
-            *(["--expert-reference", reference] if reference is not None else []),
-        ],
-    )
-    try:
-        result = score(output)
-    except (OSError, ValueError, TypeError, KeyError) as error:
-        report = next(
-            (
-                read(path)
-                for name in ("report.json", "failure.json")
-                if (path := output / name).is_file()
-            ),
-            {},
-        )
-        result = dict(
-            status="interrupted",
-            first_failure_stage="execution_or_recording",
-            reason=str(error),
-            termination=report.get("termination", report.get("error")),
-        )
-    save(root / result_name, result)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    for action in ("run", "record-without-reference"):
-        run = actions.add_parser(action)
-        run.add_argument("output", type=Path)
-        run.add_argument("assets", nargs="+")
-    rescore = actions.add_parser("score")
+    actions.add_parser("validate", help="Check all six cases against the lighting protocol")
+    rescore = actions.add_parser("score", help="Recompute an existing recording's verdict")
     rescore.add_argument("recording", type=Path)
-    actions.add_parser("validate")
     args = parser.parse_args()
-    sys.path.insert(0, str((BUNDLE / "runtime/src").resolve()))
     if args.action == "score":
-        print(json.dumps(score(args.recording), indent=2, allow_nan=False))
-        return
-    cases = validate_protocol()
-    if args.action == "validate":
-        print(json.dumps(list(cases.values()), indent=2))
-        return
-    if len(set(args.assets)) != len(args.assets) or set(args.assets) - cases.keys():
-        parser.error("Select distinct predeclared development identities")
-    for asset in args.assets:
-        case = cases[asset]
-        root = args.output / asset / case["condition"]
-        if args.action == "run":
-            run_case(case, root)
-        elif (root / "result.json").is_file():
-            previous = read(root / "result.json")
-            if (
-                previous["status"] == "unavailable"
-                and previous["first_failure_stage"] == "reference"
-                and read(root / "case.json") == case
-                and not (root / "policy").exists()
-            ):
-                run_policy(case, root, None, "unreferenced-result.json")
+        source = BUNDLE / "runtime/src"
+        if not (source / "alexdoor_xas").is_dir():
+            parser.error(f"Missing frozen evaluator source in {source}")
+        sys.path.insert(0, str(source.resolve()))
+        result = score(args.recording)
+    else:
+        result = list(validate_protocol().values())
+    print(json.dumps(result, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

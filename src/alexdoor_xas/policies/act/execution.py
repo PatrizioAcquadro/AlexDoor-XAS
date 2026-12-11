@@ -189,14 +189,6 @@ class ObservedTurnPush(ContactPushPolicy):
         self.switches = []
         self.anchor = self.identity = self.angle = None
 
-    @property
-    def late_switch_s(self):
-        return self.switches[0][0] if self.switches else None
-
-    @property
-    def switch_angle(self):
-        return self.switches[0][1] if self.switches else None
-
     def reset(self, episode_id, generation):
         self.policy = self.early
         super().reset(episode_id, generation)

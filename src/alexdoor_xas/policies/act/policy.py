@@ -32,7 +32,6 @@ class ActPolicy:
         self.stats = stats
         self.device = torch.device(device)
         self.obs_clip = obs_clip
-        self.robot_compatibility_label: str | None = None
         self.model.to(self.device)
         self.model.eval()
 

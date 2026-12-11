@@ -44,7 +44,6 @@ class DiffusionPolicy:
         self.num_inference_steps = num_inference_steps
         self.device = torch.device(device)
         self.obs_clip = obs_clip
-        self.robot_compatibility_label: str | None = None
         self._action_minmax = MinMaxNormalizer.from_norm_stats(stats.action)
         self._scheduler = make_inference_scheduler(model.cfg, sampler, num_inference_steps)
         self._generator = torch.Generator()

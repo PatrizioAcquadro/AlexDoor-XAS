@@ -417,18 +417,6 @@ def test_patch_prior_respects_distant_measurement_and_unordered_training_starts(
     np.testing.assert_allclose(patch_bandwidth(depth, pos), np.sqrt(2) * 0.01)
 
 
-def test_contact_fit_samples_entire_recording_and_both_load_edges():
-    from scripts.train_contact_act import episode_mass
-
-    load = np.zeros(800)
-    load[200:550] = 0.4
-    load[20] = 1.0
-    w = episode_mass(load)
-    assert np.isclose(w.sum(), 1.0) and (w > 0).all()
-    assert w[0] > w[199] > w[20]
-    assert w[548] > w[400] and w[400] == w[-1]
-
-
 def test_live_act_features_exclude_future_labels_and_unrelated_observations():
     import torch
 

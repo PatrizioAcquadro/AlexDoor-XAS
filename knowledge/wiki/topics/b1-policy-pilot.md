@@ -193,9 +193,12 @@ Use `turn18` as the fourth argument to run the 26-source late-push checkpoint at
 
 `configs/a1_frozen_development_pilot.json` declares the six development doors, centered placement, 90% dome lighting and reset seed 6200. This one-seed pilot uses the original shared bundle in synchronous native Steel. It does not take part in formal checkpoint selection or sealed evaluation.
 
-On a free GPU, set `ISAAC_PHYSICS_PROFILE=newton_steel_native` and run `scripts/isaac-run.sh scripts/a1_frozen_development.py run NEW_ROOT ASSET_ID ...` from the isolated deployment root. The harness starts two independent reference processes per door and pairs their results with the bundled evaluator. The original baseline runs with the qualified reference or records an ordinary sensor-only attempt when the pair is unavailable. Use the bundle's inspection and Point2Pose configurations, compatible installed perception dependencies and prepared scene files. The SAM3 and Point2Pose subprocesses import the bundled source, and an incomplete perception startup leaves the rollout unavailable. The actor receives RGB-D, proprioception and acknowledged commands. Door selection and reference checks run outside the actor.
-
-Each case writes `NEW_ROOT/ASSET_ID/dim/result.json`. The `score RECORDING_DIRECTORY` action reads the passive control-state recording and the HDF5 command stream to recompute the original open-and-clear verdict. It reports sustained and final angles, final hand clearance, sensor completion and both independent stop windows. The reference-normalized loaded-hold benchmark is unavailable when the pair falls outside qualification or cannot be matched. For an earlier queue that stopped at the reference step, `record-without-reference` records the baseline for those cases without replacing the original reference disposition.
+From the checkout with the archived two-door bundle installed, run
+`python scripts/a1_frozen_development.py validate` to verify the case list.
+Use `scripts/isaac-run.sh scripts/a1_frozen_development.py score RECORDING_DIRECTORY`
+for a retained rollout. The archived evaluator reads the passive control rows and HDF5
+commands. A missing independent reference leaves the loaded-hold verdict unavailable.
+The original campaign launcher is preserved at Git revision `2e04549`.
 
 Set `CUDA_HOME` to the installed toolkit used by the host's Point2Pose runtime when its compiler is outside `PATH`. Include the toolkit's compatible host compiler on `PATH` for a cold kernel build. PyCUDA queries `nvcc` before using its compiled kernel cache.
 
