@@ -1,6 +1,6 @@
 # Phase 6.0 — Operational Perception and Observed Contact
 
-> General 6.0D–H qualification remains open. Static scans and the CAD-free Point2Pose prototype share one persistent observed session. D3 and D4 exercise scoped contact paths in simulation. [[../experiments/observed-cycle-collection|Measured whole-cycle results]]
+> General 6.0D–H qualification remains open. Static scans and the CAD-free Point2Pose prototype share one persistent observed session. D3 and D4 exercise scoped contact paths in simulation. [Measured whole-cycle results](../experiments/observed-cycle-collection.md)
 
 ## Objective and current boundary
 
@@ -8,10 +8,10 @@ Deliver observed geometry for contact-rich door manipulation while preserving
 A4's full-pose approach/contact/push/hold/release semantics. Unknown total dimensions
 are optional when they do not affect a proposed action. Static visibility,
 whole-object ownership, original-material identity and motion admission are distinct.
-See [[../topics/shared-door-perception|maintained interfaces]] and
-[[../experiments/b1-perception-findings|results and retirement decisions]].
+See [maintained interfaces](../topics/shared-door-perception.md) and
+[results and retirement decisions](../experiments/b1-perception-findings.md).
 
-The shared session supplies static candidates through `scan_state`, plus local tracking evidence when the selected material has support. SAM3 provides masks throughout tracking. Actor-side contact admission additionally requires time-aligned geometry, feedback and a supported stop. D3 and D4 use related contracts with different observed inputs. [[../topics/shared-door-perception]] · [[../topics/purdue-b1-robot-and-contact#Robot feedback and observed D4 release|Guarded D4 release]]
+The shared session supplies static candidates through `scan_state`, plus local tracking evidence when the selected material has support. SAM3 provides masks throughout tracking. Actor-side contact admission additionally requires time-aligned geometry, feedback and a supported stop. D3 and D4 use related contracts with different observed inputs. [Shared Door Perception](../topics/shared-door-perception.md) · [Guarded D4 release](../topics/purdue-b1-robot-and-contact.md#robot-feedback-and-observed-d4-release)
 
 The two perception pilot identities are left `door-2738468b94d74c5f` and right `animated-door-1-88abf40`, each nominal/light. All 50 engineering-v2 episodes remain available for independent train/development qualification.
 
@@ -303,11 +303,6 @@ never forge existing `offline_passed`/`dynamic_passed` flags for pilot work.
 
 ## Work packages and exit checks
 
-Code, tests and measured evidence determine completion. The local TODO tracks an
-implementation assignment; the wiki records its durable boundaries. Use one agent
-unless delegation is explicitly requested, serialize GPU workloads and create small
-validated local commits. External Alex/Isaac packages are outside this work.
-
 | Package | Maintained or future outcome | Exit/prerequisite |
 |---|---|---|
 | 6.0A — maintained | Field support, geometry/action/load admission, explicit contact transitions and consumer compatibility | Numerical contracts; no physical qualification |
@@ -326,9 +321,9 @@ smoke/replay/observer/serial evaluators are implemented but unqualified. The
 selected SAM3 recipe is the common maintained runtime reference from
 `configs/point2pose_selected.json`. Inspection and tracking share one causal session;
 GroundingDINO, the static box worker and separate SAM2 execution are retired. Behavior is canonical in
-[[../topics/shared-door-perception|Shared Door Perception]], results in
-[[../experiments/b1-perception-findings|Perception Findings]] and
-[[../experiments/p2p-sam3-selected-development|selected development]].
+[Shared Door Perception](../topics/shared-door-perception.md), results in
+[Perception Findings](../experiments/b1-perception-findings.md) and
+[selected development](../experiments/perception-selection.md#selected-development-configuration).
 
 Distributed visual references and metric RGB-D must identify the same rigid leaf
 through occlusion and reacquisition. Use calibrated acquisition-time camera
@@ -348,7 +343,7 @@ material point or invent a hinge to satisfy existing validators.
 Historical operational pilots fail useful availability. Complete selected offline
 windows improve accuracy but exceed 150 ms and retain light fine-error/tail,
 rotation and P2P reserve tradeoffs. The saved
-[[../experiments/p2p-selected-residuals|residual diagnosis]] does not justify a
+[residual diagnosis](../experiments/perception-selection.md#residuals-after-filtered-renewal) does not justify a
 further correction: independent material correspondence checks remain open,
 including the missing historical rejected-light-candidate trace. Closed-reference,
 hinge/floor/calibration bounds, contact and policy qualification are still required.
@@ -418,8 +413,8 @@ visibility faults and ideal rendered depth do not validate hardware occlusion or
 loaded response. No test in this revision enables loaded contact.
 
 Implementation details are canonical in
-[[../topics/shared-door-perception|Shared Door Perception]]; measured results and
-unvalidated limits are in [[../experiments/b1-perception-findings|Perception Findings]].
+[Shared Door Perception](../topics/shared-door-perception.md); measured results and
+unvalidated limits are in [Perception Findings](../experiments/b1-perception-findings.md).
 
 The separate `point2pose-offline` evaluator processes every 60 Hz source frame
 serially and scores native and integration results at acquisition time. Its
@@ -431,7 +426,7 @@ The maintained coordinator retains strict initialization; operational guards and
 150 ms deadline above remain unchanged. Relative seed alignment, ambiguous
 ownership and full missing/lost/unprocessed denominators remain explicit. These
 results do not evaluate official release gates or admit contact; see the canonical
-[[../topics/shared-door-perception|offline evaluation contract]].
+[offline evaluation contract](../topics/shared-door-perception.md).
 
 ### 6.0D — Feedback, compliance and stopping
 
@@ -449,7 +444,7 @@ RGB-D/FK cannot become a calibrated force sensor.
 
 ### 6.0E-F — Independent scoring and bounded pilot interaction
 
-The 2026-10-06 [[../experiments/point2pose-consumer-impact-and-failure-windows|saved consumer diagnosis]]
+The 2026-10-06 [saved consumer diagnosis](../experiments/perception-geometry.md#two-failure-windows)
 measures zone point/normal and conditional teacher-target propagation. It isolates
 nominal post-graph landmark/TSDF changes and light pre-SDF reference deterioration
 without further inference. Missing static closed A3 geometry and actual A4

@@ -1,7 +1,7 @@
 # Decision — Calibrated Position-Only Alex V2 Execution
 
 > Applies to the retired B0 Alex V2 implementation only. The approved
-> [[decisions/visuoproprioceptive-generalization-benchmark|B1 design]] supersedes
+> [B1 design](visuoproprioceptive-generalization-benchmark.md) supersedes
 > this execution choice with seven-joint Purdue tool-pose control. Purdue control is implemented; do not reinterpret B0 results as seven-joint
 > or orientation-controlled. The B0 source is historical at Git `9c16e3d`.
 

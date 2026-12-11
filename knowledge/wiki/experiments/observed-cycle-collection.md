@@ -4,7 +4,7 @@
 
 The teacher was evaluated on four training doors with nine conditions each. Admission required the observed approach, supported contact, opening, hold, release, ordinary stabilization and independent stopping. The final coordinator receipt records **17/36 qualified conditions** (13 ordinary, four recovery), including two previously qualified sources. D1 reached 8/9, D2 9/9, D3 0/9 and D4 0/9. The 17 sources supply 100,295 overlapping windows. No optimizer updates were performed on this cohort. Unexecuted cells, partial phases and component trials retain their own outcomes.
 
-The final per-condition allocation, qualified sources, negative outcomes and remaining coverage are in `outputs/evidence/act-a1-complete-cycle-20261026/FINAL-HANDOFF-20261108.md` and its JSON companion at revision `aa328df`. The separate earlier 112-cell training/development acquisition used different phase scopes. Its short segments and complete cycles are counted separately in [[policy-pilot-results]].
+The final per-condition allocation, qualified sources, negative outcomes and remaining coverage are in `outputs/evidence/act-a1-complete-cycle-20261026/FINAL-HANDOFF-20261108.md` and its JSON companion at revision `aa328df`. The separate earlier 112-cell training/development acquisition used different phase scopes. Its short segments and complete cycles are counted separately in [Learned policy pilots and demonstration audit](policy-pilot-results.md).
 
 ## D3 material support
 

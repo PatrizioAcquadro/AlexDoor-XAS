@@ -10,7 +10,7 @@ block motion with RTX RGB-D, color/depth perception, and recording.
 
 ## Run and read the results
 
-Use the workstation’s Isaac Sim PhysX runtime and the [[purdue-b1-robot-and-contact#Install the native B1 runtime|native Steel installation]]. Set `BENCH_GPU_UUID` to the RTX UUID from `nvidia-smi -L`. From the repository root run
+Use the workstation’s Isaac Sim PhysX runtime and the [native Steel installation](purdue-b1-robot-and-contact.md#install-the-native-b1-runtime). Set `BENCH_GPU_UUID` to the RTX UUID from `nvidia-smi -L`. From the repository root run
 
 ```bash
 bash scripts/benchmark_physics.sh configs/physics_benchmark/common.json outputs/generated/paired-physics
@@ -61,4 +61,4 @@ The November 23 migration used the same four fixtures and seeds on the RTX 4090.
 | Three resets in one session | Both engines passed all six episodes across two pairs. Steel took 92.26/91.95 s per session, PhysX 103.03/99.90 s. A separate standard-environment check reused one graph for 8,052 native launches and retained the saturation stop. | `alexdoor-d4n-reused-graph-20261112/`, `alexdoor-d4n-standard-reset-20261113/` |
 | Loaded contact and interrupted observed prefix | Both backends passed the bounded preload stop with 900 valid ZED frames each. A separate observed Steel prefix stopped at 0.84° after external interruption and passed its independent stop. | `alexdoor-steel-contact-20261112/` |
 
-See [[purdue-b1-robot-and-contact]] for current launcher selection and reset semantics. [[../experiments/observed-cycle-collection]] covers whole-cycle task and safety outcomes. The complete benchmark development history is retained at `d22bea7`.
+See [Purdue B1 Robot and Contact Contract](purdue-b1-robot-and-contact.md) for current launcher selection and reset semantics. [Observed teacher collection and contact](../experiments/observed-cycle-collection.md) covers whole-cycle task and safety outcomes. The complete benchmark development history is retained at `d22bea7`.

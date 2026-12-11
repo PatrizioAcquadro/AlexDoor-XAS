@@ -5,7 +5,7 @@ saved-data command sensitivity audit, not an implemented movement controller.
 No robot/leaf motion, contact, new acquisition or policy execution is authorized
 by this specification or performed in its evaluation. The retained reference is
 **graph off, partial batch on, rollback off, five inliers and 4 mm**, including
-[[../experiments/p2p-observed-geometry-and-sdf-jacobian|the observed geometry and vectorized Jacobian]].
+[the observed geometry and vectorized Jacobian](../experiments/perception-geometry.md#observed-geometry-and-the-sdf-jacobian).
 A3/A4, their coordinates and their operational admission remain unchanged.
 
 ## Shared initialization before choosing the policy

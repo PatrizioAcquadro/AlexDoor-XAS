@@ -8,7 +8,7 @@ qualification?
 Historical CUDA studies use frozen train/development identities and independent evaluators.
 Complete-state qualification requires per-door 95% coverage and accepted precision at 1 cm/5
 degrees; missing/rejected states remain failures and empty accepted sets fail. The sealed test stays
-closed. The current SAM3/P2P implementation is canonical in [[../topics/shared-door-perception]],
+closed. The current SAM3/P2P implementation is canonical in [Shared Door Perception](../topics/shared-door-perception.md),
 rather than the retired workflows below.
 
 ## Result and decision
@@ -66,10 +66,10 @@ nonseed primary rows; complete original openings retain:
 Unbounded renewal fails after 1,352/619 rows (CUDA OOM/TSDF guard); 1,506/2,239 suffix rows remain
 missing. Bounded replacement completes both windows but trades fewer losses for inaccurate
 acceptance, including the nominal 178.61 mm graph-publication peak. Subsequent
-[[point2pose-consumer-impact-and-failure-windows|consumer diagnosis]],
-[[point2pose-bounded-global-graph-ablation|graph ablation]],
-[[point2pose-isolated-improvements|isolated changes]] and
-[[p2p-sam3-selected-development|selected SAM3 development]] own their results. Completion and
+[consumer diagnosis](perception-geometry.md#two-failure-windows),
+[graph ablation](perception-registration.md#bounded-global-graph),
+[isolated changes](perception-registration.md#isolated-changes-with-the-graph-disabled) and
+[selected SAM3 development](perception-selection.md#selected-development-configuration) own their results. Completion and
 self-consistent support are not qualification.
 
 ## Limits and evidence
@@ -88,6 +88,6 @@ Early evidence lives under `outputs/evidence/b1/perception/`: `run-*`, `comparis
 scores, masks and failures remain authoritative. Git: `e1f98a6`, `2a38858`, `df36b92`, `112bbe8`,
 `10e7330`, `2b127b4`, historical source `57ad483`.
 
-Storage/removal provenance is canonical in [[../topics/system-architecture|architecture]] and the
+Storage/removal provenance is canonical in [architecture](../topics/system-architecture.md) and the
 repository evidence guide. Earlier removed ignored payloads are listed in
 `outputs/evidence/b1/perception/cleanup.json`; Git cannot restore them.

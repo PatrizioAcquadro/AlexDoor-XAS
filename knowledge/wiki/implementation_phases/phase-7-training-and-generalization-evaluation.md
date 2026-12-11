@@ -1,13 +1,13 @@
 # Phase 7 — Training and Generalization Evaluation
 
-> The final matched matrix is planned and depends on Phase 6. Separate pilot training and closed-loop results are documented in [[../experiments/policy-pilot-results]].
+> The final matched matrix is planned and depends on Phase 6. Separate pilot training and closed-loop results are documented in [Learned policy pilots and demonstration audit](../experiments/policy-pilot-results.md).
 
 ## Objective
 
 Compare A1-A4 x ACT/Diffusion on qualified held-out door identities using
 expert-normalized controlled opening and explicit validity. The authoritative
 metrics and matched stress references are in
-[[decisions/visuoproprioceptive-generalization-benchmark|B1 Benchmark Design]].
+[B1 Benchmark Design](../decisions/visuoproprioceptive-generalization-benchmark.md).
 
 ## Subphase 7.0 — Forty-Checkpoint Training Matrix
 
@@ -82,7 +82,7 @@ a prerequisite to reading and delivering the scientific results.
 - The operational path confines simulator truth to evaluation. The common monitor
   uses declared observations/robot feedback, never helpful task corrections or an
   expert stopping angle. Legacy truth-based monitors cannot qualify this path; see
-  [[phase-6-0-operational-perception-and-contact|the approved 6.0 boundary]].
+  [the approved 6.0 boundary](phase-6-0-operational-perception-and-contact.md).
 - Keep oracle diagnostics separate and run them only to investigate a concrete
   failure, not as an obligatory extra matrix. Report infrastructure interruptions
   separately from policy failures.

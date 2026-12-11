@@ -9,13 +9,13 @@ but did not distinguish representations. That historical Alex V2 path is
 
 This approved 2026-09-22 decision replaces the former all-in-one Phase 4 plan.
 It defines **B1** across Phases 4–7 without claiming implementation. The separate
-preparatory code audit is recorded in [[status|Project Status]]; it does not
+preparatory code audit is recorded in [Project Status](../status.md); it does not
 implement or execute any revised phase.
 
 The approved October 1, 2026 amendment prioritizes operational manipulation state
 over exhaustive reconstruction while preserving A4 and the scientific comparison.
 Its executable work packages and revised diagnostic/qualification sequence are in
-[[../implementation_phases/phase-6-0-operational-perception-and-contact|the 6.0 operational plan]].
+[the 6.0 operational plan](../implementation_phases/phase-6-0-operational-perception-and-contact.md).
 This is a protocol revision, not evidence of implementation or a passed gate.
 
 ## Scientific Question
@@ -31,7 +31,7 @@ studies; this benchmark performs panel pushing without grasping or latch operati
 The experiment starts with the door closed and already unlatched. Preparation can
 omit collision for identified latch/lock bolts while retaining leaf, frame and
 handle collisions; the common rule and verification scope are defined in
-[[../implementation_phases/phase-5-door-corpus-and-qualification|Phase 5]].
+[Phase 5](../implementation_phases/phase-5-door-corpus-and-qualification.md).
 
 ## Robot and Task Boundary
 
@@ -39,7 +39,7 @@ Use fixed-base Purdue Alex with WSG32/UMI v1, its seven right-arm joints, and th
 measured Purdue pedestal. Reuse the existing external Alex package and ZED X Mini
 Wide integration. The canonical selection, closed fingers, authorized tip
 surfaces, operational frame, physical source facts, and simulation limitations
-are in [[topics/purdue-b1-robot-and-contact|Purdue Robot and Contact Contract]].
+are in [Purdue Robot and Contact Contract](../topics/purdue-b1-robot-and-contact.md).
 
 Phase 4 selects one robot-plus-pedestal floor pose relative to the center of the
 closed opening, holding measured height fixed. Optimize the minimum sustained
@@ -76,7 +76,7 @@ contact checks; integration and qualification remain open. Keep one frozen perce
 stack across all eight cells.
 The common bounded scan addresses a measured fixed-view deficit; hardware mounting
 remains unvalidated. Future gaze may use observed inputs, never perfect simulator
-door state. See [[experiments/b1-perception-findings|the evidence and decision]].
+door state. See [the evidence and decision](../experiments/b1-perception-findings.md).
 
 | Consumer | Allowed information |
 |---|---|
@@ -152,7 +152,7 @@ the model reviews it, the user manually downloads an acceptable candidate, and
 the model prepares/checks the local payload using those tools. Each prepared door
 can proceed directly to the expert check in 5.1; no initial batch of downloads
 is required. Apply the legal, normalization, static, and physics criteria in
-[[implementation_phases/phase-5-door-corpus-and-qualification|Phase 5]].
+[Phase 5](../implementation_phases/phase-5-door-corpus-and-qualification.md).
 The internal B1 study may use CC0, CC BY 4.0, or explicitly marked local-only
 Sketchfab Free Standard assets. The latter require the downloading licensee's
 authorized local access; their source, normalized geometry and dependencies are
@@ -188,7 +188,7 @@ Phase 5 completed the freeze on 2026-09-28 in `datasets/doors/b1/corpus.json`:
 identities and 12 reviewed families from 15 sources. Shared residential frames
 join three PSX packs in train; separate source URLs do not imply independent
 geometry. The canonical family review, exact membership and coverage limits are
-in [[implementation_phases/phase-5-door-corpus-and-qualification|Phase 5]].
+in [Phase 5](../implementation_phases/phase-5-door-corpus-and-qualification.md).
 
 The **asset corpus** is normalized doors, provenance, qualification references,
 and splits. The **demonstration dataset** is synchronized RGB-D/proprioception
@@ -293,7 +293,7 @@ visual variety and motion coverage separately. A bounded Mimic trial or targeted
 teleoperation is conditional on a pilot-demonstrated motion gap that direct expert
 generation cannot address economically; adapted trajectories must satisfy the same
 physical validity and demonstration rules. The generation recipe belongs to
-[[implementation_phases/phase-6-perception-actions-and-demonstrations|Phase 6, Subphase 6.2]],
+[Phase 6, Subphase 6.2](../implementation_phases/phase-6-perception-actions-and-demonstrations.md),
 without a new subphase. Gaze is likewise implemented only for a
 demonstrated fixed-view deficit. Defer RL teachers, VLA extensions, and unrelated
 experiments.
@@ -314,10 +314,10 @@ The plan has nine subphases, grouped by concrete outputs:
 
 | Phase | Subphases | Output |
 |---|---|---|
-| [[implementation_phases/phase-4-robot-and-task-configuration|4 — Robot and Task Configuration]] | 4.0 Operational Alex003/control/RGB-D; 4.1 common pose/reachability/visibility. | Usable robot and frozen synthetic-qualified setup. |
-| [[implementation_phases/phase-5-door-corpus-and-qualification|5 — Door Corpus and Qualification]] | 5.0 tools first, then one-URL-at-a-time preparation; 5.1 expert qualification and final split. | All eligible qualified doors, references, and a frozen identity/family-separated split. |
-| [[implementation_phases/phase-6-perception-actions-and-demonstrations|6 — Perception, Actions, and Demonstrations]] | 6.0 observations/perception; 6.1 complete A1-A4; 6.2 passed pilot followed by final dataset. | Shared observed-input stack, eight usable learning paths, and matched demonstrations. |
-| [[implementation_phases/phase-7-training-and-generalization-evaluation|7 — Training and Generalization Evaluation]] | 7.0 training; 7.1 evaluation and analysis, ID/GEO before stress tiers. | Core generalization result, subsequent stress analysis, and reproducible records. |
+| [4 — Robot and Task Configuration](../implementation_phases/phase-4-robot-and-task-configuration.md) | 4.0 Operational Alex003/control/RGB-D; 4.1 common pose/reachability/visibility. | Usable robot and frozen synthetic-qualified setup. |
+| [5 — Door Corpus and Qualification](../implementation_phases/phase-5-door-corpus-and-qualification.md) | 5.0 tools first, then one-URL-at-a-time preparation; 5.1 expert qualification and final split. | All eligible qualified doors, references, and a frozen identity/family-separated split. |
+| [6 — Perception, Actions, and Demonstrations](../implementation_phases/phase-6-perception-actions-and-demonstrations.md) | 6.0 observations/perception; 6.1 complete A1-A4; 6.2 passed pilot followed by final dataset. | Shared observed-input stack, eight usable learning paths, and matched demonstrations. |
+| [7 — Training and Generalization Evaluation](../implementation_phases/phase-7-training-and-generalization-evaluation.md) | 7.0 training; 7.1 evaluation and analysis, ID/GEO before stress tiers. | Core generalization result, subsequent stress analysis, and reproducible records. |
 
 Retain licensed asset provenance and distribution scope, split, setup/probe and expert references,
 observation/action contracts, dataset recipe, frozen protocol, and per-door and

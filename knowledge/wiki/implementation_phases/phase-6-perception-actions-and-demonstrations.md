@@ -1,12 +1,12 @@
 # Phase 6 — Perception, Actions, and Demonstrations
 
-> The common perception and action interfaces and scoped teacher/policy pilots are implemented. General observed A3/A4 integration and the final matched Phase 6.2 dataset remain open. Phases 4 and 5 are complete. [[../status|Current results]]
+> The common perception and action interfaces and scoped teacher/policy pilots are implemented. General observed A3/A4 integration and the final matched Phase 6.2 dataset remain open. Phases 4 and 5 are complete. [Current results](../status.md)
 
 ## Objective
 
 Make A1-A4 trainable and executable with the same observed RGB-D/proprioceptive
 interface, then produce matched training demonstrations. Follow
-[[decisions/visuoproprioceptive-generalization-benchmark|B1 Benchmark Design]].
+[B1 Benchmark Design](../decisions/visuoproprioceptive-generalization-benchmark.md).
 
 ## Subphase 6.0 — Operational Perception and Observed Contact
 
@@ -28,15 +28,15 @@ contact checks. The selected recipe is common to scan, smoke, live/replay and se
 evaluation; GroundingDINO and separate SAM2 execution are retired.
 Pilot diagnostics fail useful availability at the unchanged 150 ms limit;
 implementation does not establish qualified tracking or whole-leaf ownership.
-The A1/A2 pilot supports training and guarded collection. D3 and D4 have separately reviewed contact outcomes in [[../experiments/observed-cycle-collection]].
+The A1/A2 pilot supports training and guarded collection. D3 and D4 have separately reviewed contact outcomes in [Observed teacher collection and contact](../experiments/observed-cycle-collection.md).
 All 50 engineering-v2 episodes remain for future common qualification. See
-[[experiments/b1-perception-findings|findings]] and
-[[topics/shared-door-perception|maintained implementation]].
+[findings](../experiments/b1-perception-findings.md) and
+[maintained implementation](../topics/shared-door-perception.md).
 
 #### Approved implementation sequence
 
 The canonical implementation specification is
-[[phase-6-0-operational-perception-and-contact|Phase 6.0 — Operational Perception and Observed Contact]].
+[Phase 6.0 — Operational Perception and Observed Contact](phase-6-0-operational-perception-and-contact.md).
 It defines inputs, uncertainty, contact selection, provisional action admission,
 force feedback, scoring, failure handling and staged qualification. Keep this parent
 page as the phase overview; use the detailed plan for requirements and exit checks.
@@ -81,8 +81,8 @@ offline gates. Neither exception nor an incomplete prototype is a release.
 Complete only after 6.0H and both operational gate groups. Keep ideal depth and
 unverified hardware feedback/mounting limitations explicit. This is operational
 manipulation qualification, not a claim of exact full-door reconstruction or
-hardware safety. No training, new demonstration collection or sealed-test access
-belongs to this revision. Phase 6.2 retains future collection/training ownership.
+hardware safety. The matched demonstration corpus belongs to Phase 6.2. Sealed
+evaluation belongs to Phase 7.
 
 ## Subphase 6.1 — Complete All A1-A4 Learning and Execution Paths
 
@@ -91,18 +91,18 @@ belongs to this revision. Phase 6.2 retains future collection/training ownership
 The model-independent B1 observation builder, matched dataset interface, full action
 contracts, ACT/Diffusion bindings and execution/replay runner are implemented.
 Numerical checks cover all eight data/scaling/dispatch paths, rotations, A4 boundaries,
-reset, stale/lost observations, replay timing and stop-only safety. CUDA forward,
-loss/gradients, inference and checkpoint prediction checks pass for the maintained
-families without optimizer updates during cleanup. The four optimizer-based training
-regressions were deliberately not run and remain maintained.
+reset, stale/lost observations, replay timing and stop-only safety. CUDA checks
+cover learning, inference and checkpoint compatibility.
 
-No qualified/frozen perception provider or B1 policy dataset exists. Final raw/live
-encoding equivalence, matched physical replay and observed-geometry rollout across
-contact/hold/release and loss/reacquisition remain blocked by Phase 6.0. Numerical
-fixtures are not physical validation. Subphase 6.1 remains open and the matched 6.2 production dataset is pending.
-See [[topics/action-representations-and-adapters|Action Representations]],
-[[topics/episode-and-dataset-contracts|Data Contracts]] and
-[[topics/shared-door-perception|Perception]].
+The [pilot recordings](../experiments/policy-pilot-results.md) and the
+[full-task A1 dataset](../topics/full-task-a1.md) serve scoped experiments.
+The matched eight-way dataset and a qualified general perception provider
+remain open. Phase 6.1 still requires raw/live encoding equivalence, matched
+physical replay and observed-geometry rollout through contact, hold, release,
+loss and reacquisition.
+See [Action Representations](../topics/action-representations-and-adapters.md),
+[Data Contracts](../topics/episode-and-dataset-contracts.md) and
+[Perception](../topics/shared-door-perception.md).
 
 #### Implementation
 
@@ -142,9 +142,9 @@ implementation cannot support the intended representation comparison.
 
 #### Implementation
 
-First run a small train/development-only pilot through recording, matched export,
-loading, brief training, and closed-loop execution. Diagnose validity, timing,
-coverage, pairing, and learnability before large-scale generation. The frozen
+The [pilot](../topics/b1-policy-pilot.md) exercises recording, export, loading,
+training and closed-loop execution. Resolve validity, timing, coverage,
+pairing and learnability issues before large-scale generation. The frozen
 scripted expert is the default teacher. Generate physical demonstrations directly
 on all training doors assigned by the Phase 5 frozen split, with balanced coverage
 of those doors and permitted conditions. Using the full qualified corpus across

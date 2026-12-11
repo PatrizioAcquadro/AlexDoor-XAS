@@ -9,8 +9,8 @@ TAPIR, SuperPoint, registration, TSDF, calibrated full-scene RGB-D and camera/FK
 remain. Five inliers/4 mm and all action/policy/contact thresholds are unchanged.
 
 Setup and commands are in [Perception Model Setup](perception-model-setup.md).
-[[../experiments/b1-perception-findings|Historical findings]] and the linked
-experiments own results; [[../implementation_phases/phase-6-0-operational-perception-and-contact|Phase 6.0]]
+[Historical findings](../experiments/b1-perception-findings.md) and the linked
+experiments own results; [Phase 6.0](../implementation_phases/phase-6-0-operational-perception-and-contact.md)
 owns remaining acceptance work. Older custom trackers and the rejected Point2Pose
 variants are historical source, while their saved evidence remains available.
 
@@ -166,7 +166,7 @@ assumptions, not qualified real stereo/calibration uncertainty.
 observed rasters, holes and clipping. Repeated collinear extrema fail as
 `degenerate_finger_face`. The maintained projected mesh-band covers preserve the
 canonical geometry/calibration; they are neither measured pad area nor soft-finger
-mechanics. See [[topics/purdue-b1-robot-and-contact|the robot contact contract]].
+mechanics. See [the robot contact contract](purdue-b1-robot-and-contact.md).
 `ObservedSpace.query` uses caller-supplied covering balls for the relevant continuous
 sweep/stop envelope. Calibrated rays distinguish free cover, occupied support and
 unknown space; returned clearance includes the certified ray volume's sides.
@@ -240,7 +240,7 @@ the retired separate SAM2 package and remain maintained.
 Bounded SAM3 history preserves native useful conditioning, attention memories,
 pointers and identity metadata without unbounded RAM offload. Original frame
 indices remain; accessing a released historical input fails explicitly.
-[[../experiments/p2p-sam3-selected-development|Selected development]] owns the
+[Selected development](../experiments/perception-selection.md#selected-development-configuration) owns the
 historical 31 s results. Starting during inspection changes SAM3 history and P2P's
 seed, so those results do not automatically apply to the integrated transition.
 The explicit bounded-window serial API can reproduce the historical 31 s seed;
@@ -273,7 +273,7 @@ The geometry adapter now freezes an explicit observed reference and separates
 current-image angle support from displacement-selected hinge evidence. Vertical-model
 residuals require uncertainty-aware sample consensus; origin envelopes propagate
 initial uncertainty and rotation-lever feedback. Missing floor/calibration bounds
-remain absent. See [[../experiments/p2p-observed-geometry-and-sdf-jacobian|the separate intervention results]].
+remain absent. See [the separate intervention results](../experiments/perception-geometry.md#observed-geometry-and-the-sdf-jacobian).
 The full static A3 reference additionally needs observed closed yaw and supported
 hinge geometry. An observed relative-axis fit cannot supply those missing fields.
 
@@ -310,7 +310,7 @@ peaks remain separate. A supplied provider clock/`now` must share capture origin
 acquisition times remain immutable. Complete native service and polling/publication
 wait are separate. Continuous `point2pose-operational` and stationary live retain
 processed-only quality and explicit skips; see
-[[../experiments/p2p-operational-selection-and-light-peaks|operational measurement]].
+[operational measurement](../experiments/perception-selection.md#operational-timing-and-light-peaks).
 
 Reset kills both workers, joins the old request thread and clears SAM3 temporal
 state/IDs, P2P references/keyframes/TSDF, static/current maps, selections, queues
@@ -320,7 +320,7 @@ latency includes restart startup. Old requests cannot contaminate the new sessio
 A process failure latches unavailable until reset; it is never retried for a better
 result. Original finite failures and support times remain visible.
 
-The tracker retains a per-candidate count of distinct captures where measured correspondences relocated the projected material seed and fresh depth supported the accepted local fit. The first and last capture times and the depth-point count on the last recovery survive later ordinary frames until reset. This distinguishes an actual recovery from a later frame with a healthy original projection. [[../experiments/a1-contact-plateau#Distilled push and nominal material recovery]]
+The tracker retains a per-candidate count of distinct captures where measured correspondences relocated the projected material seed and fresh depth supported the accepted local fit. The first and last capture times and the depth-point count on the last recovery survive later ordinary frames until reset. This distinguishes an actual recovery from a later frame with a healthy original projection.
 
 Operational replay samples one explicitly supplied pilot recording at stride three
 (20 Hz); full and independently observable denominators remain distinct. Live
@@ -328,15 +328,15 @@ observer checks run in fresh Isaac processes with a parked arm. Synthetic input
 visibility faults do not validate physical occluders. Setup, execution success and
 accuracy are separate from useful availability and release qualification.
 
-During component-based tracking, a valid material track can project depth samples onto a different surface. The tracker first tries synchronized components with at least five projected samples within the metric plane error. A direct fit takes precedence only when it also passes the pose and original-material checks. If every direct fit fails, a remaining component can use its measured correspondences to propose a new projection. The estimator must remeasure the original seed inside that component's current mask and refit it. The recovery counter records successful remeasurements, including cases with five or more initial depth samples off the selected plane. [[../experiments/a1-contact-plateau#Four 30-source ordinary starts and the Blackwell tracker trial]]
+During component-based tracking, a valid material track can project depth samples onto a different surface. The tracker first tries synchronized components with at least five projected samples within the metric plane error. A direct fit takes precedence only when it also passes the pose and original-material checks. If every direct fit fails, a remaining component can use its measured correspondences to propose a new projection. The estimator must remeasure the original seed inside that component's current mask and refit it. The recovery counter records successful remeasurements, including cases with five or more initial depth samples off the selected plane.
 
-A projection can pass the plane-distance check yet cover only a narrow strip. If the direct fit returns `unconditioned_observed_plane` and no direct fit succeeds, the same component can enter the existing remeasurement pass. Current correspondences locate the original seed. Fresh masked depth must still constrain its normal, pass the original-material check and yield a unique best fit. A line of points alone remains insufficient. The diagnostic `narrow_captures` distinguishes these recoveries from off-plane projections. [[../experiments/a1-contact-plateau#The earlier push repeats on shifted D2]]
+A projection can pass the plane-distance check yet cover only a narrow strip. If the direct fit returns `unconditioned_observed_plane` and no direct fit succeeds, the same component can enter the existing remeasurement pass. Current correspondences locate the original seed. Fresh masked depth must still constrain its normal, pass the original-material check and yield a unique best fit. A line of points alone remains insufficient. The diagnostic `narrow_captures` distinguishes these recoveries from off-plane projections.
 
-When `local_surface_constraint.refine_direct_seed` is enabled, a unique, already supported direct match can remeasure the original seed once on its own winning component. The component's measured correspondences locate the seed and the synchronized masked depth supplies its surface points. The estimator adopts the new fit only if it passes the material identity check, reduces the combined position and rotation bound across the original patch, and preserves or improves normal uncertainty. Otherwise it uses the direct fit. The per-frame diagnostic `refined_direct_seed` marks an adopted fit. This optional refinement is separate from recovery after direct matching failed. [[../experiments/a1-contact-plateau#Remeasuring a partially visible D1 patch]]
+When `local_surface_constraint.refine_direct_seed` is enabled, a unique, already supported direct match can remeasure the original seed once on its own winning component. The component's measured correspondences locate the seed and the synchronized masked depth supplies its surface points. The estimator adopts the new fit only if it passes the material identity check, reduces the combined position and rotation bound across the original patch, and preserves or improves normal uncertainty. Otherwise it uses the direct fit. The per-frame diagnostic `refined_direct_seed` marks an adopted fit. This optional refinement is separate from recovery after direct matching failed. [Material tracking under load](../experiments/a1-contact-plateau.md#material-tracking-under-load)
 
 ### Serial offline evaluation
 
-The [[../experiments/p2p-temporal-renewal-admission|temporal renewal diagnostic]]
+The [temporal renewal diagnostic](../experiments/perception-registration.md#temporal-support-for-reference-promotion)
 compares independent observed body/camera motion on chronological saved candidates.
 Its historical evaluator source remains at `24a2aa7`; the rejected implementation
 and its exclusive tests are retired. It was rejected before runtime activation because
@@ -378,7 +378,7 @@ SIGINT closes the workers, retains the completed prefix and counts the interrupt
 request and remaining scheduled rows as unprocessed. It starts no further attempt.
 Failed processes retain their partial results. Worker constructors also close a
 process interrupted during startup. Historical campaign outcomes and unstarted
-slots remain in [[../experiments/b1-perception-findings|B1 perception findings]].
+slots remain in [B1 perception findings](../experiments/b1-perception-findings.md).
 
 For a bounded diagnostic, `offline_episode(..., capture_window_s=(4.0, 10.0),
 registration_diagnostics=True)` processes only that inclusive acquisition window
@@ -460,9 +460,9 @@ coverage and joint accepted-state precision must reach 95%; empty accepted sets
 fail. Required positions/dimensions retain 1 cm limits and rotations/angle 5 degrees.
 Operational chosen-contact scoring remains future 6.0E work. Detailed provisional,
 feedback and staged qualification requirements are canonical in
-[[implementation_phases/phase-6-0-operational-perception-and-contact|Phase 6.0]].
+[Phase 6.0](../implementation_phases/phase-6-0-operational-perception-and-contact.md).
 
-The [[pre-a4-initialization-and-hinge-budget|shared pre-A4 protocol]] defines
+The [shared pre-A4 protocol](pre-a4-initialization-and-hinge-budget.md) defines
 stationary pin versus bounded diagnostic initialization before policy dispatch,
 separates known simulation floor/FK from correspondence envelopes and verifies
 the unchanged A4 command sensitivity. No initialization motion/contact path is
@@ -471,4 +471,4 @@ implemented.
 
 ## Observed collection
 
-The guarded D4 collector fits current measured planar support to reprojected seed points and propagates the normal through its temporal support window. The pilot can also supply independently measured surface components for D3. Both require current material identity and a supported registration. A measured camera fit supplies geometry to the guard. Load feedback, swept volume coverage, release and stopping have separate checks. [[purdue-b1-robot-and-contact]] · [[../experiments/observed-cycle-collection]]
+The guarded D4 collector fits current measured planar support to reprojected seed points and propagates the normal through its temporal support window. The pilot can also supply independently measured surface components for D3. Both require current material identity and a supported registration. A measured camera fit supplies geometry to the guard. Load feedback, swept volume coverage, release and stopping have separate checks. [Purdue B1 Robot and Contact Contract](purdue-b1-robot-and-contact.md) · [Observed teacher collection and contact](../experiments/observed-cycle-collection.md)

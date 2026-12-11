@@ -2,12 +2,12 @@
 
 ACT and Diffusion remain reusable numerical models and tensor trainers. The B0
 run orchestration is retired. B1 RGB-D/action integration belongs to
-[[implementation_phases/phase-6-perception-actions-and-demonstrations|Phase 6]],
+[Phase 6](../implementation_phases/phase-6-perception-actions-and-demonstrations.md),
 and training/evaluation orchestration to
-[[implementation_phases/phase-7-training-and-generalization-evaluation|Phase 7]].
+[Phase 7](../implementation_phases/phase-7-training-and-generalization-evaluation.md).
 
 The shared B1 perception boundary is documented separately in
-[[shared-door-perception|Shared Door Perception]]. The B1 software path below
+[Shared Door Perception](shared-door-perception.md). The B1 software path below
 connects its observed encoding to both families; qualification and physical
 validation of the eight learning paths remain pending.
 
@@ -73,7 +73,7 @@ qualify perception or establish physical policy performance.
 release. The future provider must verify its named artifact bytes before loading,
 convert sensor arrays to its device and provide geometry plus static/recent visual
 features. No qualified provider or model-specific loader is supplied. See
-[[shared-door-perception|the model-independent contract]].
+[the model-independent contract](shared-door-perception.md).
 `PurdueIO` accepts an already-created prepared-door environment with cameras and
 the common setup. It reconstructs camera/tool poses from calibration and observed
 joints, reuses the common inspection/parked-tool hold, and leaves constant fingers
@@ -98,13 +98,13 @@ contacts, joint/finger limits and controlled contact at the policy's actual pane
 point; it never requires the teacher's exact point, adds corrective motion, or
 uses an expert stopping angle. Physical verification remains pending.
 
-The active B1 path uses the family tensor trainers directly; the unused
-`train_model` dispatch wrapper is retired. Training and checkpoint contracts are unchanged.
+The A1/A2 pilot runs the family trainers on recorded data. Temporal ACT-A1 has a separate self-contained checkpoint and rejects incompatible robot or preprocessing contracts. See [Pilot commands and temporal observations](b1-policy-pilot.md) for the commands and [Learned policy pilots and demonstration audit](../experiments/policy-pilot-results.md) for measured outcomes.
 
-The A1/A2 pilot runs the family trainers on recorded data. Temporal ACT-A1 has a separate self-contained checkpoint and rejects incompatible robot or preprocessing contracts. See [[b1-policy-pilot]] for the commands and [[../experiments/policy-pilot-results]] for measured outcomes.
+[Full-task ACT](full-task-a1.md) uses its own checkpoint formats and one decoder
+across all stages. The switching rules below apply to staged temporal policies.
 
 ## Sensor-only A1 approach and push
 
 For an ordinary temporal ACT rollout, `--checkpoint` supplies the initial policy and the optional `--push-checkpoint` supplies a second learned policy. Both use the current four-second sensor history, their own training normalization and the same six-command execution interval. After 0.30 s of continuous fresh contact evidence, the next replan selects the push checkpoint for the remainder of that episode. The runtime records both checkpoint paths and the first push query time. Each joint command receives the usual motion and load checks.
 
-Scored ordinary rollouts also report `autonomous_opening` with the target angle, sustained angle and opening verdict. The full-cycle verdict additionally covers withdrawal and stabilization. [[experiments/a1-contact-plateau#Ordinary-start door opening]]
+Scored ordinary rollouts also report `autonomous_opening` with the target angle, sustained angle and opening verdict. The full-cycle verdict additionally covers withdrawal and stabilization. [Ordinary-start door opening](../experiments/a1-contact-plateau.md#ordinary-start-door-opening)

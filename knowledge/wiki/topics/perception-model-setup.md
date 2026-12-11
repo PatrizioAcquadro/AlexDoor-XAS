@@ -3,7 +3,7 @@
 The maintained scan, smoke, live/replay and serial evaluator use the common
 [`configs/point2pose_selected.json`](../../../configs/point2pose_selected.json).
 They share one persistent causal SAM3 worker and optional Point2Pose worker;
-[[shared-door-perception|Shared Door Perception]] owns lifecycle, synchronization,
+[Shared Door Perception](shared-door-perception.md) owns lifecycle, synchronization,
 geometry and qualification limits. All model paths are local and ignored.
 
 ## SAM3 worker
@@ -12,18 +12,21 @@ Use native `models/perception/sam3/sam3.pt` from `facebook/sam3`, weight revisio
 `3c879f39826c281e95690f02c7821c4de09afae7`, and its
 `bpe_simple_vocab_16e6.txt.gz`. Official source revision is
 `2345a4ad109ac29c569da749c91d84f10dc08c40`, owned by `sam3.SAM3_REVISION`.
-The worker overlay isolates NumPy 1.x from Isaac's ABI. Setup remains:
+The worker loads a private Python 3.12 overlay for NumPy 1.x. From the
+repository root, use host pip with the selected interpreter for wheel
+compatibility. Only the overlay receives packages. The shared interpreter
+does not need its own pip installation.
 
 ```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p -m venv --without-pip --system-site-packages models/perception/runtime/venv
-/home/pacquadr/IsaacLab/isaaclab.sh -p -m pip install --no-deps \
+isaac_python=$(scripts/isaac-run.sh -c 'import sys; print(sys.executable)')
+python3 -m pip --python "$isaac_python" install --no-deps \
   --target models/perception/runtime/venv/lib/python3.12/site-packages \
   -r knowledge/wiki/topics/perception-model-setup/runtime-requirements.txt
 ```
 
 Retain the pinned source archive under
 `runtime/sam3-2345a4ad109ac29c569da749c91d84f10dc08c40` and install it into the same
-target with `--no-deps --no-build-isolation`, using Isaac Python. Never install the
+target with `--no-deps --no-build-isolation` using that interpreter. Never install the
 upstream dependency bundle into Isaac. Weights stay frozen on CUDA; startup
 checks availability and parameter placement. Compilation/FlashAttention3 are off,
 with official PyTorch attention. Missing local resources fail without downloads
@@ -42,7 +45,7 @@ The native source remains `tzuyuan/point-to-pose` at
 registration, GTSAM/keyframe support and CUDA TSDF:
 
 ```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/setup_point2pose.py
+scripts/isaac-run.sh scripts/setup_point2pose.py
 ```
 
 The [isolated requirements](perception-model-setup/point2pose-requirements.txt)
@@ -69,11 +72,11 @@ Choose a fresh output directory. No command admits contact, executes a learned
 policy, trains a model or establishes release qualification.
 
 ```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/perception.py smoke --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_SAM3_SMOKE
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/perception.py diagnose-scan --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_SCAN
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/perception.py point2pose-smoke --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_P2P_SMOKE
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/perception.py point2pose-replay --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_REPLAY
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/perception.py point2pose-offline --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_OFFLINE
+scripts/isaac-run.sh scripts/perception.py smoke --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_SAM3_SMOKE
+scripts/isaac-run.sh scripts/perception.py diagnose-scan --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_SCAN
+scripts/isaac-run.sh scripts/perception.py point2pose-smoke --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_P2P_SMOKE
+scripts/isaac-run.sh scripts/perception.py point2pose-replay --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_REPLAY
+scripts/isaac-run.sh scripts/perception.py point2pose-offline --episode /absolute/path/to/pilot/nominal/episode.hdf5 --output outputs/generated/b1/perception/NEW_OFFLINE
 scripts/isaac-run.sh scripts/perception.py point2pose-live --case camera --asset animated-door-1-88abf40 --output outputs/generated/b1/perception/NEW_LIVE
 ```
 
@@ -112,7 +115,7 @@ Use one authorized recording and an explicit observed request; this does not sta
 training, manipulation or additional attempts.
 
 ```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/perception.py point2pose-operational --episode datasets/recordings/b1/perception/engineering-v2/animated-door-1-88abf40/light/episode.hdf5 --mode wall-clock --selection outputs/evidence/b1/perception/sam3-operational-20261008/selection.json --output outputs/generated/b1/perception/NEW_CONTINUOUS
+scripts/isaac-run.sh scripts/perception.py point2pose-operational --episode datasets/recordings/b1/perception/engineering-v2/animated-door-1-88abf40/light/episode.hdf5 --mode wall-clock --selection outputs/evidence/b1/perception/sam3-operational-20261008/selection.json --output outputs/generated/b1/perception/NEW_CONTINUOUS
 scripts/isaac-run.sh scripts/perception.py point2pose-live --case stationary --asset animated-door-1-88abf40 --duration-s 65 --selection outputs/evidence/b1/perception/sam3-operational-20261008/selection.json --output outputs/generated/b1/perception/NEW_STATIONARY_LIVE
 ```
 
@@ -123,18 +126,11 @@ input/publication and skipped ID. The live stationary case covers inspection,
 initialization and a sustained tracking interval with rendering active. Other live
 observer cases retain their original bounded motion/fault protocol. Post-run truth
 scoring stays separate from provider service time. See
-[[../experiments/p2p-operational-selection-and-light-peaks|operational results and failures]].
+[operational results and failures](../experiments/perception-selection.md#operational-timing-and-light-peaks).
 
-Saved integrated-light diagnosis is read-only and needs no model execution:
-
-```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p outputs/evidence/b1/perception/sam3-operational-20261008/diagnose_light.py
-```
-
-That evidence-owned script creates a new `light-diagnosis` directory and refuses
-an existing destination. Its recorded helpers read the retained frames, traces,
-mask stream, prepared evaluator hulls and physical targets. Reuse the completed
-saved diagnosis for inspection; do not overwrite it or rerun a model campaign.
+The retained integrated-light diagnosis is under
+`outputs/evidence/b1/perception/sam3-operational-20261008/light-diagnosis/`.
+It includes saved frame, mask, trace and physical-target comparisons.
 
 ## Bounded historical comparison
 
@@ -162,7 +158,7 @@ assert report["complete"], report["failure"]
 A window starting before 25 s retains inspection and initializes only after its
 end. Full serial evaluation, operational timing and historical seed comparison
 remain separate. Selected historical results, residual failures and retired
-variants stay in [[../experiments/p2p-sam3-selected-development|selected development]]
-and [[../experiments/p2p-selected-residuals|residual diagnosis]]. SAM3.1, SAM2 Small,
+variants stay in [selected development](../experiments/perception-selection.md#selected-development-configuration)
+and [residual diagnosis](../experiments/perception-selection.md#residuals-after-filtered-renewal). SAM3.1, SAM2 Small,
 periodic selective registration, rollback and rejected TAPIR/SVD variants remain
 retired; historical reconstruction uses its recorded revision and weights.

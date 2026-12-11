@@ -8,7 +8,7 @@ Comparing action representations is meaningful only when task geometry, physical
 
 Represent the door task around an explicit hinge frame and derive matched A1-A4 products from the same physical episode. A2 uses world-frame end-effector deltas; A3 uses a static hinge-anchored frame; A4 uses contact targets in the moving panel frame.
 
-The completed B0 study used the D0–D4 registry, now retired. B1 replaces that single-family protocol with qualified held-out identities under [[decisions/visuoproprioceptive-generalization-benchmark|B1 Design]].
+The completed B0 study used the D0–D4 registry, now retired. B1 replaces that single-family protocol with qualified held-out identities under [B1 Design](visuoproprioceptive-generalization-benchmark.md).
 
 Matched A2/A3 products share physical outcome, episode identity, split, pose distribution, and evaluation seeds. Their action arrays and train-only normalization remain representation-specific.
 

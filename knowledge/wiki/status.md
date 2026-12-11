@@ -1,28 +1,61 @@
 # Project status
 
-AlexDoor-XAS runs fixed-base Purdue Alex003 door manipulation in simulation. The frozen B1 corpus contains 32 qualified doors across 12 families, split into 19 training, six development and seven sealed test identities. Standard engineering collection and door qualification use native Steel/Warp. D4 uses the same native solver with OVRTX for observed collection and supports bounded Warp components. The source checkout also supports recorded perception diagnostics, observed teacher collection, dataset preparation, ACT/Diffusion training, checkpoint replay and evaluation. [[topics/system-architecture|Workflows and consumers]]
+**December 11, 2026 · Purdue Alex003 · Simulation**
 
-| Question | Measured outcome |
-|---|---|
-| Can the observed teacher complete whole cycles with variation? | **17/36 training conditions qualified** across four doors. D1 achieved 8/9 and D2 9/9. D3 and D4 each remain at 0/9. [[experiments/observed-cycle-collection]] |
-| Can a sensor-driven A1 demonstrator supply complete training episodes? | **12/155 completed ordinary D2 reports qualified** through the elab5 soft-light −10 mm collection, with 136 independently scored. The latest teacher finished 45.56 mm clear at 46.24°. The 12 ordinary demonstrations and five corrections supplied 56,994 eligible joint commands for 16,384 ACT updates. [[experiments/a1-contact-plateau#Seventeen-source training and the nominal release handoff]] |
-| Can a learned A1 controller open and clear both doors? | **Yes. The same sensor-only policy completed 7/11 ordinary synchronous Steel trials across seven conditions on one reset seed.** Both doors completed twice at 90% light. D2 also completed centered at nominal light, in dim light at +5 mm, and on the second nominal +5 mm attempt. The shared baseline stopped during push on D1 at 85% and nominal light. All seven completions included sensor recognition and both stop checks. [[experiments/a1-contact-plateau#Testing the learned corrections on both doors]] |
-| Does the December 6 A1 policy transfer to the six development doors? | **0/6 frozen open-and-clear at the matched start**, with five recorded failures and one unavailable. In separate repair trials, Void Frame opened and cleared after the solver and wrist-feedback changes. PSX003 opened and cleared with guarded acquisition and the same wrist feedback, with the original learned push and withdrawal. [[experiments/a1-contact-plateau#Diagnosing the six-door frozen pilot]] |
-| Can one ACT checkpoint control the entire A1 cycle? | The frozen revision 13 A1 simulation baseline opened, settled clear and recognized completion in 6/10 D1 and 9/10 D2 trials. Frozen revision 12 had the same number of physical finishes and recognized 12/20. All three missed completions were recovered. Two former physical failures passed and two former passes regressed. The five remaining failures involved loss of contact, finger-sweep clearance or loss of the tracked patch. [[experiments/a1-full-act#Revision 13 results and first divergences]] [[experiments/a1-full-act#Final results]] [[experiments/a1-full-act#Frozen A1 simulation baseline and demonstration]] |
-| Did guarded D4 Steel execution stop safely? | The second nominal stopped during push when load estimation lost measured planar support. Its safety stop passed. The task and demonstration both failed. [[experiments/observed-cycle-collection]] |
+A single action chunking transformer (ACT) controlled all seven right-arm
+joints through approach, push, withdrawal and settling on two training
+doors. **It completed 15 of 20 ordinary starts** with sensor confirmation.
+This establishes repeatability on familiar doors in synchronous simulation.
+Generalization to unseen doors is still the central research question.
 
-The packaged 18° controller has 5/9 ordinary synchronous Steel finishes across two seeds. Dim D1 and shifted nominal D2 repeated successfully. D1 at 85% and nominal light stopped on both seeds. At the same 18° switch the 27-source late push completed 2/4, gaining the 85% D1 finish, retaining shifted D2 and losing the dim D1 finish. Nominal D1 stopped before that checkpoint took control. The 27° switch completed 4/6 across both seeds. The 46-source single push completed 0/4 with standard pacing and 0/4 with encoder return. [[experiments/a1-contact-plateau#D1 light correction and approach variation]]
+[Wiki index](index.md) · [Run the software](../../README.md) · [Development milestones](log.md)
 
-The distilled A1 push completed shifted nominal D2 on two seeds, ending at 42.22° and 42.18° with about 50 mm clearance in both runs. Nominal D1 now has a measured patch recovery and physical withdrawal with the 29-source policy. It stopped with 28.79 mm clearance at 41.36° before recognizing completion. The distilled nominal D1 run stopped during push at 39.64°. All three follow-ups stopped during push, before the corrected withdrawal could run. A nominal D1 takeover then supplied 377 qualified commands up to 41.43°. The 30-source checkpoint completed shifted D2 at 42.09° with 44.10 mm clearance. It stopped in both nominal D1 repeats and in dim D1. A fourth D1 trial kept direct patch support but stopped early on wrist alignment. Two D1 runs stopped on shoulder drift at the edge of the load calibration. Encoder feedback kept the shoulder inside that range in follow-ups, but both stopped on tool tracking. A further tracker correction recovered the original failed Blackwell frame in replay. With the same 30-source weights, shoulder feedback and paced wrist targets completed **nominal D1** on seed 6200. The door ended at 41.92° with 49.24 mm of hand clearance, observed completion and both stop checks passed. Dim D1 stopped at 13.99°. Shifted D2 with shoulder feedback alone stopped at 40.23°. In four further ordinary trials the exact same policy completed nominal D1 on seed 6201 (41.90°, 49.27 mm clear) and nominal +5 mm D2 on seed 6200 (42.09°, 44.34 mm clear). Dim D1 on seed 6201 stopped at 30.91° on wrist tracking and shifted D2 on that seed stopped at 40.25° as load weakened. [[experiments/a1-contact-plateau#The same paced policy on both doors and two seeds]] [[experiments/a1-contact-plateau#Nominal D1 completes with encoder and wrist feedback]] [[experiments/a1-contact-plateau#Four 30-source ordinary starts and the Blackwell tracker trial]] [[experiments/a1-contact-plateau#The nominal 32° correction and 30-source push]] [[experiments/a1-contact-plateau#Nominal patch recovery and withdrawal with measured fingers]]
+## What the evidence supports
 
-The original 32-source A1 controller completed both shifted D2 seeds. With a newly trained early push and five reference batches, the same settings across both doors yielded **1/4** finishes. Dim D1 reached 42.13° with 56.88 mm of clearance and 2.05 s retained open. Nominal D1 lost registration at 39.00°. Both shifted D2 runs stopped near 10.5° on wrist tilt. Using the 32-source push alone from contact yielded 0/4. Gautschi trained a combined 33-source push and a separate 25-source early push that includes 1,097 supported D2 teacher commands. [[experiments/a1-contact-plateau#Five reference batches and one shared push]]
+| Study | Outcome | Scope |
+|---|---|---|
+| [Frozen revision 13](experiments/a1-full-act.md) | D1 **6/10**, D2 **9/10**. All 20 trials passed both stop checks. No teacher commands or recorded physical violations. | One ACT, two reset seeds, five starts per door at 90% light. Success required retained opening, unloading, clearance and settling. The separate matched loaded-hold score is unavailable. |
+| [Earlier staged A1 controller](experiments/a1-contact-plateau.md) | **7/11** on D1/D2. The same December 6 controller scored **0/6** on development doors, with five failures and one unavailable case. | One seed. Later modified controllers completed two diagnostic cases. These results do not measure revision 13 transfer. |
+| [Observed teacher collection](experiments/observed-cycle-collection.md) | **17/36** whole cycles qualified. D1 8/9, D2 9/9, D3 0/9 and D4 0/9. | Thirteen ordinary and four recovery conditions. This is demonstration coverage. |
+| [Qualified door corpus](implementation_phases/phase-5-door-corpus-and-qualification.md) | **32 doors in 12 families**, split 19 training, six development and seven sealed test identities. | Simulated expert qualification establishes task feasibility. Families stay within one split. |
 
-The 19,968-update early push and 32-source late push with six camera batches completed **2/4** ordinary starts. Shifted D2 repeated at 42.11° and 42.12° with about 46 mm clearance. Nominal and dim D1 stopped under load at 29.82° and 28.81°. The wrist followed a command that turned about 1°/s slower than the observed door. Replaying the previous D1 recordings restored all missing push frames. The dim inspection also selected a patch 94 mm from the preceding one. The next comparison activates extra wrist rotation only when the observed panel pulls ahead. [[experiments/a1-contact-plateau#Camera recovery and wrist lag on D1]] [[experiments/a1-contact-plateau#The earlier push repeats on shifted D2]]
+Revision 12 also physically finished 15 trials but recognized only 12.
+Revision 13 recovered the three missed finishes. Two earlier failures
+passed and two passes regressed. The aggregate physical result stayed
+unchanged. The [paired results and failure analysis](experiments/a1-full-act.md#revision-13-results-and-first-divergences)
+preserve each case.
 
-## Open work
+## What runs today
 
-D3 remains gated on moving-panel translation. The raised-trim correction gave at most 2.61 mm of midpoint error on measurable samples from a separate trajectory recorded under two lighting conditions. It refused both target crossings and all 30 held samples. A competing raised edge could also supply a confident wrong match. The measured uncertainty failed finite finger and stop coverage on the original three candidate layouts. Test material identity at first acquisition and localization under gripper occlusion before another nominal. [[experiments/observed-cycle-collection#Independent D3 views and material identity]]
+The [software](topics/system-architecture.md) prepares and qualifies doors,
+records head RGB-D and robot feedback, evaluates observed contact, builds
+datasets, trains ACT and Diffusion models, and replays checkpoints. Standard
+collection and qualification use Steel with Warp. D4 observed collection and
+the frozen A1 study use Steel with OVRTX. PhysX supports commissioning and
+pilot diagnostics. A checkout includes door records and software. Simulator
+assets, model weights, recordings and [frozen evidence](../../outputs/evidence/README.md)
+are provisioned separately.
 
-D4 needs continuous observed push through the previously failing windows, separation during full-angle release, stabilization and independent stopping. A bounded native OVRTX run preserved all 601 early motion admissions and reduced approach-through-early-push wall time from 16.86 to 14.87 minutes. Both stop intervals passed. The earlier operator-stopped nominal remains the longer OVRTX observation at 1.355°. [[experiments/observed-cycle-collection#D4 collection timing]]
+## Open issues and next work
 
-General A3/A4 perception and contact admission, a matched Phase 6.2 dataset and the Phase 7 comparison remain open. The faster-feedback learner sustained 49.99° after a teacher push to 30.15° and never commanded withdrawal above 45°. Pacing the nominal approaches of the sixteen- and seventeen-source checkpoints produced zero contact. With the eleven-source learned approach and sixteen-source learned push, ordinary trials sustained 39.05° in nominal light, 39.03° in dim light and 40.21° at −10 mm in nominal light. At −10 mm the door reached 40.64° and remained over its 40.22° target for 0.483 s of the required 0.500 s. [[experiments/a1-contact-plateau]] A dim-light sensor-feedback diagnostic reduced downward wrist tilt and held the door open at 44.20° before losing observed material tracking. Fresh RGB-D transport ran on recorded nominal and dim trajectories. Its longest post-acquisition gaps were 0.067 s and 0.300 s under the 150 ms freshness requirement. Real-time contact and whole-arm control remain open. The staged +10 mm bright push reached 42.20° but held above its target for only 1.40 s before a wrist stop. [[experiments/a1-contact-plateau#Learning withdrawal from qualified releases]] [[experiments/a1-contact-plateau#Late push and wrist-feedback comparison]] The sealed test set remains closed. Physical robot execution has not been qualified. [[implementation_phases/phase-6-perception-actions-and-demonstrations|Phase 6]] · [[implementation_phases/phase-7-training-and-generalization-evaluation|Phase 7]]
+1. **Resolve the five revision 13 failures.** Two D1 pushes lost support and
+   two D1 finger sweeps lacked verified clearance. D2 lost material tracking
+   before settling. Compare the time-aligned traces with matched successes.
+   Isolate camera cadence, pacing and withdrawal changes before attributing
+   an improvement to any one of them.
+2. **Establish transfer.** Evaluate any new controller on declared development
+   cases with independent references. Longer approaches, material tracking
+   and wrist alignment limited the [earlier transfer study](experiments/a1-contact-plateau.md#diagnosing-the-six-door-frozen-pilot).
+   No revision 13 development score is available.
+3. **Complete observed teacher coverage.** D3 needs reliable material identity
+   and moving-panel translation under occlusion. D4 needs continuous support,
+   full-angle separation and stabilization. Its guarded stop and bounded
+   components did not qualify a cycle. See [D3 and D4 evidence](experiments/observed-cycle-collection.md).
+4. **Finish the matched benchmark.** A3/A4 need qualified observed geometry
+   and contact admission. The matched [Phase 6 dataset](implementation_phases/phase-6-perception-actions-and-demonstrations.md)
+   and [Phase 7 comparison](implementation_phases/phase-7-training-and-generalization-evaluation.md)
+   of four action spaces and two model families remain open.
+
+The seven test doors remain sealed. Synchronous execution does not establish
+real-time perception and control deadlines. There is no qualified physical
+robot execution.

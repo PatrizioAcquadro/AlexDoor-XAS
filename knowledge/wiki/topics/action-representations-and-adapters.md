@@ -21,7 +21,7 @@ Frames are Z-up, distances are meters, angles are radians, and quaternions use `
 ## Purdue Execution Boundary
 
 A1 uses seven deltas in the right-arm order defined by the
-[[topics/purdue-b1-robot-and-contact|robot contract]]. A2 uses six world-frame
+[robot contract](purdue-b1-robot-and-contact.md). A2 uses six world-frame
 translation/axis-angle deltas; both position and orientation are actuated through
 the offset tool Jacobian. Damped IK includes deterministic nullspace joint
 centering. Physical position limits and command-to-command velocity limits are
@@ -92,7 +92,7 @@ The common neck inspection and parked-tool hold precede learned arm execution.
 
 ## Operational interfaces — 6.0A implemented
 
-The [[../implementation_phases/phase-6-0-operational-perception-and-contact|6.0 successor protocol]]
+The [6.0 successor protocol](../implementation_phases/phase-6-0-operational-perception-and-contact.md)
 preserves these A4 semantics. Its transform needs the hinge frame, signed angle
 and full local target, not total leaf dimensions. A3's free-vector transform uses
 frame rotation only. Explicit profile dispatch preserves legacy complete-state
@@ -112,7 +112,7 @@ actions, without automatic resumption, release or opposite-side trials. Common
 low-level compliance tracks the requested action and supports safe stopping; it
 must not supply door-following task corrections. All eight cells share its settings.
 
-The [[../experiments/point2pose-consumer-impact-and-failure-windows|saved Point2Pose consumer diagnosis]]
+The [saved Point2Pose consumer diagnosis](../experiments/perception-geometry.md#two-failure-windows)
 scores observed-zone drift and conditional target transport at teacher commands.
 It does not supply a static A3 frame from a moving zone or insert evaluator hinge
 geometry into an adapter. Closed yaw/full supported hinge geometry and actual
@@ -120,7 +120,7 @@ A4 segments/admissions are absent from those saved runs, so actual A3/A4 action
 errors remain unmeasured. The operational A4 reference remains fixed per admission;
 the measured publication spike is a consumer risk, not an executed command.
 
-The subsequent [[../experiments/p2p-a3-a4-integration-diagnosis|bounded P2P to A3/A4 diagnosis]]
+The subsequent [bounded P2P to A3/A4 diagnosis](../experiments/perception-geometry.md#initialization-and-hinge-estimation)
 verifies the two primary saved seeds on the closed leaf and defines a frozen
 orientation from its observed normal and calibrated up. Only that rotation is
 needed by primitive A3 free-vector conversion; operational control still requires

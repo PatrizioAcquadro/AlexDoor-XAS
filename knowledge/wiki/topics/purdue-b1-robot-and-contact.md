@@ -4,7 +4,7 @@ This is the implemented Purdue operational contract for Subphases 4.0–4.1. The
 Alex V2 runtime has been retired. The common synthetic-door setup is GPU-qualified;
 B1 learned-action software is available, with final integration and physical
 validation still pending in Phase 6.1. Current runtime evidence is maintained in
-[[implementation_phases/phase-4-robot-and-task-configuration|Phase 4]].
+[Phase 4](../implementation_phases/phase-4-robot-and-task-configuration.md).
 
 ## Reuse and Ownership
 
@@ -43,7 +43,7 @@ The native launcher opens local USD directly and disables Omniverse Hub by defau
 progress in `ovrtx.log` and the solver and renderer in `runtime.json`. Bounded
 D4 components can select `ISAAC_PHYSICS_PROFILE=newton_steel_warp`. Both cameras
 use the converted assets and Isaac Lab's `ArticulationCfg.enable_joint_wrench`
-for solved reaction forces. [[../experiments/observed-cycle-collection#Native OVRTX D4-N]]
+for solved reaction forces. [Native OVRTX D4-N](../experiments/observed-cycle-collection.md#native-ovrtx-d4-n)
 
 The Kit workstation stack supplies PhysX for pilot physics, workspace surveys,
 robot dynamics, loaded stops, synthetic commissioning and live perception
@@ -71,7 +71,7 @@ snapshot while keeping the buffers used by the graph. Reset restores the robot
 and hinge state and acquires a fresh ZED sample. Capacity checks continue at
 each native contact readout, including the first step after reset.
 
-Measurements from the retired beta2 adapter, including repeated-reset and saturation checks, are preserved in [[paired-physics-benchmarks#AlexDoor measurements]].
+Measurements from the retired beta2 adapter, including repeated-reset and saturation checks, are preserved in [AlexDoor measurements](paired-physics-benchmarks.md#alexdoor-measurements).
 
 ### Install the native B1 runtime
 
@@ -256,7 +256,7 @@ has become covered, normal whole-ball traversal resumes. Exhausting the
 search budget supplies no hint. Only a complete positive cover can establish
 clearance, and moving-material exclusion, robot response and stopping remain
 per-command checks. Different positive witnesses can yield different
-conservative margins. See [[../experiments/observed-cycle-collection#D4 collection timing]].
+conservative margins. See [D4 collection timing](../experiments/observed-cycle-collection.md#d4-collection-timing).
 
 With `--record-tracker-stream`, the D4 collector writes
 `operational/tracker-stream.hdf5` for the frames consumed by the perception

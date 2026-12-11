@@ -18,7 +18,7 @@ timing, force, and correction metrics were heterogeneous.
 
 One ACT-A3-N50 D0 randomized rollout at seed 112 peaked at 219.95 N for one tick and remains
 `REVIEW_REQUIRED`. See
-[[experiments/act-a3-n50-seed-112-force-diagnostic|ACT-A3-N50 Seed-112 Force Diagnostic]].
+[ACT-A3-N50 Seed-112 Force Diagnostic](act-a3-n50-seed-112-force-diagnostic.md).
 
 ## Limits
 

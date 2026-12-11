@@ -21,9 +21,11 @@ Root `AGENTS.md` governs implementation, Git and testing. This file governs
 - `log.md`: concise milestones, **not append-only**. Merge repeated updates and
   remove superseded detail; retain significant outcomes and references.
 
-Use US English, concise paragraphs and meaningful Obsidian links. Link to the
-canonical explanation instead of copying it. Keep per-asset operational details
-in its JSON records. Preserve scientific limits when compressing historical text.
+Use US English, concise paragraphs and relative Markdown links with explicit
+`.md` extensions and GitHub heading anchors. Keep links usable on GitHub and
+in Obsidian. Write local-only evidence paths as code so a clean checkout has
+no broken links. Link to the canonical explanation instead of copying it.
+Keep per-asset operational details in its JSON records. Preserve scientific limits when compressing historical text.
 Git provides ordinary source/attempt history; removed ignored payloads are not
 recoverable from Git and must never be described as if they were.
 

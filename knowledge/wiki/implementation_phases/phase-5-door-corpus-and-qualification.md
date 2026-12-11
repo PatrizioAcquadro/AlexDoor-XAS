@@ -11,7 +11,7 @@ expert references. Qualification records are pinned at `76658aa`; the shared
 control recovery and interrupted attempts below remain historical evidence.
 No new simulation or asset modification was needed for corpus freeze. Phase 6
 owns observed-only perception and the demonstration dataset. See
-[[decisions/visuoproprioceptive-generalization-benchmark|B1 Design]].
+[B1 Design](../decisions/visuoproprioceptive-generalization-benchmark.md).
 
 ## Subphase 5.0 — Intake and Preparation
 
@@ -72,20 +72,20 @@ license evidence plus passing `license_scope_review`, `custom_terms_review` and
 Admission evidence is compacted into the canonical records at promotion.
 
 ```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py review \
+scripts/isaac-run.sh scripts/prepare_doors.py review \
   --candidate datasets/doors/b1/<id>/candidate.json
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py inspect \
+scripts/isaac-run.sh scripts/prepare_doors.py inspect \
   --asset-id <id> --source /path/to/door.glb --viz none --device cuda:0
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py normalize \
+scripts/isaac-run.sh scripts/prepare_doors.py normalize \
   --asset-id <id> --source /path/to/door.glb \
   --recipe datasets/doors/b1/<id>/recipe.json --viz none --device cuda:0
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py static \
+scripts/isaac-run.sh scripts/prepare_doors.py static \
   --attempt datasets/doors/b1/<id>/attempts/<number> --viz none --device cuda:0
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py preview \
+scripts/isaac-run.sh scripts/prepare_doors.py preview \
   --attempt datasets/doors/b1/<id>/attempts/<number> --viz none --device cuda:0
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py physics \
+scripts/isaac-run.sh scripts/prepare_doors.py physics \
   --attempt datasets/doors/b1/<id>/attempts/<number> --viz none --device cuda:0
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/prepare_doors.py promote \
+scripts/isaac-run.sh scripts/prepare_doors.py promote \
   --attempt datasets/doors/b1/<id>/attempts/<number> \
   --candidate datasets/doors/b1/<id>/candidate.json
 ```
@@ -221,7 +221,7 @@ The command loads the published USD and the current common setup, acquires RGB-D
 and contact diagnostics, and runs two complete cycles. Each cycle starts in a
 fresh Isaac process and physics scene loaded from the same prepared asset and
 common setup. The standard launcher uses the
-[[topics/purdue-b1-robot-and-contact|native Steel and Newton Warp B1 runtime]].
+[native Steel and Newton Warp B1 runtime](../topics/purdue-b1-robot-and-contact.md).
 The formal command exposes the common controller setup. `--rerun` allows a
 justified recheck of an already qualified door. Unresolved doors may be rerun after diagnosis; every invocation
 creates a new evidence directory under `~/.cache/alexdoor-xas/verification/expert/`.
@@ -297,7 +297,7 @@ The user-authorized setup keeps **robot and pedestal together at zero yaw**, at
 posture in `configs/purdue_synthetic_probe.json`. Contact is now at 0.295 of leaf
 width from the actual hinge and 1.09 m height. Head pose, controller gains, push
 speed and validity thresholds are unchanged. See
-[[phase-4-robot-and-task-configuration|Phase 4]] for the full effective controller.
+[Phase 4](phase-4-robot-and-task-configuration.md) for the full effective controller.
 
 The paused campaign exposed correctable integration/preparation defects:
 
@@ -408,8 +408,8 @@ images or rerunning physics. The freeze audit passed all 64 trials and 7,850
 saved RGB-D pairs; previously acquired image/physics validation remains applicable.
 
 ```bash
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/verify_door_corpus.py
-/home/pacquadr/IsaacLab/isaaclab.sh -p scripts/verify_door_corpus.py \
+scripts/isaac-run.sh scripts/verify_door_corpus.py
+scripts/isaac-run.sh scripts/verify_door_corpus.py \
   --evidence-root ~/.cache/alexdoor-xas/verification/expert
 ```
 

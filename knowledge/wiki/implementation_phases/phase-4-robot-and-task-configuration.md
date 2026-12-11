@@ -8,8 +8,8 @@
 
 Make the Purdue Alex003 assembly operational and establish one fixed-base setup
 on synthetic doors before inspecting collected assets. Follow
-[[decisions/visuoproprioceptive-generalization-benchmark|B1 Benchmark Design]] and
-[[topics/purdue-b1-robot-and-contact|Purdue Robot and Contact Contract]].
+[B1 Benchmark Design](../decisions/visuoproprioceptive-generalization-benchmark.md) and
+[Purdue Robot and Contact Contract](../topics/purdue-b1-robot-and-contact.md).
 
 ## Subphase 4.0 — Operational Alex003, Control, and RGB-D
 
@@ -106,7 +106,7 @@ of leaf width and raises it from 1.00 to 1.09 m to clear the wrist/body collisio
 Head pose, controller gains, speeds and validity limits are unchanged. The previous
 45-degree synthetic results below remain historical.
 The current configuration is assessed directly on collected doors in
-[[phase-5-door-corpus-and-qualification|Phase 5]], without repeating the synthetic sweep.
+[Phase 5](phase-5-door-corpus-and-qualification.md), without repeating the synthetic sweep.
 Contact is at **0.295 of actual panel width from the hinge, 1.09 m above the floor**.
 The fixed neck pose is **NECK_Z = -0.70 rad, NECK_Y = 0.25 rad**.
 

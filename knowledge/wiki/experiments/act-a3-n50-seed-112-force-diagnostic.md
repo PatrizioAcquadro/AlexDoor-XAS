@@ -5,7 +5,7 @@
 ## Question
 
 Was the 219.95 N event from the
-[[experiments/phase-3-unified-evaluation|Phase 3 Unified Evaluation]] reproducible and sensitive to
+[Phase 3 Unified Evaluation](phase-3-unified-evaluation.md) reproducible and sensitive to
 a minimal initial door-position change?
 
 ## Method and Result

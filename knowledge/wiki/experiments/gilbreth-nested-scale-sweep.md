@@ -17,7 +17,7 @@ Every checkpoint returned and loaded on the workstation, establishing a complete
 closed-loop evaluation.
 
 Training loss alone did not identify a winner. The later
-[[experiments/phase-3-unified-evaluation|Phase 3 Unified Evaluation]] also found no monotonic
+[Phase 3 Unified Evaluation](phase-3-unified-evaluation.md) also found no monotonic
 data-scale advantage under its saturated protocol.
 
 ## Limits
