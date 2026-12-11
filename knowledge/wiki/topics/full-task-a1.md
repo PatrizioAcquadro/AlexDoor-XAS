@@ -65,13 +65,61 @@ Rebuilding the frozen checkpoint from a source checkout alone is unsupported.
 
 Use `ISAAC_PHYSICS_PROFILE=newton_steel_native scripts/isaac-run.sh scripts/pilot_physics.py rollout --help`
 for required case and asset inputs. Select `--family act --temporal-act --full-a1-act --checkpoint CHECKPOINT` with the matching protocol,
-setup, recipe and reference. Start from ordinary inspection without a specialist,
+setup and recipe. Supply an independent reference only when one exists. Start from ordinary inspection without a specialist,
 teacher, reference prefix or saved state. The posture decoder supplies 12
 increments per chunk. The runner adapts each row at 60 Hz using the actuator
 receipt. The external motion, load and stop checks run on every dispatch.
 Synchronous simulation does not establish a robot deadline.
 
 `scripts/score_full_a1.py ROOT OUTPUT` checks the original matched seed-6200
-recordings. The revision 13 panel has its own archived audit and scores.
+recordings. Use the paired workflow below for revision 13.
 The [prospective temporal panel](b1-policy-pilot.md#prospective-temporal-evaluation)
 uses a separate protocol for development selection and sealed evaluation.
+
+## Compare a candidate with revision 13
+
+Use the [frozen archive](../experiments/a1-full-act.md#frozen-a1-simulation-baseline-and-demonstration)
+and the [native Steel installation](purdue-b1-robot-and-contact.md#install-the-native-b1-runtime).
+Verify the archive digest, extract to a fresh directory and run
+`sha256sum --quiet -c files.sha256` from inside it. Follow its README to
+link the external perception weights and verify the robot and weights against
+`freeze.json`. Keep the snapshot intact. Run from the current checkout with
+the GPU available. Set `BASE` to the extracted directory, `MODEL` to the
+candidate checkpoint and `OUT` to a new directory outside the snapshot.
+
+```bash
+export ISAAC_PHYSICS_PROFILE=newton_steel_native
+scripts/isaac-run.sh scripts/compare_full_a1.py record "$BASE" "$MODEL" \
+  D1-6211-shoulder-minus1deg --output "$OUT"
+```
+
+The command runs one ordinary start using the current checkout, the frozen
+case and calibration, and the supplied ACT. It writes the resolved recipes,
+a case directory and `comparison.json`. Choose case names from
+`results/final-review/paired-results.json` inside the snapshot. Match the
+original GPU host where possible and disclose differences. A change in
+controller, checkpoint, perception or scoring requires its own revision.
+
+For a panel, supply each candidate recording directory once. Use one
+checkpoint and one controller revision per comparison.
+
+```bash
+scripts/isaac-run.sh scripts/compare_full_a1.py compare "$BASE" "$MODEL" \
+  "$RUN_A" "$RUN_B" --output comparison.json
+```
+
+The [comparison tool](../../../scripts/compare_full_a1.py) checks the reset,
+arm commands, applied targets and independent contact trace, replays each
+learned request on CUDA and recomputes the physical finish, sensor verdict
+and both stop windows. The raw pilot exit code alone cannot score this panel
+because the matched loaded-hold reference is unavailable. A successful
+comparison command means the evidence was processed. Read `physical` and
+`recognized` for the actual trial outcomes.
+
+Totals use only the supplied pairs. `missing` identifies untested cases,
+and `changes` lists gains and losses separately. An incomplete panel remains
+partial. Invalid or duplicate cases stop the comparison. The archived
+recordings predate per-run inference seed and tick-budget reporting, so
+`budget_verified` is false for those recordings. New reports must match
+the declared budget and inference seed. A short diagnostic cannot substitute
+for a panel trial.

@@ -6,21 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-
-def geometry(path):
-    samples = {}
-    with path.open() as stream:
-        for row in map(json.loads, stream):
-            d = row.get("decision") or {}
-            if "patch_from_tool_m" not in d:
-                continue
-            t = row["time_s"]
-            tick = round(t * 60)
-            value = d["patch_from_tool_m"] + d["observed_normal"] + d["tool_axis"]
-            if abs(t - tick / 60) > 1e-8 or samples.setdefault(tick, value) != value:
-                raise ValueError(f"Conflicting sensor time or pose {path} {t}")
-    return np.asarray([[i, *v] for i, v in samples.items()], dtype=np.float64).reshape(-1, 10)
-
+from alexdoor_xas.dataset.full_a1 import sensor_geometry as geometry
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)

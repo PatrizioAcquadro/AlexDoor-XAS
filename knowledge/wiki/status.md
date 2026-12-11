@@ -41,8 +41,9 @@ are provisioned separately.
 1. **Resolve the five revision 13 failures.** Two D1 pushes lost support and
    two D1 finger sweeps lacked verified clearance. D2 lost material tracking
    before settling. Compare the time-aligned traces with matched successes.
-   Isolate camera cadence, pacing and withdrawal changes before attributing
-   an improvement to any one of them.
+   [Live inspection can vary](experiments/a1-full-act.md#replay-and-live-repeatability)
+   even when recorded policy requests replay exactly. Check the initial contact
+   estimate before attributing changes to camera cadence, pacing or withdrawal.
 2. **Establish transfer.** Evaluate any new controller on declared development
    cases with independent references. Longer approaches, material tracking
    and wrist alignment limited the [earlier transfer study](experiments/a1-contact-plateau.md#diagnosing-the-six-door-frozen-pilot).

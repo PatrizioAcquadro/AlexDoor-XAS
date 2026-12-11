@@ -487,3 +487,27 @@ def test_distillation_requires_both_training_doors_and_excludes_holdouts(tmp_pat
     for i, r in enumerate(sources):
         mass = weights[src == i].sum()
         assert mass == pytest.approx(0 if r["split"] == "validation" else 0.5)
+
+
+def test_paired_review_preserves_missing_cases_failures_and_recognition_changes():
+    from scripts.compare_full_a1 import paired_summary
+
+    missed = dict(physical=True, recognized=False)
+    passed = dict(physical=True, recognized=True)
+    failed = dict(physical=False, recognized=False)
+    reference = {
+        case: dict(host="baseline", revision13=score)
+        for case, score in (("one", missed), ("two", passed), ("three", passed))
+    }
+    rows = [("one", passed), ("two", failed)]
+    result = paired_summary(reference, rows)
+    assert result["paired"] == 2 and result["missing"] == ["three"]
+    assert result["scope"] == "partial"
+    assert result["totals"]["physical"] == dict(revision13=2, candidate=1)
+    assert result["totals"]["recognized"] == dict(revision13=1, candidate=1)
+    assert result["changes"] == {
+        "physical": {"two": "lost"},
+        "recognized": {"one": "gained", "two": "lost"},
+    }
+    with pytest.raises(ValueError, match="Duplicate"):
+        paired_summary(reference, rows + rows)

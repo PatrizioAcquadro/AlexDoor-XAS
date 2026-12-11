@@ -118,7 +118,25 @@ fit at `de685c2` finished 0/2 and was discontinued. Revision 12 first completed
 both centered seed-6200 comparisons (D1 42.02°, D2 42.71°). See `bae6859`
 for its repeatability audit and `2e04549` for the full ablation history.
 
+## Replay and live repeatability
+
+The current checkout reproduced all 9,239 ACT requests in the four locally
+available D1 recordings from the original panel. Independent rescoring agreed
+on all four outcomes, including the failed sweep. These are the same trials.
+
+A separate Steel and OVRTX diagnostic at `8acf5d7` repeated inspection and the
+first 12 learned commands for D1, seed 6211, shoulder −1°. At the first
+decision, joint history and pooled depth matched the archived run. The
+estimated contact point differed by 23.2 mm along Y. Sampled RGB frames also
+differed. The largest change in requested joint motion was 0.0394 mrad.
+CUDA replay reproduced the new requests exactly from their own measurements.
+Both stop checks passed. The short diagnostic ended at its command limit,
+before contact. Its effect on task completion remains unknown. The recording
+is local to `outputs/generated/a1-readiness-20261211/bounded-d1/`.
+
 ## Frozen A1 simulation baseline and demonstration
+
+Use the [paired comparison workflow](../topics/full-task-a1.md#compare-a-candidate-with-revision-13) to evaluate a new revision.
 
 The freeze at `f01f713` covers checkpoint, sensor processing, joint execution,
 completion monitor, safety checks and scoring. Deployment is at `7bf3f2e`

@@ -122,6 +122,33 @@ def sensor_check(root, report, setup, dt, q, dq, times, calibration, urdf):
     return result
 
 
+def recorded_arm(f, meta, dt):
+    """Verify command identity, clock and measured arm alignment before scoring."""
+    u, c = f["commands"], f["control"]
+    learned = u["learned"][:].astype(bool)
+    require(
+        np.array_equal(u["kind"][:], learned)
+        and (not learned.any() or learned[np.argmax(learned) :].all()),
+        "Unexpected command mode",
+    )
+    times = c["time_s"][:]
+    np.testing.assert_allclose(u["time_s"][:], times[:-1], atol=1e-8, rtol=0)
+    np.testing.assert_allclose(np.diff(times), dt, atol=1e-8, rtol=0)
+    idx = [meta["joint_names"].index(j) for j in ARM_JOINTS]
+    q, dq = c["joint_position"][:, :7], c["joint_velocity"][:, :7]
+    np.testing.assert_allclose(q, c["robot_joint_position"][:][:, idx], atol=1e-7, rtol=0)
+    target = u["joint_target"][:][:, idx]
+    req = u["request"][:, :7]
+    return times, q, dq, learned, target, req
+
+
+def recheck_stops(root, report, runtime, setup):
+    for key, seconds in [("post_stop", 2), ("post_stop_diagnostic", 4)]:
+        stop = check_stop(root / (key.replace("_", "-") + ".npz"), seconds, runtime, setup)
+        require(stop["passed"] == report[key]["passed"], f"{key} score mismatch {stop}")
+        report[key] = stop
+
+
 def score(root, output):
     report = json.loads((root / "report.json").read_text())
     runtime = json.loads((root / "runtime.json").read_text())
@@ -141,22 +168,8 @@ def score(root, output):
             and meta["physics_profile"] == "newton_steel_native",
             "Unmatched case",
         )
-        u, c = f["commands"], f["control"]
-        learned = u["learned"][:].astype(bool)
-        require(
-            np.array_equal(u["kind"][:], learned)
-            and learned.any()
-            and learned[np.argmax(learned) :].all(),
-            "Unexpected command mode",
-        )
-        times = c["time_s"][:]
-        np.testing.assert_allclose(u["time_s"][:], times[:-1], atol=1e-8, rtol=0)
-        np.testing.assert_allclose(np.diff(times), dt, atol=1e-8, rtol=0)
-        idx = [meta["joint_names"].index(j) for j in ARM_JOINTS]
-        q, dq = c["joint_position"][:, :7], c["joint_velocity"][:, :7]
-        np.testing.assert_allclose(q, c["robot_joint_position"][:][:, idx], atol=1e-7, rtol=0)
-        target = u["joint_target"][:][:, idx]
-        req = u["request"][:, :7]
+        times, q, dq, learned, target, req = recorded_arm(f, meta, dt)
+        require(learned.any(), "Missing learned commands")
     original = report["physical_evaluation"]
     evaluator = PilotEvaluation(
         setup,
@@ -179,10 +192,7 @@ def score(root, output):
         physical == original and physical["reference_commands"] == 0,
         "Physical score or command mismatch",
     )
-    for key, seconds in [("post_stop", 2), ("post_stop_diagnostic", 4)]:
-        stop = check_stop(root / (key.replace("_", "-") + ".npz"), seconds, runtime, setup)
-        require(stop["passed"] == report[key]["passed"], f"{key} score mismatch {stop}")
-        report[key] = stop
+    recheck_stops(root, report, runtime, setup)
     report["physical_evaluation"] = physical
     finish = coasting_finish_result(report, rows, setup, dt)
     require(finish == report["coasting_finish"], "Finish mismatch")
