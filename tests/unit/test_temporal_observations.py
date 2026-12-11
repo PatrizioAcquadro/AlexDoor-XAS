@@ -10,34 +10,7 @@ from alexdoor_xas.policies.temporal import (
     IncrementalObservationBuilder,
     TemporalConfig,
 )
-
-
-def streams(cfg, *, generation=2):
-    times = np.arange(301) / 60
-    camera = times[::6]
-
-    def stream(t, value):
-        return dict(
-            acquired=t.copy(),
-            available=t.copy(),
-            generation=np.full(len(t), generation),
-            values=value,
-        )
-
-    return dict(
-        images=dict(
-            **stream(
-                camera,
-                np.arange(len(camera), dtype="f4")[:, None, None, None]
-                * np.ones((len(camera), 5, *cfg.image_size), "f4"),
-            ),
-            source_index=np.arange(len(camera)),
-        ),
-        q=stream(times, np.ones((len(times), 9), "f4") * times[:, None]),
-        dq=stream(times, np.zeros((len(times), 9), "f4")),
-        tau=dict(**stream(times, np.zeros((len(times), 7), "f4")), valid=np.ones(len(times), bool)),
-        target=stream(times, np.ones((len(times), 7), "f4") * (10 + times[:, None])),
-    )
+from helpers import temporal_streams
 
 
 def assert_snapshot_equal(a, b):
@@ -60,7 +33,7 @@ def test_four_seconds_and_independent_sampling():
 
 def test_offline_incremental_startup_nominal_transition_terminal_and_bounded():
     cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
+    raw = temporal_streams(cfg)
     offline = CausalObservationBuilder(cfg, raw, episode_id="same")
     from alexdoor_xas.assets.purdue import ARM_JOINTS
 
@@ -109,7 +82,7 @@ def test_offline_incremental_startup_nominal_transition_terminal_and_bounded():
 
 def test_future_late_current_command_and_privileged_fields_cannot_leak():
     cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
+    raw = temporal_streams(cfg)
     builder = CausalObservationBuilder(cfg, raw, episode_id="e")
     before = builder.build(3, 2)
     # Privileged annotation is deliberately outside the stream allowlist.
@@ -129,7 +102,7 @@ def test_future_late_current_command_and_privileged_fields_cannot_leak():
 
 def test_missing_feedback_is_not_zero_and_historical_gaps_do_not_refuse():
     cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
+    raw = temporal_streams(cfg)
     builder = CausalObservationBuilder(cfg, raw, episode_id="e")
     present = builder.build(3, 2)
     assert present["obs"]["robot_valid"][-1, 2]
@@ -171,7 +144,7 @@ def test_incremental_unverified_feedback_stays_masked():
 
 def test_invalid_historical_image_is_masked_but_current_image_is_required():
     cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
+    raw = temporal_streams(cfg)
     raw["images"]["valid"] = np.ones(len(raw["images"]["acquired"]), bool)
     raw["images"]["valid"][10] = False
     builder = CausalObservationBuilder(cfg, raw, episode_id="e")
@@ -186,7 +159,7 @@ def test_invalid_historical_image_is_masked_but_current_image_is_required():
 
 def test_static_reference_cannot_clock_episode_progress_after_history_fill():
     cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
+    raw = temporal_streams(cfg)
     # Constant observations with identical relative support at t=4 and t=5;
     # reference acquisition remains at 0.5, so only its absolute age differs.
     for stream in raw.values():
@@ -205,7 +178,7 @@ def test_static_reference_cannot_clock_episode_progress_after_history_fill():
 
 def test_readiness_matches_full_builder_without_reading_images():
     cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
+    raw = temporal_streams(cfg)
     builder = CausalObservationBuilder(cfg, raw, episode_id="e")
     for t in (0, 0.5, 0.7, 3, 5, 5.2):
         full = builder.build(t, 2)

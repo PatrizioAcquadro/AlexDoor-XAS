@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-WORKTREE_SRC = Path(__file__).resolve().parents[1] / "src"
-if str(WORKTREE_SRC) not in sys.path:
-    sys.path.insert(0, str(WORKTREE_SRC))
+import pytest
 
-import pytest  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -22,9 +19,7 @@ def b1_binding():
         visual_dims=[2, 2],
         max_gap_s=0.15,
         warmup_s=0.4,
-        inspection=json.loads(
-            (WORKTREE_SRC.parent / "configs/perception_inspection.json").read_text()
-        ),
+        inspection=json.loads((REPO_ROOT / "configs/perception_inspection.json").read_text()),
     )
     # Numerical fixture only: this is not a release of any existing checkpoint.
     return PerceptionBinding.from_dict(
@@ -60,3 +55,43 @@ def static_provider(tmp_path):
     provider = SessionProvider(recipe(), engine, tracking=False)
     yield provider
     provider.close()
+
+
+@pytest.fixture
+def prepared_episode(tmp_path):
+    import json
+
+    import h5py
+    import numpy as np
+
+    from alexdoor_xas.dataset.temporal import LAYOUT
+    from alexdoor_xas.policies.temporal import TemporalConfig
+    from helpers import temporal_streams
+
+    cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
+    raw = temporal_streams(cfg)
+    raw["images"]["valid"] = np.ones(len(raw["images"]["acquired"]), bool)
+    raw["images"]["valid"][10] = False
+    command_rows = np.delete(np.arange(300), 100)  # a real internal hole
+    eligible = command_rows != 200
+    path = tmp_path / "frames.hdf5"
+    with h5py.File(path, "w") as file:
+        file.attrs.update(
+            layout=LAYOUT,
+            complete=True,
+            episode=json.dumps(dict(episode_id="fixture", split="train", control_dt=1 / 60)),
+            preprocessing=json.dumps(
+                dict(image_size=[2, 3], depth_scale_m=5.0, depth_interval_m=[0.1, 5.0])
+            ),
+        )
+        for key, stream in raw.items():
+            group = file.create_group(key)
+            for name, value in stream.items():
+                group.create_dataset(name, data=value)
+        file.create_dataset("decision_time", data=raw["q"]["acquired"])
+        file.create_dataset("decision_generation", data=raw["q"]["generation"])
+        file.create_dataset("actions/time", data=command_rows / 60)
+        file.create_dataset("actions/generation", data=np.full(len(command_rows), 2))
+        file.create_dataset("actions/delta", data=np.repeat(command_rows[:, None], 7, axis=1) / 100)
+        file.create_dataset("actions/eligible", data=eligible)
+    return path, cfg

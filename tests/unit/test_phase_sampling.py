@@ -1,11 +1,11 @@
 """Rare train phases get balanced exposure without changing causal observations."""
 
-import runpy
 from types import SimpleNamespace
 
 import h5py
 import numpy as np
 import pytest
+from scripts import pilot_offline
 
 from alexdoor_xas.dataset.sampling import BatchIterator, ChunkSample
 
@@ -42,8 +42,7 @@ def test_balanced_exposure_repeats_seed_and_retains_inputs_masks():
 def test_phase_join_rejects_development_and_mismatched_clocks(tmp_path):
     import json
 
-    api = runpy.run_path("scripts/pilot_offline.py")
-    phases = api["PHASES"]
+    phases = pilot_offline.PHASES
     labels = np.array([phases.index(p) for p in ["approach", "contact", "push", "hold", "release"]])
     times = 25.2 + np.arange(6) / 60
     record = SimpleNamespace(split="train", asset_id="door", times=times[:-1], starts=np.arange(5))
@@ -61,23 +60,22 @@ def test_phase_join_rejects_development_and_mismatched_clocks(tmp_path):
         )
         h.create_dataset("commands/time_s", data=times[:-1])
         h.create_dataset("commands/phase", data=labels)
-    joined = api["training_sample_groups"](tmp_path, data, protocol)
+    joined = pilot_offline.training_sample_groups(tmp_path, data, protocol)
     np.testing.assert_array_equal(joined["train"], labels)
     record.split = "development"
     with pytest.raises(ValueError, match="eligible train"):
-        api["training_sample_groups"](tmp_path, data, protocol)
+        pilot_offline.training_sample_groups(tmp_path, data, protocol)
     record.split = "train"
     record.times = times[:-1] + 0.001
     with pytest.raises((AssertionError, IndexError)):
-        api["training_sample_groups"](tmp_path, data, protocol)
+        pilot_offline.training_sample_groups(tmp_path, data, protocol)
 
 
 def test_sampler_correction_preserves_all_other_continuation_fields():
-    extend = runpy.run_path("scripts/pilot_offline.py")["validate_epoch_extension"]
     source = dict(epochs=180, training_seed=17, overfit_updates=0, lr=0.0001)
     target = source | dict(epochs=200, train_sampling="phase_balanced_v1")
-    extend(source, target)
-    extend(target, target | dict(epochs=220))
+    pilot_offline.validate_epoch_extension(source, target)
+    pilot_offline.validate_epoch_extension(target, target | dict(epochs=220))
     for bad in [
         target | dict(lr=0.0002),
         target | dict(training_seed=18),
@@ -85,6 +83,8 @@ def test_sampler_correction_preserves_all_other_continuation_fields():
         target | dict(epochs=180),
     ]:
         with pytest.raises(ValueError):
-            extend(source, bad)
+            pilot_offline.validate_epoch_extension(source, bad)
     with pytest.raises(ValueError):
-        extend(target, target | dict(epochs=220, train_sampling="uniform"))
+        pilot_offline.validate_epoch_extension(
+            target, target | dict(epochs=220, train_sampling="uniform")
+        )

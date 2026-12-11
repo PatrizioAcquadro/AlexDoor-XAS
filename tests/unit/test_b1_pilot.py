@@ -8,6 +8,7 @@ import h5py
 import numpy as np
 import pytest
 import torch
+from scripts import pilot_offline
 
 from alexdoor_xas.action.b1 import ACTION_DIMS
 from alexdoor_xas.action.frames import ObjectFrame
@@ -423,15 +424,12 @@ def test_policy_views_and_chunk_sampler_share_readonly_disk_matrix(pilot_binding
 
 
 def test_excluded_supervision_is_not_required_on_training_host(tmp_path):
-    import runpy
-    from pathlib import Path
 
-    prepare = runpy.run_path(str(Path("scripts/pilot_offline.py")))["prepare"]
     entry = dict(asset_id="retained", split="train", use_for_imitation=False)
     with pytest.raises(ValueError, match="explicit reason"):
-        prepare(tmp_path, {"episodes": [entry]}, export=False, recipe="rgbd-conv-v1")
+        pilot_offline.prepare(tmp_path, {"episodes": [entry]}, export=False, recipe="rgbd-conv-v1")
     entry["imitation_exclusion_reason"] = "Preserved on the collection host; unsuitable labels"
-    prepare(tmp_path, {"episodes": [entry]}, export=False, recipe="rgbd-conv-v1")
+    pilot_offline.prepare(tmp_path, {"episodes": [entry]}, export=False, recipe="rgbd-conv-v1")
     audit = json.loads((tmp_path / "preflight-label-audit.json").read_text())
     assert audit[0]["used_for_imitation"] is False
     assert audit[0]["recording_available_here"] is False
@@ -439,35 +437,28 @@ def test_excluded_supervision_is_not_required_on_training_host(tmp_path):
 
 
 def test_audit_selects_one_protocol_condition_before_opening_recordings(tmp_path, monkeypatch):
-    from runpy import run_path
 
-    audit = run_path("scripts/pilot_offline.py")["main"]
     arguments = ["audit", "--protocol", "configs/b1_learned_pilot.json", "--root", str(tmp_path)]
     asset = "animated-door-1-88abf40"
     with pytest.raises(SystemExit) as ambiguous:
-        audit([*arguments, "--asset-id", asset])
+        pilot_offline.main([*arguments, "--asset-id", asset])
     assert ambiguous.value.code == 2
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     episode_id = f"{asset}-nominal-real-pilot"
-    audit([*arguments, "--episode-id", episode_id])
+    pilot_offline.main([*arguments, "--episode-id", episode_id])
     [entry] = json.loads((tmp_path / "preflight-label-audit.json").read_text())
     assert entry["episode_id"] == episode_id and entry["used_for_imitation"] is False
 
 
 def test_remote_train_only_path_never_substitutes_train_for_missing_development():
-    import runpy
-    from pathlib import Path
 
-    metrics = runpy.run_path(str(Path("scripts/pilot_offline.py")))["raw_metrics"]
-    assert metrics(None, SimpleNamespace(val_ids=()), {}) == dict(
+    assert pilot_offline.raw_metrics(None, SimpleNamespace(val_ids=()), {}) == dict(
         evaluated=False, reason="development_records_not_on_this_host"
     )
 
 
 def test_pilot_training_state_preserves_payload_and_rejects_changed_experiment(tmp_path):
-    import runpy
 
-    api = runpy.run_path("scripts/pilot_offline.py")
     # Serialization only: no CPU model training or inference.
     model = torch.nn.Linear(2, 1)
     path = tmp_path / "training-state.pt"
@@ -481,11 +472,11 @@ def test_pilot_training_state_preserves_payload_and_rejects_changed_experiment(t
     )
     rows = [dict(epoch=0, batch_count=100)]
     weights = {k: v.clone() for k, v in model.state_dict().items()}
-    api["save_training_state"](path, model, state, protocol, "act", "A1_joint_delta", rows)
+    pilot_offline.save_training_state(path, model, state, protocol, "act", "A1_joint_delta", rows)
     assert path.is_file() and not path.with_suffix(".tmp").exists()
     with torch.no_grad():
         model.weight.zero_()
-    restored, epochs = api["restore_training_state"](
+    restored, epochs = pilot_offline.restore_training_state(
         path,
         model,
         protocol,
@@ -502,16 +493,14 @@ def test_pilot_training_state_preserves_payload_and_rejects_changed_experiment(t
         (protocol, "act", "A2_ee_delta"),
     ):
         with pytest.raises(ValueError, match="differs"):
-            api["restore_training_state"](path, model, changed, family, space)
+            pilot_offline.restore_training_state(path, model, changed, family, space)
 
 
 def test_pilot_continuation_allows_only_epoch_increase(tmp_path):
-    import runpy
 
-    api = runpy.run_path("scripts/pilot_offline.py")
     source = dict(epochs=30, max_batches_per_epoch=100, overfit_updates=0, training_seed=17)
     target = source | dict(epochs=44)
-    api["validate_epoch_extension"](source, target)
+    pilot_offline.validate_epoch_extension(source, target)
     for changed in (
         source,
         source | dict(epochs=29),
@@ -521,8 +510,8 @@ def test_pilot_continuation_allows_only_epoch_increase(tmp_path):
         target | dict(extra_recipe="changed"),
     ):
         with pytest.raises(ValueError, match="strict epoch increase"):
-            api["validate_epoch_extension"](source, changed)
-    api["write_json"](tmp_path / "protocol.json", source)
+            pilot_offline.validate_epoch_extension(source, changed)
+    pilot_offline.write_json(tmp_path / "protocol.json", source)
     report = {}
     for space in ("A1_joint_delta", "A2_ee_delta"):
         for family in ("act", "diffusion"):
@@ -533,25 +522,23 @@ def test_pilot_continuation_allows_only_epoch_increase(tmp_path):
             (directory / "final.pt").touch()
             (directory / "training-state.pt").touch()
             report[name] = dict(optimizer_updates=3000)
-    api["write_json"](tmp_path / "report.json", report)
+    pilot_offline.write_json(tmp_path / "report.json", report)
     before = (tmp_path / "protocol.json").read_bytes()
-    assert api["continuation_source"](tmp_path, target) == dict(
+    assert pilot_offline.continuation_source(tmp_path, target) == dict(
         directory=str(tmp_path.resolve()), protocol=source
     )
     assert (tmp_path / "protocol.json").read_bytes() == before
     (tmp_path / "diffusion-A2_ee_delta/training-state.pt").unlink()
     with pytest.raises(ValueError, match="four complete"):
-        api["continuation_source"](tmp_path, target)
+        pilot_offline.continuation_source(tmp_path, target)
 
 
 def test_completed_resume_validates_reports_without_reopening_feature_data(tmp_path, monkeypatch):
-    import runpy
 
-    api = runpy.run_path("scripts/pilot_offline.py")
     destination = tmp_path / "training"
     destination.mkdir()
     protocol = dict(epochs=44, max_batches_per_epoch=100, overfit_updates=0)
-    api["write_json"](destination / "protocol.json", protocol)
+    pilot_offline.write_json(destination / "protocol.json", protocol)
     report = {}
     for space in ("A1_joint_delta", "A2_ee_delta"):
         for family in ("act", "diffusion"):
@@ -560,51 +547,47 @@ def test_completed_resume_validates_reports_without_reopening_feature_data(tmp_p
             # Metadata/existence guard only; these files are never loaded as models.
             (destination / name / "final.pt").touch()
             report[name] = dict(optimizer_updates=4400)
-    api["write_json"](destination / "report.json", report)
+    pilot_offline.write_json(destination / "report.json", report)
 
     def forbidden_loader(*args, **kwargs):
         raise AssertionError("Completed cells must not reopen feature data")
 
-    monkeypatch.setitem(api["train"].__globals__, "load_b1_data", forbidden_loader)
-    assert api["train"](tmp_path, protocol, resume=True) == report
+    monkeypatch.setattr(pilot_offline, "load_b1_data", forbidden_loader)
+    assert pilot_offline.train(tmp_path, protocol, resume=True) == report
     (destination / "act-A1_joint_delta/final.pt").unlink()
     with pytest.raises(ValueError, match="Incomplete reported final cell"):
-        api["train"](tmp_path, protocol, resume=True)
+        pilot_offline.train(tmp_path, protocol, resume=True)
 
 
 def test_partial_resume_skips_only_complete_representations(tmp_path, monkeypatch):
-    import runpy
 
-    api = runpy.run_path("scripts/pilot_offline.py")
     destination = tmp_path / "training"
     destination.mkdir()
     protocol = dict(epochs=44, max_batches_per_epoch=100, overfit_updates=0)
-    api["write_json"](destination / "protocol.json", protocol)
+    pilot_offline.write_json(destination / "protocol.json", protocol)
     report = {}
     for family in ("act", "diffusion"):
         name = f"{family}-A1_joint_delta"
         (destination / name).mkdir()
         (destination / name / "final.pt").touch()
         report[name] = dict(optimizer_updates=4400)
-    api["write_json"](destination / "report.json", report)
+    pilot_offline.write_json(destination / "report.json", report)
     called = []
 
     def loader(directory, space):
         called.append(space)
         raise RuntimeError("unfinished data reached")
 
-    monkeypatch.setitem(api["train"].__globals__, "load_b1_data", loader)
-    monkeypatch.setitem(api["train"].__globals__, "dataset_loading_bytes", lambda _: 0)
-    monkeypatch.setitem(api["train"].__globals__, "memory_checkpoint", lambda *a, **k: None)
+    monkeypatch.setattr(pilot_offline, "load_b1_data", loader)
+    monkeypatch.setattr(pilot_offline, "dataset_loading_bytes", lambda _: 0)
+    monkeypatch.setattr(pilot_offline, "memory_checkpoint", lambda *a, **k: None)
     with pytest.raises(RuntimeError, match="unfinished data reached"):
-        api["train"](tmp_path, protocol, resume=True)
+        pilot_offline.train(tmp_path, protocol, resume=True)
     assert called == ["A2_ee_delta"]
 
 
 def test_append_only_train_continuation_preserves_exclusions_and_frozen_fit():
-    import runpy
 
-    validate = runpy.run_path("scripts/pilot_offline.py")["validate_epoch_extension"]
     old = dict(episode_id="old", asset_id="left", split="train")
     excluded = dict(episode_id="excluded", asset_id="left", split="train", use_for_imitation=False)
     added = dict(episode_id="new", asset_id="left", split="train")
@@ -619,7 +602,7 @@ def test_append_only_train_continuation_preserves_exclusions_and_frozen_fit():
     target = source | dict(
         epochs=260, episodes=[old, excluded, added], normalization_episode_ids=["old"]
     )
-    validate(source, target)
+    pilot_offline.validate_epoch_extension(source, target)
     for change in (
         target | dict(training_seed=18),
         target | dict(lr=0.0002),
@@ -630,7 +613,7 @@ def test_append_only_train_continuation_preserves_exclusions_and_frozen_fit():
         target | dict(episodes=[old, excluded, added, added]),
     ):
         with pytest.raises(ValueError, match="strict epoch increase"):
-            validate(source, change)
+            pilot_offline.validate_epoch_extension(source, change)
 
 
 def test_materialized_train_data_keeps_original_fit_and_file_backing(tmp_path, pilot_binding):

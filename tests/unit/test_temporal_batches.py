@@ -5,41 +5,8 @@ import json
 import h5py
 import numpy as np
 import pytest
-from test_temporal_observations import streams
 
-from alexdoor_xas.dataset.temporal import LAYOUT, TemporalEpisode
-from alexdoor_xas.policies.temporal import TemporalConfig
-
-
-@pytest.fixture
-def prepared_episode(tmp_path):
-    cfg = TemporalConfig(image_size=(2, 3), static_time_s=0.5)
-    raw = streams(cfg)
-    raw["images"]["valid"] = np.ones(len(raw["images"]["acquired"]), bool)
-    raw["images"]["valid"][10] = False
-    command_rows = np.delete(np.arange(300), 100)  # a real internal hole
-    eligible = command_rows != 200
-    path = tmp_path / "frames.hdf5"
-    with h5py.File(path, "w") as file:
-        file.attrs.update(
-            layout=LAYOUT,
-            complete=True,
-            episode=json.dumps(dict(episode_id="fixture", split="train", control_dt=1 / 60)),
-            preprocessing=json.dumps(
-                dict(image_size=[2, 3], depth_scale_m=5.0, depth_interval_m=[0.1, 5.0])
-            ),
-        )
-        for key, stream in raw.items():
-            group = file.create_group(key)
-            for name, value in stream.items():
-                group.create_dataset(name, data=value)
-        file.create_dataset("decision_time", data=raw["q"]["acquired"])
-        file.create_dataset("decision_generation", data=raw["q"]["generation"])
-        file.create_dataset("actions/time", data=command_rows / 60)
-        file.create_dataset("actions/generation", data=np.full(len(command_rows), 2))
-        file.create_dataset("actions/delta", data=np.repeat(command_rows[:, None], 7, axis=1) / 100)
-        file.create_dataset("actions/eligible", data=eligible)
-    return path, cfg
+from alexdoor_xas.dataset.temporal import TemporalEpisode
 
 
 def test_order_duplicates_masks_holes_padding_and_prefetch_match_samples(prepared_episode):

@@ -38,7 +38,7 @@ packages = ["src/alexdoor_xas"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests", "tests/unit"]
+pythonpath = ["src", ".", "tests", "tests/unit"]
 
 [tool.ruff]
 line-length = 100

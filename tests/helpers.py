@@ -347,3 +347,31 @@ def temporal_command(log, t, *, accepted=True):
         gripper_target=np.zeros(1),
         effort_target_nm=np.zeros(9),
     )
+
+
+def temporal_streams(cfg, *, generation=2):
+    times = np.arange(301) / 60
+    camera = times[::6]
+
+    def stream(t, value):
+        return dict(
+            acquired=t.copy(),
+            available=t.copy(),
+            generation=np.full(len(t), generation),
+            values=value,
+        )
+
+    return dict(
+        images=dict(
+            **stream(
+                camera,
+                np.arange(len(camera), dtype="f4")[:, None, None, None]
+                * np.ones((len(camera), 5, *cfg.image_size), "f4"),
+            ),
+            source_index=np.arange(len(camera)),
+        ),
+        q=stream(times, np.ones((len(times), 9), "f4") * times[:, None]),
+        dq=stream(times, np.zeros((len(times), 9), "f4")),
+        tau=dict(**stream(times, np.zeros((len(times), 7), "f4")), valid=np.ones(len(times), bool)),
+        target=stream(times, np.ones((len(times), 7), "f4") * (10 + times[:, None])),
+    )

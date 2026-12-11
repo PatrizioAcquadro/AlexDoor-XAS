@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scripts import pilot_offline, pilot_physics
 
 from alexdoor_xas.action.spaces import A2_EE_DELTA
 from alexdoor_xas.dataset.b1 import export_dataset
@@ -135,29 +136,23 @@ def test_missing_or_conflicting_encoder_recipe_is_refused(protocol, requested):
 
 
 @pytest.mark.parametrize(
-    "script,argv",
+    "main,argv",
     [
-        ("pilot_offline", ["prepare"]),
-        ("pilot_physics", ["collect", "--asset-root", "/unused", "--asset-id", "unused"]),
+        (pilot_offline.main, ["prepare", "--root"]),
+        (
+            pilot_physics.main,
+            ["collect", "--asset-root", "/unused", "--asset-id", "unused", "--output"],
+        ),
     ],
 )
-def test_pilot_commands_require_protocol_before_starting_work(tmp_path, script, argv):
-    import runpy
-
-    main = runpy.run_path(str(Path("scripts") / f"{script}.py"))["main"]
-    extra = ["--root", str(tmp_path)] if script == "pilot_offline" else []
+def test_pilot_commands_require_protocol_before_starting_work(tmp_path, main, argv):
     with pytest.raises(SystemExit) as stopped:
-        main(
-            [*argv, *extra, "--output", str(tmp_path / "result")]
-            if script == "pilot_physics"
-            else [*argv, *extra]
-        )
+        main([*argv, str(tmp_path / "result")])
     assert stopped.value.code == 2
     assert not (tmp_path / "result").exists()
 
 
 def test_offline_refuses_dataset_recipe_mismatch_before_cuda(tmp_path):
-    import runpy
 
     protocol = tmp_path / "protocol.json"
     protocol.write_text(json.dumps({"recipe": "rgbd-conv-v1"}))
@@ -165,9 +160,8 @@ def test_offline_refuses_dataset_recipe_mismatch_before_cuda(tmp_path):
     (tmp_path / "data/meta.json").write_text(
         json.dumps({"perception": {"config": {"encoder": "rgbd-grid-v1"}}})
     )
-    main = runpy.run_path("scripts/pilot_offline.py")["main"]
     with pytest.raises(SystemExit) as stopped:
-        main(
+        pilot_offline.main(
             [
                 "evaluate",
                 "--root",
@@ -183,13 +177,11 @@ def test_offline_refuses_dataset_recipe_mismatch_before_cuda(tmp_path):
 
 
 def test_new_preparation_refuses_historical_grid_without_changing_protocol(tmp_path):
-    import runpy
 
     protocol = tmp_path / "protocol.json"
     contents = json.dumps({"recipe": "rgbd-grid-v1"})
     protocol.write_text(contents)
-    main = runpy.run_path("scripts/pilot_offline.py")["main"]
     with pytest.raises(SystemExit) as stopped:
-        main(["prepare", "--root", str(tmp_path), "--protocol", str(protocol)])
+        pilot_offline.main(["prepare", "--root", str(tmp_path), "--protocol", str(protocol)])
     assert stopped.value.code == 2 and protocol.read_text() == contents
     assert not (tmp_path / "data").exists()

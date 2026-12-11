@@ -31,13 +31,8 @@ OFFICIAL_ISAAC_LAB_REMOTES = {
     "https://github.com/isaac-sim/IsaacLab.git",
 }
 PURDUE_PACKAGE_MODULE = "ihmc_alex_isaaclab.robots.alex_purdue"
-PURDUE_PACKAGE_MODULE_FILE = (
-    Path(os.environ.get("ALEXDOOR_ALEX_ROOT", REPO_ROOT.parent / "Alex"))
-    / "src"
-    / "ihmc_alex_isaaclab"
-    / "robots"
-    / "alex_purdue.py"
-)
+ALEX_ROOT = Path(os.environ.get("ALEXDOOR_ALEX_ROOT", REPO_ROOT.parent / "Alex"))
+PURDUE_PACKAGE_MODULE_FILE = ALEX_ROOT / "src" / "ihmc_alex_isaaclab" / "robots" / "alex_purdue.py"
 
 PYTHON_PACKAGES = {
     "numpy": "numpy",
@@ -207,10 +202,10 @@ def _purdue_module_failure() -> str | None:
             detail = "find_spec returned no module origin"
     file_detail = "present" if module_file.is_file() else "missing"
     return (
-        f"{PURDUE_PACKAGE_MODULE} is not the installed external package "
-        f"({detail}; module file {file_detail}: {module_file}). Install it with "
-        f"/home/pacquadr/IsaacLab/isaaclab.sh -p -m pip install -e "
-        f"/home/pacquadr/Desktop/Alex."
+        f"Cannot load {PURDUE_PACKAGE_MODULE} from {ALEX_ROOT} "
+        f"({detail}, module file {file_detail}: {module_file}). "
+        "Set ALEXDOOR_ALEX_ROOT to the Alex checkout and rerun "
+        "scripts/isaac-run.sh scripts/check_env.py."
     )
 
 

@@ -6,15 +6,16 @@ import shutil
 import h5py
 import pytest
 from test_pilot_evaluation import row
-from test_temporal_batches import prepared_episode  # noqa: F401
 
 from alexdoor_xas.policies.act import temporal_training
 from alexdoor_xas.qualification.pilot_evaluation import PilotEvaluation
 from alexdoor_xas.qualification.synthetic_probe import ProbeSetup
 
 
-def test_door_sampling_ignores_duration_and_preserves_source_rows(request, tmp_path, monkeypatch):
-    path, cfg = request.getfixturevalue("prepared_episode")
+def test_door_sampling_ignores_duration_and_preserves_source_rows(
+    prepared_episode, tmp_path, monkeypatch
+):
+    path, cfg = prepared_episode
     second = tmp_path / "short.hdf5"
     shutil.copyfile(path, second)
     with h5py.File(second, "r+") as file:
@@ -105,9 +106,9 @@ def test_four_native_samples_and_real_stabilization_required():
 
 
 def test_half_batch_focus_retains_broad_data_and_admitted_sequence_starts(
-    request, tmp_path, monkeypatch
+    prepared_episode, tmp_path, monkeypatch
 ):
-    path, cfg = request.getfixturevalue("prepared_episode")
+    path, cfg = prepared_episode
     records = []
     for i in range(4):
         dest = tmp_path / f"episode{i}.hdf5"
@@ -193,15 +194,14 @@ def test_selected_train_sources_reject_missing_fit_and_invalid_identities(select
 
 def test_resume_checks_robot_and_observation_semantics_with_unchanged_shapes(tmp_path):
     from dataclasses import replace
-    from runpy import run_path
     from types import SimpleNamespace
 
     import torch
+    from scripts.train_temporal_act import load_resume
 
     from alexdoor_xas.policies.temporal import TemporalConfig
     from helpers import TEST_ROBOT_REF
 
-    load = run_path("scripts/train_temporal_act.py")["load_resume"]
     cfg = TemporalConfig()
     stats = SimpleNamespace(train_episode_ids=("train",), to_dict=lambda: {})
     path = tmp_path / "resume.pt"
@@ -212,8 +212,8 @@ def test_resume_checks_robot_and_observation_semantics_with_unchanged_shapes(tmp
         path,
     )
     inputs = dict(seed=1, stats=stats, selected_ids=("train",), config=cfg, robot=TEST_ROBOT_REF)
-    assert load(path, **(inputs | dict(config=replace(cfg, warmup_s=1))))["seed"] == 1
+    assert load_resume(path, **(inputs | dict(config=replace(cfg, warmup_s=1))))["seed"] == 1
     with pytest.raises(ValueError, match="preprocessing"):
-        load(path, **(inputs | dict(config=replace(cfg, image_gap_s=0.1))))
+        load_resume(path, **(inputs | dict(config=replace(cfg, image_gap_s=0.1))))
     with pytest.raises(ValueError, match="robot asset"):
-        load(path, **(inputs | dict(robot=replace(TEST_ROBOT_REF, asset_id="other"))))
+        load_resume(path, **(inputs | dict(robot=replace(TEST_ROBOT_REF, asset_id="other"))))

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
 import gymnasium as gym
 import pytest
 
@@ -26,11 +23,8 @@ def test_supported_environment_is_registered() -> None:
 @pytest.mark.parametrize("failure", ["alex", "zed", "h5py"])
 def test_preflight_reports_dependency_failures_without_crashing(monkeypatch, capsys, failure):
     import torch
+    from scripts import check_env as preflight
 
-    path = Path(__file__).resolve().parents[2] / "scripts" / "check_env.py"
-    spec = importlib.util.spec_from_file_location("check_env", path)
-    preflight = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(preflight)
     monkeypatch.setattr(preflight, "_check_provenance", lambda: ([], []))
     monkeypatch.setattr(preflight, "_pkg_version", lambda name: "installed")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
