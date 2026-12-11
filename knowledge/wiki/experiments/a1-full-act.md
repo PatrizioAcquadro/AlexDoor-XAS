@@ -1055,3 +1055,26 @@ unresolved.
 links each trial to the corresponding frozen score. The same directory holds
 the time-aligned physical, observer and sweep records for all five failures.
 The seed-6200 references and the loaded-hold benchmark are outside these totals.
+
+## Frozen A1 simulation baseline and demonstration
+
+Revision 13 is the A1 simulation baseline for future comparisons. It fixes
+the single ACT checkpoint, sensor processing, joint execution, completion
+monitor, safety checks and scoring used in the 20-run panel. The deployment
+code was recorded at `7bf3f2e` and the paired results at `15666f5`.
+Changes to any of these components receive a new revision.
+
+The [baseline archive](../../../outputs/evidence/a1-full-act-20261209/a1-simulation-baseline-r13/a1-simulation-baseline-r13.tar.gz)
+includes both door assets, the protocol and per-run scores. Its SHA-256 is
+`50064a3358452ad2215d962010764ee19a2f6ba96e12505baabe94097e7aa886`.
+The archive includes restoration instructions and hashes for its external
+perception weights and robot URDF.
+
+The [side-by-side D1/D2 demonstration](../../../outputs/evidence/a1-full-act-20261209/a1-simulation-baseline-r13/AlexDoor-A1-D1-D2-demo.mp4)
+uses the head-camera recordings from seed 6212, door Y −5 mm, at 90% light.
+Both panels share the simulation clock. Initial inspection plays at 4× speed.
+The full ACT approach, contact, push, withdrawal and settle play at 1×.
+The D1 panel holds its labeled final frame from 70.33 s while D2 continues
+to 83.05 s. Opening and clearance annotations come from the recorded
+evaluation. The closing card reports both selected outcomes and the full
+panel result of 15/20 on two training doors.
