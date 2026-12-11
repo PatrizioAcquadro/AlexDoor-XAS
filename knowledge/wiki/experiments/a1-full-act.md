@@ -1070,11 +1070,13 @@ includes both door assets, the protocol and per-run scores. Its SHA-256 is
 The archive includes restoration instructions and hashes for its external
 perception weights and robot URDF.
 
-The [side-by-side D1/D2 demonstration](../../../outputs/evidence/a1-full-act-20261209/a1-simulation-baseline-r13/AlexDoor-A1-D1-D2-demo.mp4)
+The [D1/D2 presentation video](../../../outputs/evidence/a1-full-act-20261209/a1-simulation-baseline-r13/presentation/AlexDoor-A1-D1-D2.mp4)
 uses the head-camera recordings from seed 6212, door Y −5 mm, at 90% light.
 Both panels share the simulation clock. Initial inspection plays at 4× speed.
 The full ACT approach, contact, push, withdrawal and settle play at 1×.
 The D1 panel holds its labeled final frame from 70.33 s while D2 continues
-to 83.05 s. Opening and clearance annotations come from the recorded
-evaluation. The closing card reports both selected outcomes and the full
-panel result of 15/20 on two training doors.
+to 83.05 s. The opening-angle traces and final hand clearances come from the
+recorded evaluation. The [closing slide](../../../outputs/evidence/a1-full-act-20261209/a1-simulation-baseline-r13/presentation/AlexDoor-A1-Trial-Results.png)
+shows all 20 outcomes by door, seed and starting pose. Six D1 trials and nine
+D2 trials completed. The [original video layout](../../../outputs/evidence/a1-full-act-20261209/a1-simulation-baseline-r13/AlexDoor-A1-D1-D2-demo.mp4)
+is available with the baseline archive.
