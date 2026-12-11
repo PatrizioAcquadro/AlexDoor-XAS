@@ -64,8 +64,7 @@ Rebuilding the frozen checkpoint from a source checkout alone is unsupported.
 ## Run and score
 
 Use `ISAAC_PHYSICS_PROFILE=newton_steel_native scripts/isaac-run.sh scripts/pilot_physics.py rollout --help`
-for required case and asset inputs. Select `--family act --space A1_joint_delta
---temporal-act --full-a1-act --checkpoint CHECKPOINT` with the matching protocol,
+for required case and asset inputs. Select `--family act --temporal-act --full-a1-act --checkpoint CHECKPOINT` with the matching protocol,
 setup, recipe and reference. Start from ordinary inspection without a specialist,
 teacher, reference prefix or saved state. The posture decoder supplies 12
 increments per chunk. The runner adapts each row at 60 Hz using the actuator

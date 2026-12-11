@@ -39,7 +39,7 @@ def main(argv=None):
 
 
 def pilot_parser():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "mode",
         choices=("collect", "qualify", "replay", "rollout", "demonstrate", "reference-trial"),
@@ -75,9 +75,13 @@ def pilot_parser():
         action="store_true",
         help="Admit each complete teacher command through the observed A1 runtime",
     )
-    parser.add_argument("--recording", type=Path)
-    parser.add_argument("--space", choices=("A1_joint_delta", "A2_ee_delta"))
-    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--recording", type=Path, help="Replay only: recorded episode")
+    parser.add_argument(
+        "--space",
+        choices=("A1_joint_delta", "A2_ee_delta"),
+        help="Replay only: labels to dispatch. Rollout uses the policy action space.",
+    )
+    parser.add_argument("--checkpoint", type=Path, help="Learned rollout checkpoint")
     parser.add_argument(
         "--full-a1-act",
         action="store_true",
@@ -226,21 +230,24 @@ def validate_mode(parser, args):
         parser.error("--diagnostic-hold-s requires reference-trial")
     if args.diagnostic_goal_deg is not None and args.diagnostic_hold_s is None:
         parser.error("--diagnostic-goal-deg requires --diagnostic-hold-s")
-    if args.mode in ("demonstrate", "reference-trial"):
-        if not args.operational_recipe or any(
-            (
-                args.checkpoint,
-                args.reference_recording,
-                args.reference_prefix_recording,
-                args.intermediate_state,
-                args.guarded_teacher,
-                args.temporal_act,
-                args.family,
-            )
-        ):
-            parser.error(
-                "Sensor-only demonstration requires normal startup and an operational recipe"
-            )
+    if args.mode == "replay":
+        if args.recording is None or args.space is None:
+            parser.error("Replay needs --recording and --space")
+    elif args.recording is not None or args.space is not None:
+        parser.error(
+            "--recording and --space are replay-only. Rollout uses the policy action space"
+        )
+    if args.mode == "rollout":
+        if args.family is None or args.operational_recipe is None:
+            parser.error("Rollout requires --family and --operational-recipe")
+        if (args.checkpoint is None) == (args.reference_recording is None):
+            parser.error("Rollout requires exactly one of --checkpoint and --reference-recording")
+    elif args.checkpoint or args.family or args.reference_recording:
+        parser.error("--checkpoint, --family and --reference-recording require rollout")
+    if args.mode in ("demonstrate", "reference-trial") and not args.operational_recipe:
+        parser.error("Sensor-only demonstration and reference trials require an operational recipe")
+    if args.expert_reference and args.mode not in ("rollout", "demonstrate"):
+        parser.error("--expert-reference requires rollout or demonstrate")
     if args.cache_temporal_frames and args.mode != "collect":
         parser.error("Temporal frame caching requires teacher collection")
     if args.guarded_teacher and (
@@ -268,8 +275,8 @@ def validate_mode(parser, args):
         parser.error("Collection compression is only available for teacher collection")
     if args.screen_initial_state and (args.mode != "collect" or args.intermediate_state):
         parser.error("Initial screening requires closed-door collection")
-    if args.reference_recording is not None and (args.mode != "rollout" or args.family != "act"):
-        parser.error("Reference diagnostic requires rollout with the fixed ACT A1 checkpoint")
+    if args.reference_recording is not None and args.family != "act":
+        parser.error("Reference diagnostic requires --family act")
     if args.intermediate_state and not (args.mode == "collect" or args.temporal_act):
         parser.error("Intermediate start requires collection or temporal ACT phase diagnostic")
     if args.interrupt_after_commands is not None and args.mode != "collect":
@@ -442,18 +449,6 @@ def select_case(parser, args, protocol):
     ):
         parser.error(
             "Teacher takeover requires train-split ACT with a valid contact time, turn or gap"
-        )
-    if args.mode == "replay" and (args.recording is None or args.space is None):
-        parser.error("Replay needs a recording and action space")
-    if args.mode == "rollout" and (
-        args.checkpoint is None
-        and args.reference_recording is None
-        or args.family is None
-        or args.operational_recipe is None
-    ):
-        parser.error(
-            "Rollout requires a declared train/development condition, checkpoint family "
-            "and operational recipe"
         )
     campaign = case.get("collection_case")
     if campaign is not None and (

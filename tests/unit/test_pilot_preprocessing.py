@@ -185,3 +185,23 @@ def test_new_preparation_refuses_historical_grid_without_changing_protocol(tmp_p
         pilot_offline.main(["prepare", "--root", str(tmp_path), "--protocol", str(protocol)])
     assert stopped.value.code == 2 and protocol.read_text() == contents
     assert not (tmp_path / "data").exists()
+
+
+def test_pilot_replay_selects_labels_but_rollout_selects_one_controller(capsys):
+    parser = pilot_physics.pilot_parser()
+    case = ["--asset-root", "doors", "--asset-id", "door", "--output", "run", "--protocol", "p"]
+    labels = ["--recording", "episode.hdf5", "--space", "A2_ee_delta"]
+    rollout = ["rollout", *case, "--operational-recipe", "recipe", "--family", "act"]
+    learned = [*rollout, "--checkpoint", "best.pt", "--temporal-act", "--full-a1-act"]
+    diagnostic = [*rollout, "--reference-recording", "recording.hdf5"]
+    for argv in (["replay", *case, *labels], learned, diagnostic):
+        pilot_physics.validate_mode(parser, parser.parse_args(argv))
+    for argv, reason in (
+        ([*learned, *labels[-2:]], "replay-only"),
+        ([*learned, *labels[:2]], "replay-only"),
+        ([*diagnostic, "--checkpoint", "best.pt"], "exactly one"),
+        (["replay", *case, *labels[:2]], "needs --recording and --space"),
+    ):
+        with pytest.raises(SystemExit):
+            pilot_physics.validate_mode(parser, parser.parse_args(argv))
+        assert reason in capsys.readouterr().err

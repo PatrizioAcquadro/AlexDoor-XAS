@@ -12,6 +12,12 @@ Run from the source checkout. The pilot uses training and development identities
 | Review temporal recordings or compare prepared loading and inference | `scripts/verify_temporal_collection.py --help` and `scripts/benchmark_temporal_pipeline.py --source RAW --prepared PREPARED --output NEW_RUN`. The latter compares the same captured inputs. |
 | Check operational coverage and stopping | Run `scripts/isaac-run.sh scripts/pilot_workspace_survey.py --help` for the configured survey assets and views. The initial opening must lie within the prepared door’s mechanical range. `scripts/verify_pilot_dynamics.py` and `scripts/verify_loaded_stop.py` measure robot response. `scripts/analyze_loaded_stop.py` scores complete loaded and unloaded trials using the limits in their saved protocol. Early traces without a protocol use the original limits. |
 
+Only `replay` takes `--recording` and `--space` together to select saved A1 or
+A2 labels. For `rollout`, supply `--family` and `--operational-recipe`. Select
+a learned `--checkpoint` that determines the action space or an ACT A1
+`--reference-recording` for a diagnostic. A separate `--expert-reference`
+provides independent scoring for `rollout` or `demonstrate`.
+
 ## What a checkpoint can consume
 
 The temporal A1 actor consumes a static inspection view and causal RGB-D and robot histories. Joint position/velocity, verified measured torque and previously applied controller setpoints each carry their own validity. Acquisition time, availability and reset generation determine eligibility at a decision. Missing feedback stays masked. Teacher phase, task success, door identity and simulator truth belong to labels and evaluation.
